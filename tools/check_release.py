@@ -9,8 +9,9 @@ check runs this on every published release, and anyone can run it:
     --keep             keep the temporary folder (the extracted editor and the copy of the source)
 
 How: the editor folder of the zip (AstraXoGta6Editor/editor) is extracted to a temporary folder. The source is copied
-there the way tools/build_editor.ps1 snapshots it for the free kind: tests are left out, engine/build_kind.py becomes
-the free kind file it writes, and NOTICE.md gets the same cut. Then the source's own tools/compare_build.py --kind free
+there the way the source's own tools/build_editor.ps1 snapshots it for the free kind: tests are left out, and so are the
+files its lists name ($freeLeftOut, and until editor 1.0.4 $ownerOnly and $ownerOnlyUi), engine/build_kind.py becomes
+the free kind file it writes, and NOTICE.md gets the same cut where that script cuts it (until 1.0.4). Then the source's own tools/compare_build.py --kind free
 compares the two: the code of every engine module, every data file byte for byte, the build kind and the neon data.
 Two differences are expected and named in the output: text files whose line endings differ (the release is built on
 Windows, where some files have CRLF; git keeps LF; the text is the same) and README.md (the editor carries its own;
@@ -30,12 +31,32 @@ ROOT_FILES = ('LICENSE', 'README.md', 'NOTICE.md', 'NOTICE-SaveGarage', 'astraxo
               'build.bat', 'requirements.txt')
 SKIP = shutil.ignore_patterns('__pycache__', 'test_data', 'testdata')
 NOT_BUILT = re.compile(r'^(test_.*|page040_.*|build_gun_kits\.py|.*\.py\.[^.\\/]+)$')   # in engine/: tests and helpers
+# What tools/build_editor.ps1 -Kind free leaves out is read from the source's own copy of that script (snapshot_rules):
+# $freeLeftOut, and until editor 1.0.4 also $ownerOnly and $ownerOnlyUi with the cut of NOTICE.md. Since 1.0.5 every
+# build has the Characters files and the whole NOTICE.md. LEFT_OUT is 1.0.4's rule, used only when the script cannot be read.
 LEFT_OUT = ('engine/axo_limits.py', 'engine/members.py', 'engine/claude_lab.py',          # $freeLeftOut
             'engine/play_as.py', 'engine/play_as_looks.py', 'engine/characters.py', 'engine/own_looks.py',  # $ownerOnly
             'engine/sgx/charlooks.py', 'engine/sgx/charlooksdata.py', 'engine/sgx/charlooksworn.py',
-            'ui/playas-mandy.webp', 'ui/characters.js', 'ui/cats/characters.webp')         # $ownerOnlyUi
+            'ui/playas-mandy.webp', 'ui/characters.js', 'ui/cats/characters.webp', 'ui/characters/briana.webp')   # $ownerOnlyUi
+NOTICE_CUT = '(?ms)^## Play as Mandy.*?(?=^## )'
 FREE_KIND = b'OWNER_BUILD = False\nFREE_BUILD = True\nASTRAXO_ONLY = True\n'
-LEFT_OUT_MODULES = sorted(p[len('engine/'):-3].replace('/', '.') for p in LEFT_OUT if p.endswith('.py'))
+
+
+def snapshot_rules(src):
+    """(the files the free build leaves out, whether it cuts NOTICE.md), as the source's tools/build_editor.ps1 says."""
+    try:
+        ps = (src / 'tools' / 'build_editor.ps1').read_text('utf-8', 'replace')
+    except OSError:
+        ps = ''
+    def items(name):
+        m = re.search(r"(?m)^\$%s = @\(([^)]*)\)" % name, ps)
+        return re.findall(r"'([^']+)'", m.group(1)) if m else None
+    free = items('freeLeftOut')
+    if free is None:
+        print('note    : tools/build_editor.ps1 of the source has no $freeLeftOut list: the rules of editor 1.0.4 are used')
+        return LEFT_OUT, True
+    left = tuple('engine/' + f for f in free + (items('ownerOnly') or [])) + tuple('ui/' + f for f in items('ownerOnlyUi') or [])
+    return left, ("'%s'" % NOTICE_CUT) in ps
 
 
 def cannot(why):
@@ -47,13 +68,13 @@ def stop(why):
     sys.exit(cannot(why))
 
 
-def left_out_in_exe(exe):
+def left_out_in_exe(exe, modules):
     """The left-out modules that are in the exe's archive (there must be none); None when it cannot be read."""
     try:
         from PyInstaller.archive.readers import CArchiveReader
         car = CArchiveReader(str(exe))
         pyz = car.open_embedded_archive([n for n, e in car.toc.items() if e[-1] == 'z'][0])
-        return [m for m in LEFT_OUT_MODULES if m in pyz.toc]
+        return [m for m in modules if m in pyz.toc]
     except Exception as e:
         print('left out: cannot read %s: %s' % (exe, e))
         return None
@@ -121,14 +142,17 @@ def main():
         for p in (snap / 'engine').iterdir():
             if p.is_file() and NOT_BUILT.match(p.name):
                 p.unlink()
-        for rel in LEFT_OUT:
+        left_out, cut = snapshot_rules(src)
+        modules = sorted(p[len('engine/'):-3].replace('/', '.') for p in left_out if p.endswith('.py'))
+        for rel in left_out:
             (snap / rel).unlink(missing_ok=True)
         (snap / 'engine' / 'build_kind.py').write_bytes(FREE_KIND)
-        # build_editor.ps1 rewrites NOTICE.md for every build but the owner's: the owner-only section cut, no BOM
+        # until editor 1.0.4 build_editor.ps1 rewrote NOTICE.md for every build but the owner's: the owner-only section
+        # cut, no BOM (since 1.0.5 every build has the whole file)
         notice = snap / 'NOTICE.md'
-        if notice.is_file():
+        if cut and notice.is_file():
             text = notice.read_bytes().decode('utf-8-sig')
-            notice.write_bytes(re.sub(r'(?ms)^## Play as Mandy.*?(?=^## )', '', text).encode('utf-8'))
+            notice.write_bytes(re.sub(NOTICE_CUT, '', text).encode('utf-8'))
 
         # The two known differences, both named below; nothing else is forgiven.
         # 1. Line endings: a text file (no zero byte) whose only difference is CRLF against LF has the same text.
@@ -165,10 +189,10 @@ def main():
         code = p.wait()
         if checks == 0:
             return cannot('tools/compare_build.py stopped before its checks (exit %s; see above)' % code)
-        found = left_out_in_exe(build / 'GTA6SaveEditor.exe')
+        found = left_out_in_exe(build / 'GTA6SaveEditor.exe', modules)
         if found is None:
             return cannot('the exe\'s archive could not be read')
-        print('CHECK %-14s: %s' % ('left out', 'ok (none of the %d left-out modules is in the exe)' % len(LEFT_OUT_MODULES)
+        print('CHECK %-14s: %s' % ('left out', 'ok (none of the %d left-out modules is in the exe)' % len(modules)
                                     if not found else 'FAIL (in the exe: %s)' % ', '.join(found)))
         if code == 0 and not found:
             print('RESULT  : the release holds exactly this source')
