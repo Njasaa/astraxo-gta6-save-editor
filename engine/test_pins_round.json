@@ -403,7 +403,8 @@
      "if oe_n or pk_n or cp_n or tr_n:",
      "for x in plog:                  # 2026-12-11: the clothes that came with a saved outfit, and what was left out of it",
      "if isinstance(x, dict) and x.get('what') == 'named' and neon_outfits is not None:",
-     "log(neon_outfits.named_say(x))",
+     "for line in neon_outfits.named_say(x).split('\\n'):   # 2026-12-12: a line per outfit let in with Add anyway",
+     "log(line)",
      "elif any(_explore_change(c) or _playas_change(c) for c in changes):",
      "_check_size(slot, data)         # 2026-12-10: the exploration pack adds up to about 25 KB (lists, pools), and so",
      "# does a \"Play as\" look (the head data that comes with it)",
@@ -516,13 +517,18 @@
    ],
    "_trial_picks": [
     [
-     "save (neon_outfits.trial_picks). Gun kits, parts and finishes are gated by their writer (neon_weapons, allow_trial).\"\"\""
+     "save (neon_outfits.trial_picks). Gun kits, parts and finishes are gated by their writer (neon_weapons, allow_trial).\"\"\"",
+     "if src == 'named':                   # 0.6.5 the game's Saved Outfits list: a trial until the owner's PS5 test"
     ],
     [
      "save (neon_outfits.trial_picks). Gun kits, parts and finishes are gated by their writer (neon_weapons, allow_trial).",
      "2026-12-10: a \"Play as\" look is a trial pick as well (not tested on a PS5), so the library editor refuses it by name.\"\"\"",
      "if _playas_change(ch):",
-     "out.append('play as look')"
+     "out.append('play as look')",
+     "if src == 'named' and isinstance(i, str) and i.startswith('allow:'):   # 2026-12-12 Add anyway (Trial)",
+     "# asked before the save is read, so true either way; named_say names those really let in, with their pieces",
+     "out.append('outfit list add %s with Add anyway (costume pieces may go in as they are)' % i[6:12])",
+     "elif src == 'named':                 # 0.6.5 the game's Saved Outfits list: a trial until the owner's PS5 test"
     ]
    ],
    "_variants_other_saves": [
@@ -1463,6 +1469,7 @@
     [
      "place: [[n, '%08x']]}: 0.6.5 the game's Saved Outfits list (_put_named).",
      "for ch in changes:",
+     "or any(type(i) is not int for i in pick) or any(not isinstance(x, str) or not _HEX8.fullmatch(x) for x in clear):",
      "new, part = _put_named(work[i_look], n, pick, clear, place)",
      "if not part:",
      "work[i_look], rec['outfits']['named'] = new, part",
@@ -1479,7 +1486,15 @@
      "in the same edit counts as that pick. A clothing table that is not the known shape: the outfit without clothes.",
      "2026-12-11 (Trial): an outfit written that can not be added on this save (not_shown, Save Garage's check in its",
      "place, or a story / stall piece or hideout watch not owned: _refuse_blocked) refuses the change: outfit_blocked.",
+     "2026-12-12 (Trial, \"Add anyway\"): allow: [n] (optional; distinct ints, each one of pick, else not_in_catalog):",
+     "such an outfit, blocked only by costume pieces the character can not own (its entry says 'allow': True,",
+     "_allow_refusal), goes in all the same, written by _put_named as any other (nothing is given for those pieces);",
+     "the log names it ('allowed') and its pieces ('allowedPieces'). Any other block still refuses it; an outfit in",
+     "allow that is not blocked goes in as any other (no 'allowed').",
      "for ch in sorted(changes, key=lambda c: c.get('src') == 'named'):",
+     "allow = ch.get('allow', [])                    # 2026-12-12 (Trial): Add anyway, the picks asked for by name",
+     "or any(type(i) is not int for i in pick) or any(not isinstance(x, str) or not _HEX8.fullmatch(x) for x in clear) \\",
+     "or not isinstance(allow, list) or any(type(i) is not int or i not in pick for i in allow) or len(set(allow)) != len(allow):",
      "have = _owned_by(work, i_inv, n)               # Save Garage's reading; None: not readable, so no clothes, no body armour",
      "look0, n_items = work[i_look], _items_in(work[i_inv], n)   # before its clothes: Save Garage's item cap (_refuse_blocked)",
      "new, part = _put_named(work[i_look], n, pick, clear, place, have or frozenset())",
@@ -1488,13 +1503,16 @@
      "look = look_clothes(n, [k for i in pick for k in offer[i]['kits']], have or frozenset())",
      "came = _garments_into(work, i_inv, i_look, n, look['give'], items_max, rec, look['slots']) \\",
      "if have is not None and look['give'] else []",
-     "_refuse_blocked(ents, work, i_look, look0, n, part, offer, have, clear, n_items)   # 2026-12-11: outfit_blocked",
+     "lifted = _refuse_blocked(ents, work, i_look, look0, n, part, offer, have, clear, n_items, allow)   # outfit_blocked",
      "if not part and not came:",
      "rec['log'].append({'what': 'named', 'inv': n, 'added': [offer[x['named']]['name'] or 'Outfit' for x in part if x['named'] is not None],",
      "'clothes': len(came), 'leftOut': ['%08x' % k for k in look['out']],",
      "'needs': ['%08x' % k for k, _ in look['need']], 'trial': True})",
      "if have is None:",
      "rec['log'][-1]['noWardrobe'] = True",
+     "if lifted:                                     # 2026-12-12 Add anyway (Trial): costume pieces let in as they are,",
+     "rec['log'][-1]['allowed'] = [offer[k]['name'] or 'Outfit' for k, _ in lifted]   # and which (the PS5 test)",
+     "rec['log'][-1]['allowedPieces'] = [ps for _, ps in lifted]",
      "M.stall_refuse(ents, work, n, [int(x, 16) for x in pieces])   # 2026-12-10: nor worn (\"Wear it now\") before Thrillbillies",
      "# 2026-12-10: up to the list's end, not first + max. max leaves out the dropped ones, which sit among the",
      "# extras, so the last pieces of the list (PS5-kept ones: 9 Lucia, 5 Jason) could not be picked, and the",
@@ -1603,6 +1621,19 @@
      "list, not tried on a PS5). Its note says so on its own tile; a tile of this list has no place for that note, and",
      "the Outfit editor's check refuses those pieces for a list place, so it is not offered for the list.\"\"\"",
      "or len({i for i, _ in kits}) != len(kits) or p.get('ownTrial'):"
+    ]
+   ],
+   "trial_picks": [
+    [
+     "Neon Tide garments no save here holds) or 'outfit' (every preset until the owner's PS5 test lists it).\"\"\""
+    ],
+    [
+     "Neon Tide garments no save here holds) or 'outfit' (every preset until the owner's PS5 test lists it). 2026-12-12: the",
+     "'named' change's allow (Add anyway) is one more, i 'allow:<n>': what the page asked for, read before the save is, so",
+     "an outfit that turns out not to be blocked is listed too (it then goes in as any other); the log's 'allowed' names",
+     "the outfits really let in with costume pieces.\"\"\"",
+     "allow = ch.get('allow')                        # 2026-12-12 Add anyway asked: a Trial of its own",
+     "out += [('named', n, 'allow:%d' % i, 'outfit') for i in (allow if isinstance(allow, list) else []) if type(i) is int]"
     ]
    ],
    "wardrobe_list": [
@@ -2408,9 +2439,11 @@
    "outfits_shown": "965f9c2f27785a82711c38c899ee5bef0a4b69fc92da915e7c1f6d6953f0cefd"
   },
   "neon_outfits.py": {
+   "_allow_refusal": "187cd324660ed6b156655e3abff4ef711aa0ef8f3575f550497b760c9132e738",
    "_block": "89488555df8d9d29b08106a109452802235ac84794d18e6180a7aa213dc1b922",
-   "_blocked_of": "eefeb8847beaff1e2a5a7d988f8a100aee70214d9ef06b0be63d9eeea6b556d9",
-   "_blocked_on": "e4b5b64eb757df89d94b6d32f8a49654da2611e37f6821388be5eb5a02b8b3ea",
+   "_blocked_after_sg": "2faa1f4c587d7b3119452ebdf9b6a3377c081b47769db5a922ae0dcd18727dd3",
+   "_blocked_of": "6eef8fcb0698a6e38dbfad2e7e63fb585fa77a139c6b5ef2e2ea1ea80d21f5eb",
+   "_blocked_on": "608a120bea0098181ea92411f80907d4875f7e71fd52f9e587d795676256793e",
    "_forms": "93e704e1a50552cac3aa952b980b591ad037cfe4aab00374cefacfce22a11ad9",
    "_given": "0d645ca93619d0ffa2926921a677a24786f8897006a5816f12f911c54e3224eb",
    "_item_pic": "0df6aebf020c81101c7efe495183ca3130257ef670b729f5776258eda7969f2f",
@@ -2419,12 +2452,13 @@
    "_look_fields": "cc3b3c1c1e39f0fbe8ba165416469ce480a5229a37f219ade64476f9d010ca74",
    "_owned_by": "f2e939f567a8dc66be98ae599684cf9a273c5080f2f75f1686814f99a85aec5b",
    "_probe": "e3542b027aebca298df8c349ea436b0627a83297a87fc6448e21162e792f9860",
-   "_refuse_blocked": "5ec3ea81e56fb351f2ebd4602f61dbb9f875e1207bd9f6556630d878d25dd4e7",
+   "_refuse_blocked": "c89c842a066e06c3759af0ab3a8c867fab1aa6652f65d153e98508f3366d0e57",
    "_sg_adds": "c8b98180510629d8d6748490cb40c48af95adfee582f98b664f83d564b335b22",
-   "_sg_edit": "6816d4114a2cd498f1e8306cd419c7965b0e2705c1d57459dbdbe2fb01179b8d",
+   "_sg_edit": "903df2e105d0176441a13665f738ffc03cc26967a8358ab4265f74a98fd4ae67",
+   "_sg_evidence": "072d3e74acdef3f096c9195ceab05761a5fed76d8e1483d4356fd0bcbfdd70a9",
    "_sg_item_over": "5ca7f8287f1ed778f2fdb1d0ca240228c3c210056a91c7a347c4640634712376",
    "_sg_place": "eb47ef0b673af2e06bb5349b24ac6b0a86de4d37651d6e518b4e97e70f6cdb38",
-   "_sg_refusal": "6c4cf654984b17e68ca543f963129f4920452bd95ebc4c6ecbdcd7de55e7b917",
+   "_sg_refusal": "d727a422e4c412c3513d3e81ba96fe3bc9160d31daeb55546051c0e7da768d78",
    "_sg_why": "8a66f0233251f68c9f63261833ba87957e9755aaf90209b6f31a86a99dc93b14",
    "_with_blocked": "6cb49401e32f8b3136683ca592f26b27809334475e99dcdbef15d3e581f7042f",
    "_with_looks": "ab2fa51bb55392762e55edb53db51928582ef171343a6abb3e456b70652537c3",
@@ -2432,8 +2466,8 @@
    "family_fields": "23cc67db51013a8872e9db39667fe662fab5e071fd8c5fb0e4159c916cd009da",
    "look_clothes": "9fe541a15b33d376f1125df1cf0dba58cde7ea43bd51151d43f8b2c867b3cd73",
    "look_of": "aa8002c85b90e82cbc226ef2eae795d3fb5ff88c9e9754ce39b55f619f982cca",
-   "named_blocked": "fa9ea834ef13fb342d0c4a19248c15f52e8901622e202fff03caf54bc67a8cfd",
-   "named_say": "ddad8dff1399ade58bbccf89ce04cbc54e290d50cd9fbfeed95ad4bc8b6acb99",
+   "named_blocked": "bc9d2b0cd474f472bde292e0e1abbcf7d340ae335c61c9472b4b4a515da29221",
+   "named_say": "9f2e8243f35da280fb9852f7d035fe5a2ea95b4da0bc2bee4bb5ba56a943f43d",
    "not_shown": "2b19648f5fb6681f9f3a806b0bc93318769a779ac853ee0f07fd4c3ad19db21c",
    "owner_only": "aa5c39595c41b971ab76f2029e75805836781fe8a1d51b03f4012c7ba84b91fe",
    "piece_name": "940d1ff6c63934120db2ac93bad0530dab7c58824dee2a8fcede22849674b197",
@@ -2663,6 +2697,8 @@
     "'slot_worn': 'the place is worn now', 'not_shown': 'a piece no console has shown',",
     "'item_limit': 'the character holds too many items to add the clothes it needs'}",
     "TEXT_MAX = 280",
+    "ALLOW_LIFTS = ('unowned_garment', 'unverified_garment')",
+    "_SG_EV = []",
     "_BLOCKED = {}"
    ]
   ],

@@ -98,6 +98,10 @@
     not_shown:['ozBlockCant', 'ozWhyCant'], not_compatible:['ozBlockNotHers', 'ozWhyNotHers'], item_limit:['ozBlockItems', 'ozWhyItems']};
   const whyOf = b => b?.code === 'sg_refused' && Array.isArray(b.why) ? b.why.filter(x=>Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1])) : [];
   const blockOf = v => [v?.x?.blocked, v?.p?.blocked].find(b=>!!b && typeof b === 'object') || null;
+  // 2026-12-12 (Trial; the owner: "cant we just make it tik all of them when we choose the outfit?!"): an outfit of the game's
+  // list blocked only by costume pieces nobody can own (the engine's blocked.allow). "Add anyway" puts it in with them as they
+  // are (app.js ozPick; the Prepare sends allow:[n]). Never by the quick + of a tile, never Wear now
+  const anyway = v => !!(v?.x?.blocked?.allow && !v.x.locked && !v.x.have);
   const blockText = (h, b, n) => { const w = whyOf(b)[0], k = w && WHY_WORDS[w[0]]?.[0];
     return k ? h.tv(k, {who:h.who[n]}) : w && !w[1].some(x=>HEX8.test(String(x).toLowerCase())) ? h.t('ozBlockOther') : h.t(BLOCK_WORD[b.code] || 'ozBlockOther'); };
   function blockLine(h, n, v, b) {   // the reason, and the pieces by name where the card knows them
@@ -319,6 +323,7 @@
     else if (code) acts.push(act('main', S.busy ? 'clock' : 'check', S.busy ? h.t('ozChecking') : to ? h.tv('ozApplyTo', {n:to.n}) : h.t('ozApplyAsk'), !to ? h.t('ozFull') : to.full || to.out ? h.tv('ozInstead', {name:to.full ? to.name : h.t('ozHidden')}) : h.t('ozAddSub'), 'ozCodeAdd', '', to ? stop : 'disabled'));
     else if (s.picked) acts.push(act('main done', 'check', h.t('ozAdded'), h.t('ozUndo'), 'ozPick', id));
     else if (s.canList) acts.push(act('main', 'plus', h.t('ozAdd'), left > 0 ? (left === 1 ? h.t('ozLeft1') : h.tv('ozLeft', {n:left})) : h.t('ozFull'), 'ozPick', `${id}${left > 0 ? '' : ` aria-expanded="${S.room}"`}`));
+    else if (s.block && x && !s.place && h.listRow(n) && anyway(v)) acts.push(`<button type="button" class="oz-act main oz-anyway" data-action="ozAnyway" ${id}${left > 0 ? '' : ` aria-expanded="${S.room}"`} ${off}>${h.icon('plus')}<span><b>${h.esc(h.t('ozAddAnyway'))} <em class="trial-chip">${h.esc(h.t('trialTag'))}</em></b><small>${h.esc(h.tv('ozAnywaySub', {who:name}))}</small></span></button>`);
     else if (s.block && x && !s.place && h.listRow(n)) acts.push(act('main', 'plus', h.t('ozAdd'), blockText(h, s.block, n), 'ozPick', id, 'disabled'));   // blocked: there, but off
     else if (s.ed) acts.push(act('', 'undo', h.t('ozUndo'), h.t('ozKeepSub'), 'ozUnedit', `data-slot="${h.esc(s.place.slot)}"`));
     else if (s.place && !s.out && s.place.clear) acts.push(act('bad', 'trash', h.t('ozRemove'), h.t('ozRemoveSub'), 'ozRemove', `data-slot="${h.esc(s.place.slot)}"`));
@@ -334,7 +339,7 @@
     const where = ask.length ? `<div class="oz-room oz-where" role="group" aria-label="${h.esc(h.t('ozApplyAsk'))}"><b>${h.esc(h.t('ozApplyAsk'))}</b><ul>${ask.map(y=>`<li><button type="button" class="${y === to ? 'on' : ''}" data-action="ozCodeTo" data-slot="${h.esc(y.slot)}" aria-pressed="${y === to}" ${stop}><span class="oz-mini">${y.v ? thumb(h, n, y.v) : h.icon('plus')}</span><span><small>${h.esc(h.tv('ozPlace', {n:y.n}))}</small><b>${h.esc(y.name)}</b></span></button></li>`).join('')}</ul></div>` : '';
     const box = made?.code ? `<div class="oz-made">${madeLines(h, made)}<label for="oz-made-code">${h.esc(h.t('ozCode'))}</label><textarea id="oz-made-code" class="mono" rows="2" readonly spellcheck="false">${h.esc(made.code)}</textarea><button type="button" class="oz-btn" data-action="ozCopy">${h.icon('check')}<span>${h.esc(h.t('ozCopyAgain'))}</span></button></div>` : made?.error ? `<p class="oz-state bad" role="alert">${h.icon('alert')}<span>${h.esc(made.error)}</span></p>` : '';
     // full: which outfit makes room
-    const hid = hiddenOut(h, n, N), free = S.room && s.canList && !s.picked && left <= 0 ? (N?.slots || []).filter(y=>y.hidden ? y === hid : y.clear && !h.basket.nclear[n].has(y.slot) && !h.basket.oedit[n].has(y.slot)).sort((a, b)=>(b.hidden ? 1 : 0) - (a.hidden ? 1 : 0)) : null;
+    const hid = hiddenOut(h, n, N), free = S.room && (s.canList || (anyway(v) && !s.place && h.listRow(n))) && !s.picked && left <= 0 ? (N?.slots || []).filter(y=>y.hidden ? y === hid : y.clear && !h.basket.nclear[n].has(y.slot) && !h.basket.oedit[n].has(y.slot)).sort((a, b)=>(b.hidden ? 1 : 0) - (a.hidden ? 1 : 0)) : null;
     const room = free ? `<div class="oz-room"><b>${h.esc(free.length ? h.t('ozRoomAsk') : h.t('ozRoomNone'))}</b><ul>${free.map(y=>{ const w = ofPlace(h, n, M, y); return `<li><button type="button" data-action="ozSwap" data-slot="${h.esc(y.slot)}" data-id="${v.id}" ${off}><span class="oz-mini">${thumb(h, n, w)}</span><span>${h.esc(y.hidden ? h.t('ozHidden') : w.name)}</span></button></li>`; }).join('')}</ul></div>` : '';
     const out = code && S.code.done && S.code.left?.length ? `<p class="oz-state warn" role="status">${h.icon('alert')}<span>${h.esc([h.tv('ozLeftOut', {list:S.code.left.join(', ')}), ...S.code.why || []].join(' '))}</span></p>` : '';
     const msg = S.msg && S.msg.id === v.id ? `<p class="oz-state ${S.msg.kind}" role="status">${h.icon(S.msg.kind === 'ok' ? 'check' : 'alert')}<span>${h.esc(S.msg.text)}</span></p>` : '';
@@ -501,9 +506,19 @@
         }
         S.room = false; S.pop = on ? id : ''; picked(); redraw(h, id); S.pop = ''; return true;
       }
+      case 'ozAnyway': {   // 2026-12-12 (Trial): a blocked outfit with blocked.allow, by the user's own click. Its Undo is ozPick's
+        const v = find(h, n, id); if (!v?.x || h.blocked()) return true;
+        if (!anyway(v)) { const b = blockOf(v); if (b) h.toast(blockText(h, b, n), 'error'); return true; }
+        if (B.named[n].has(v.x.n)) return true;
+        if (h.pick(n, v.x.n, true, true) === 'full') {   // no place left: its card asks which outfit makes room, as for Add
+          if (popOpen) { S.room = !S.room; window.PopCard.draw(h); } else { show(h, id, el); S.room = true; window.PopCard?.draw(h); }
+          return true;
+        }
+        S.room = false; S.pop = id; picked(); redraw(h, id); S.pop = ''; return true;
+      }
       case 'ozSwap': { const v = find(h, n, id); if (!v?.x || h.blocked()) return true;
-        if (blockOf(v)) { h.toast(blockText(h, blockOf(v), n), 'error'); return true; }
-        S.room = false; S.pop = h.swap(n, v.x.n, d.slot) ? '' : id;   // it could not go in: the old one stays
+        if (blockOf(v) && !anyway(v)) { h.toast(blockText(h, blockOf(v), n), 'error'); return true; }
+        S.room = false; S.pop = h.swap(n, v.x.n, d.slot, anyway(v)) ? '' : id;   // it could not go in: the old one stays
         picked(S.pop ? '' : h.t('ozRoomNone')); redraw(h, id); S.pop = ''; return true; }
       case 'ozUnpick': { const v = find(h, n, id); if (v?.x && !h.blocked()) { h.pick(n, v.x.n, false); if (d.slot) h.clear(n, d.slot, false); picked(); } redraw(h, ''); return true; }
       case 'ozRemove': case 'ozKeep': picked(h.clear(n, d.slot, name === 'ozRemove') === 'full' ? h.t('ozKeepNo') : ''); redraw(h, popOpen ? S.id : ''); return true;

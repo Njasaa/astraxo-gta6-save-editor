@@ -335,6 +335,9 @@
     }
   }
   const faults = (h, n, slot) => { const x = h.oedit[n].get(slot), c = x && S.checks.get(n + slot); return c && c.sig === JSON.stringify(x) ? c : null; };
+  // a check still runs for an outfit in the changes: the page's Prepare changes waits for it (busy). Before the page drew
+  // the editor (no host yet) every running check counts
+  const checking = h => [...S.checks.values()].some(y=>y.busy && (!h || h.oedit[y.n].has(y.slot)));
   // the outfits in the changes that can't be saved as they are: [{who, slot, name}] (Prepare would refuse them)
   function blockedOutfits(h) {
     return [0, 1].flatMap(n=>[...h.oedit[n].keys()].filter(s=>faults(h, n, s)?.bad.length).map(slot=>{ const d = S.data[n]?.d, o = own(d, slot); return {who:n, slot, name:o ? placeText(h, d, o) : ''}; }));
@@ -823,7 +826,7 @@
     const text = x => [x.tone, kindText(h, x)].filter(Boolean).join(' · '), nameOf = x => noName(x) ? `${kindText(h, x)} ${x.id}` : x.name;
     const b = (action, x, label, ic, cls = '', more = '') => `<button type="button" class="ost-x ${cls}" data-action="${action}" data-id="${h.esc(x.id)}" aria-label="${h.esc(label)}" title="${h.esc(label)}" ${more}>${ic}</button>`;
     const row = x => { const no = noName(x), hid = S.hide[n].has(x.id), open = S.menu === x.id;
-      return `<li class="ost-look-row${no ? ' bare' : ''}${popped(x.id) ? ' pop' : ''}${hid ? ' hid' : ''}" data-id="${h.esc(x.id)}"><span class="ost-look-pic">${pict(h, n, x)}</span><span class="ost-look-t"><b>${h.esc(no ? kindText(h, x) : x.name)}</b><small>${isNew(x) ? `<em class="ost-new">${h.esc(h.t('ostNew'))}</em>` : ''}${h.esc(no ? h.tv('ostBareId', {id:x.id}) : text(x))}</small></span>${leftTag(h, x.v)}`
+      return `<li class="ost-look-row${no ? ' bare' : ''}${popped(x.id) ? ' pop' : ''}${hid ? ' hid' : ''}" data-id="${h.esc(x.id)}"><span class="ost-look-pic">${pict(h, n, x)}</span><span class="ost-look-t"><b>${h.esc(no ? kindText(h, x) : x.name)}</b><small>${isNew(x) ? `<em class="ost-new">${h.esc(h.t('ostNew'))}</em>` : ''}${h.esc(no ? h.tv('ostBareId', {id:x.id}) : text(x))}</small>${leftTag(h, x.v)}</span>`   // 2026-12-12: its tag under the name, so the buttons keep their line
         + (eye ? b('ostEye', x, h.tv(hid ? 'ostEyeShow' : 'ostEyeHide', {name:nameOf(x)}), hid ? h.icon('eyeoff') : glyph('eye'), hid ? 'lit' : '', `aria-pressed="${hid}"`) : '')
         + b('ostMenu', x, h.tv('ostMoreFor', {name:nameOf(x)}), glyph('more'), open ? 'lit' : '', `aria-expanded="${open}"`)
         + b('ostDel', x, h.tv('ostRemove', {name:nameOf(x)}), h.icon('x'), 'del', off ? 'disabled' : '')
@@ -858,10 +861,14 @@
     const to = freePlace(h, n);
     return `<div class="oe-check warn ost-hid">${h.icon('eyeoff')}<span>${h.esc(h.t('ostHidOnly'))}</span>${to ? h.button(h.tv('ostMoveTo', {place:placeText(h, d, to)}), 'ostHidMove', 'row-btn', off, `data-slot="${h.esc(to.slot)}"`) : ''}</div>`;
   }
-  // step 3: ready, or what is wrong and the button that fixes it; Prepare changes is the page's own (data-action "patch")
+  // step 3: ready, or what is wrong and the button that fixes it. 2026-12-12 (the owner: "why we have prepare changes here and
+  // there!"): Prepare changes is only the page's own, in its bar at the bottom (data-action "patch"; the card had a second
+  // one). That one waits while an outfit here is checked or can't be saved (OutfitStudio.busy, blocked); this card says where
+  // it is when it can be pressed
   function saveCard(h, n, d) {
-    const c = cur(h, n), off = h.blocked(), x = c.x, f = x && faults(h, n, c.o.slot), bad = f?.bad || [], busy = !!f?.busy, total = h.oedit[0].size + h.oedit[1].size + (h.outs?.() || 0), others = blockedOutfits(h).filter(o=>o.who !== n || o.slot !== c.o?.slot), wait = [...S.checks.values()].some(y=>y.busy && h.oedit[y.n].has(y.slot));
+    const c = cur(h, n), off = h.blocked(), x = c.x, f = x && faults(h, n, c.o.slot), bad = f?.bad || [], busy = !!f?.busy, total = h.oedit[0].size + h.oedit[1].size + (h.outs?.() || 0), others = blockedOutfits(h).filter(o=>o.who !== n || o.slot !== c.o?.slot), wait = checking(h);
     const state = busy ? ['busy', '', h.t('ostChecking')] : bad.length ? ['bad', 'alert', h.t('ostNotReady')] : x || c.gone ? ['ok', 'check', h.t('ostReady')] : total ? (others.length ? ['bad', 'alert', h.t('ostNotReady')] : ['ok', 'check', h.tv('ostInChanges', {n:total})]) : ['none', '', h.t('ostNothing')];
+    const press = state[0] === 'ok' && !off && !wait && !others.length && (h.canPatch ? h.canPatch() : true);   // the bar's Prepare changes is on
     const fix = p => { const i = p.id ? info(h, n, p.id) : null, v = i?.v, name = i ? (noName(i) ? `${kindText(h, i)} ${i.id}` : [i.name, i.tone].filter(Boolean).join(', ')) : '';
       // 2026-12-12 (Trial): look_garment, a piece of another character's look the character has on (engine app._oe_look): the
       // engine says it only when "Allow" lets it in; such a piece mostly has no tile, and set() keeps allow for one without
@@ -885,7 +892,7 @@
       + (bad.length ? `<ul class="ost-bads">${bad.map(fix).join('')}</ul>` : '') + (go ? `<p class="ost-others"><span>${h.esc(h.t('ostAlsoNot'))}</span>${go}</p>` : '') + msg + warn + full_
       // wave 3a: this save is prepared, but the page holds no picks for it (the page's rule, app.js picksWarnOn)
       + ((w => w ? `<p class="ost-picks-warn" role="note">${h.icon('alert')}<span>${h.esc(w)}</span></p>` : '')(h.picksWarn ? h.picksWarn() : ''))
-      + `<button type="button" class="btn primary ost-go" data-action="patch" ${off || wait || bad.length || others.length || !(h.canPatch ? h.canPatch() : total) ? 'disabled' : ''} title="${h.esc(h.t('ostSaveSub'))}">${h.esc(h.t('generate'))}</button>`
+      + (press ? `<p class="ost-save-how" id="ost-save-how" role="note" title="${h.esc(h.t('ostSaveSub'))}">${h.icon('save')}<span>${h.esc(h.tv('ostSaveHint', {button:h.t('generate')}))}</span></p>` : '')
       + `<div class="ost-acts">${b(h.tv('ozUndo'), 'ostUndo', h.icon('undo'), off || !S.hist[n].length)}${b(h.t('shcCopy'), 'ostCopy', glyph('copy'), off || !c.t.kits.length)}${wearBtn}</div>` + how + keep
       // 2026-12-11 review (save-safety-3): before pressing, which worn pieces Wear it now leaves on (not again under its message)
       + (wearOn && list.length && !(S.msg && S.msg.n === n && S.msg.wear) ? (t => t ? `<p class="muted small ost-stays">${h.esc(t)}</p>` : '')(staysText(h, staysOn(h, n, go1))) : '') + `</section>`;
@@ -1032,7 +1039,7 @@
         else tap(h, ()=>{ if (set(h, n, to.slot, {...t, kits:t.kits.map(k=>[...k]), flag:0}, true)) S.msg = {n, kind:'ok', text:h.tv('ostCopiedDone', {place:placeText(h, d, to)})}; }); } return true; }
       case 'ostAllow': { const c = d && cur(h, n); if (c?.o && !c.locked && !isHid(c) && !h.blocked()) tap(h, ()=>set(h, n, c.o.slot, {...c.t, allow:!c.t.allow})); return true; }
       case 'ostPlain': { const c = d && cur(h, n); if (c?.o && !c.locked && !isHid(c) && !h.blocked()) tap(h, ()=>set(h, n, c.o.slot, {...c.t, label:GENERIC})); return true; }
-      case 'ostRecheck': { const c = d && cur(h, n); if (c?.x) { S.checks.delete(n + c.o.slot); check(h, n, c.o.slot); draw(h, [['#ost-save', saveCard(h, n, d)]]); } return true; }
+      case 'ostRecheck': { const c = d && cur(h, n); if (c?.x) { S.checks.delete(n + c.o.slot); check(h, n, c.o.slot); draw(h, [['#ost-save', saveCard(h, n, d)]]); h.bar?.(); } return true; }   // the bar's Prepare waits for it
       case 'ostUndo': if (d && !h.blocked()) tap(h, ()=>undo(h, n)); return true;
       case 'ostLook': { const l = (d?.looks || []).find(x=>x.id === id); if (l && !h.blocked()) tap(h, ()=>useLook(h, n, l)); return true; }
       case 'ostBare': { const k = el.dataset.key; if (S.bare.has(k)) S.bare.delete(k); else S.bare.add(k); side(); return true; }   // the pieces without a name
@@ -1076,5 +1083,5 @@
   // 2026-12-11 (third review, N3): "Undo all" (the bar's, or My wardrobe's for one character) ends Create's steps. Its Undo is off
   // then and never brings back what "Undo all" took away (an "Empty" is a Remove tick, which the steps' own check can't see)
   function forget(n) { for (const k of n === 0 || n === 1 ? [n] : [0, 1]) S.hist[k] = []; }
-  window.OutfitStudio = Object.freeze({embed, show, paste, action, input, change, after, reset, reload, blocked:()=>S.h ? blockedOutfits(S.h) : [], busy:()=>!!S.paste.run, leave, forget, _state:S, _look:n=>S.h && S.data[n]?.d ? ids(S.h, n) : []});
+  window.OutfitStudio = Object.freeze({embed, show, paste, action, input, change, after, reset, reload, blocked:()=>S.h ? blockedOutfits(S.h) : [], busy:()=>!!S.paste.run || checking(S.h), leave, forget, _state:S, _look:n=>S.h && S.data[n]?.d ? ids(S.h, n) : []});
 })();

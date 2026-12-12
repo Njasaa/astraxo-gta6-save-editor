@@ -4706,11 +4706,15 @@
   function presetBlock(L, p) {
     return p?.blocked || (L?.named?.items || []).find(y=>y.preset === p?.i && y.blocked)?.blocked || null;
   }
-  // an outfit of the game's list in or out: 'full' when no place is left
-  function ozPick(n, k, on) {
+  // 2026-12-12 (Trial): the picks of the game's list that only "Add anyway" can have put in (blocked, with the engine's allow)
+  const namedAllow = (n, picks) => picks.filter(k=>namedOf(n, k)?.blocked?.allow);
+  // an outfit of the game's list in or out: 'full' when no place is left. 2026-12-12 (Trial): anyway, the user's "Add anyway"
+  // (ui/outfits.js): a blocked outfit goes in only when the engine marks its block allow (costume pieces nobody can own); the
+  // Prepare then names it in allow (namedAllow), and the engine checks that again on the save it writes
+  function ozPick(n, k, on, anyway) {
     const N = catGet('outfits', n)?.named, x = namedOf(n, k), sel = basket.named[n];
     if (!on) { const at = basket.swap[n].get(k); sel.delete(k); basket.swap[n].delete(k); if (at && basket.nclear[n].has(at)) ozClear(n, at, false); return ''; }   // the outfit that made room for it stays after all
-    if (blocked() || !x || !N || x.have || x.locked || x.blocked || (x.trial && !trialsOpen())) return 'no';
+    if (blocked() || !x || !N || x.have || x.locked || (x.blocked && !(anyway && x.blocked.allow)) || (x.trial && !trialsOpen())) return 'no';
     if (sel.has(k)) return '';
     if (sel.size >= namedCap(n, N)) return 'full';
     sel.add(k); return '';
@@ -4758,9 +4762,9 @@
     ozPut(n, slot, {ed:null, gone:true, cut:basket.cut[n].get(slot) === true, out:''}); return true;
   }
   // an outfit of the list in the place of a saved one. Its Undo gives that one back (basket.swap)
-  function ozSwap(n, k, slot) {
+  function ozSwap(n, k, slot, anyway) {
     if (!basket.nclear[n].has(slot) && ozClear(n, slot, true)) return 'no';
-    const why = ozPick(n, k, true);
+    const why = ozPick(n, k, true, anyway);
     if (why) { ozClear(n, slot, false); return why; }
     basket.swap[n].set(k, slot); return '';
   }
@@ -5285,7 +5289,7 @@
           .concat([...basket.pieces[i.inv].values()].map(k=>{ const x = pieceOf(i.inv, k); return [(x ? (x.game ? String(x.game) : [x.name, pieceText(x)].filter(Boolean).join(' · ')) : String(k)) + ' ' + t('reviewWorn'), true]; }));
           const L = catGet('outfits', i.inv), gone = dropsOf(i.inv, L).filter(p=>basket.drops[i.inv].has(p.slot)).map(p=>[presetName(L, p), true]);
           return (list.length ? li(tv('reviewPresets',{who:WHO[i.inv]}), names(list), '+' + list.length) : '') + (gone.length ? li(tv('reviewDropped',{who:WHO[i.inv]}), names(gone), '−' + gone.length) : ''); })()
-      : i.kind === 'named' ? (() => { const N = catGet('outfits', i.inv)?.named, add = [...basket.named[i.inv]].map(k=>{ const x = namedOf(i.inv, k); return [x ? namedName(x) : 'Outfit ' + k, true]; }),
+      : i.kind === 'named' ? (() => { const N = catGet('outfits', i.inv)?.named, add = [...basket.named[i.inv]].map(k=>{ const x = namedOf(i.inv, k); return [x ? namedName(x) + (x.blocked?.allow ? ` · ${t('ozAnywayTag')}` : '') : 'Outfit ' + k, true, !!x?.blocked?.allow]; }).sort((a, b)=>b[2] - a[2]),   // 2026-12-12: "Add anyway" ones first, so names() (3) always shows their words
           gone = (N?.slots || []).filter(s=>basket.nclear[i.inv].has(s.slot)).map(s=>[s.hidden ? t('ozHidden') : `${placeNo(N, s)}. ${s.name || 'Saved outfit'}`, true]);
           return (add.length ? li(`${WHO[i.inv]}’s outfit list in the game`, names(add), '+' + add.length) : '') + (gone.length ? li(`${WHO[i.inv]}’s outfit list: removed`, names(gone), '−' + gone.length) : ''); })()
       : i.kind === 'outfitwear' ? li(tv('reviewWearMain',{who:WHO[i.inv]}), '', '✓')
@@ -5947,10 +5951,10 @@
       if (sw.length) return newValue === value + ids.length - sw.length && ids.length >= sw.length ? {pick:ids, ...(tune.length ? {tune} : {}), swap:sw} : {};
       return tune.length && newValue === value + ids.length ? {pick:ids, tune} : fits(ids) ? {pick:ids} : {}; }
     if (src === 'gunkit') { const p = [...basket.guns[inv]].map(([w,k])=>({w,parts:Object.values(k.parts).filter(Boolean),finish:k.finish || null,wear:!!(k.finish && k.wear),...(k.finishes?.length ? {finishes:k.finishes} : {})})); return fits(p) ? {pick:p} : {}; }
-    if (src === 'named') { const p = [...basket.named[inv]], e = new Set(oeEmptied(inv)), c = [...basket.nclear[inv]].filter(s=>!e.has(s)), N = catGet('outfits', inv)?.named, pl = N ? namedPlaces(inv, N) : [];
+    if (src === 'named') { const p = [...basket.named[inv]], e = new Set(oeEmptied(inv)), c = [...basket.nclear[inv]].filter(s=>!e.has(s)), N = catGet('outfits', inv)?.named, pl = N ? namedPlaces(inv, N) : [], al = namedAllow(inv, p);
       if (!(p.length || c.length || e.size) || newValue !== value + p.length - c.length - e.size) return {};
       // the places the Outfit editor empties (oeEmptied) are not the list's: its count leaves them out, and with nothing else the list sends nothing
-      return p.length || c.length ? {pick:p,...(c.length ? {clear:c} : {}),...(pl.length ? {place:pl} : {}),...(e.size ? {newValue:value + p.length - c.length} : {})} : {byEditor:true}; }
+      return p.length || c.length ? {pick:p,...(c.length ? {clear:c} : {}),...(pl.length ? {place:pl} : {}),...(al.length ? {allow:al} : {}),...(e.size ? {newValue:value + p.length - c.length} : {})} : {byEditor:true}; }
     if (src === 'preset') { const p = [...basket.presets[inv]], w = wearOnly(inv), pc = [...basket.pieces[inv].values()].map(i=>pieceOf(inv, i)?.item).filter(Boolean);
       const dr = [...basket.drops[inv]];
       if (pc.length) return !dr.length && pc.length === basket.pieces[inv].size && basket.wear[inv] == null && newValue === value + p.length + piecesExtra(inv) ? {pick:p,pieces:pc} : {};

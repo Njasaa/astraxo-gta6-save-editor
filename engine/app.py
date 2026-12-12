@@ -80,7 +80,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.0.1'
+VERSION = '1.0.2'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -2061,7 +2061,8 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     skipped = [n for x in plog if isinstance(x, dict) and x.get('what') == 'cars_skipped' for n in x.get('cars') or []]
     for x in plog:                  # 2026-12-11: the clothes that came with a saved outfit, and what was left out of it
         if isinstance(x, dict) and x.get('what') == 'named' and neon_outfits is not None:
-            log(neon_outfits.named_say(x))
+            for line in neon_outfits.named_say(x).split('\n'):   # 2026-12-12: a line per outfit let in with Add anyway
+                log(line)
     with LOCK:
         if skipped:
             slot['skipped'] = skipped
@@ -5961,7 +5962,10 @@ def _trial_picks(changes):
     if neon_outfits is not None:
         presets, garments = _tested_names('presets'), _tested_names('garments')
         for src, n, i, why in neon_outfits.trial_picks([c for c in changes if c.get('src') in ('preset', 'garment', 'named')]):
-            if src == 'named':                   # 0.6.5 the game's Saved Outfits list: a trial until the owner's PS5 test
+            if src == 'named' and isinstance(i, str) and i.startswith('allow:'):   # 2026-12-12 Add anyway (Trial)
+                # asked before the save is read, so true either way; named_say names those really let in, with their pieces
+                out.append('outfit list add %s with Add anyway (costume pieces may go in as they are)' % i[6:12])
+            elif src == 'named':                 # 0.6.5 the game's Saved Outfits list: a trial until the owner's PS5 test
                 out.append('outfit list %s' % (('remove ' + i[6:14]) if isinstance(i, str) else 'add %d' % i))
             elif src == 'preset' and isinstance(i, str) and i.startswith('piece:'):     # 2026-12-05: a single piece worn now
                 out.append('clothing worn now %s' % i[6:14])
@@ -6965,6 +6969,10 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.0.2': [   # 2026-12-12, the owner: "why we have prepare changes here and there! and why what lucia is wearing shows soo tiny",
+        # and "cant we just make it tik all of them when we choose the outfit?!" (costume pieces can't be owned: Add anyway, Trial)
+        ('Improved', 'Outfit studio: what Lucia or Jason wears now sits next to the 3D model, bigger and easy to scroll. One Prepare changes, at the bottom.'),
+        ('New', 'Outfits (Trial): Add to wardrobe anyway, for a greyed game outfit whose only problem is costume pieces. The game may hide it.')],
     '1.0.1': [   # 2026-12-12, GarlicSaves' own server was down for a few minutes ("502 Bad Gateway") and the page said "Check your
         # network or proxy"; the owner: "add the GarlicSaves is down when server are down"
         ('Improved', 'When GarlicSaves itself is down, Astra XO now says so (“GarlicSaves is down right now”) instead of asking you to check your network.')],

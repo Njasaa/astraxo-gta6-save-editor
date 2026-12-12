@@ -1424,6 +1424,11 @@ def _owned_by(secs, i_inv, nth):
 # (4) every other piece Save Garage's Wardrobe add path gives with it is given the same way (look_clothes, _sg_place: the
 # same clothing row, Save Garage's wardrobe place), else not_given. Ownership is Save Garage's reading (_owned_by: lockers
 # too). Otherwise the page shows it with the reason (named_blocked) and apply_changes refuses it (outfit_blocked).
+# 2026-12-12 (Trial, "Add anyway"): one exception, only when the page asks for it by name (the 'named' change's allow). An
+# outfit whose only fault is (2) for costume pieces the character can not own (Save Garage's unowned_garment and
+# unverified_garment, nothing else) may still go in, as the Outfit editor's "Allow it · Trial" lets such pieces into one
+# outfit place: Save Garage's check then runs with the place's allowUnwritten, and every other rule still holds (_allow_refusal:
+# its block says 'allow': True). Nothing is given for those pieces; the game may hide the outfit or drop a piece.
 def not_shown():
     """The pieces a console never showed on a character: NOT_SHOWN, and tryonpieces.NO_SHOW_INT of our copy of Save Garage's
     engine once it has it (1.57.0)."""
@@ -1468,23 +1473,29 @@ def _probe(ents, secs):
     return bytes(out)
 
 
-def _sg_edit(nth, slot, kits, label, flag):
+def _sg_edit(nth, slot, kits, label, flag, allow=False):
     """(who, slot hex, the edit Save Garage's check reads) for the record (kits [(item, state)], label, flag) in outfit place
-    `slot` (int) of character nth."""
+    `slot` (int) of character nth; allow (2026-12-12): with the place's allowUnwritten."""
     from sgx import outfiteditor as OE
     who, sk = OE.WHO[nth], '%08x' % slot
-    return who, sk, {who: {'slots': {sk: {'kits': [['%08x' % (g & MASK), '%08x' % (s & MASK)] for g, s in kits],
-                                          'label': '%08x' % label, 'flag': flag}}}}
+    target = {'kits': [['%08x' % (g & MASK), '%08x' % (s & MASK)] for g, s in kits], 'label': '%08x' % label, 'flag': flag}
+    if allow:
+        target['allowUnwritten'] = True
+    return who, sk, {who: {'slots': {sk: target}}}
 
 
-def _sg_refusal(probe, nth, slot, kits, label, flag):
+def _sg_refusal(probe, nth, slot, kits, label, flag, allow=False):
     """Save Garage's check of the record (kits [(item, state)], label, flag) in outfit place `slot` (int) of character nth, on
     the save bytes `probe`, as our Outfit editor runs it (no acknowledgement, no allowUnwritten): None when it would be
-    written, else (its code, ['%08x' pieces it names]). A check that cannot run refuses too."""
+    written, else (its code, ['%08x' pieces it names]). A check that cannot run refuses too. allow (2026-12-12, Trial: Add
+    anyway, _allow_refusal): with the place's allowUnwritten, as the Outfit editor's "Allow it · Trial" runs it: what that
+    lets in (OE.ALLOWED_CODES: a costume piece as 'unwritten_garment') passes, every other answer refuses as before."""
     from sgx import outfiteditor as OE
-    who, sk, edit = _sg_edit(nth, slot, kits, label, flag)
+    who, sk, edit = _sg_edit(nth, slot, kits, label, flag, allow)
     try:
         probs = OE.check(probe, edit)[who][sk]
+        if allow:
+            probs = [p for p in probs if p not in OE.ALLOWED_CODES]
     except Exception as e:               # noqa: BLE001 - Save Garage's refusal, or a check that could not run
         d = getattr(e, 'detail', None)
         pieces = [d] if isinstance(d, str) and _HEX8.fullmatch(d) else []
@@ -1597,7 +1608,9 @@ def _blocked_of(nth, o, have, probe, slot, items_now=None, adding=()):
     2026-12-11 (the lead's decision, Q2 read strictly): sg_refused also when Save Garage's Wardrobe add path would refuse
     the clothes it gives with the outfit for its item cap (item_limit: items_now, the character's Items entries before the
     change, plus the pieces it adds, `adding` being those of the outfits written before this one in the same change), as
-    on save01 with Lucia at 5,832 items. The users' own policy has no item cap; this is Save Garage's, for the outfit."""
+    on save01 with Lucia at 5,832 items. The users' own policy has no item cap; this is Save Garage's, for the outfit.
+    2026-12-12 (Trial, Add anyway): an sg_refused entry that _allow_refusal lets through also says 'allow': True; every
+    other entry is exactly as before."""
     own = have if have is not None else frozenset()
     kits = _kits_for(o, own)
     shy = not_shown()
@@ -1607,8 +1620,18 @@ def _blocked_of(nth, o, have, probe, slot, items_now=None, adding=()):
     if probe is not None and slot is not None:
         r = _sg_refusal(probe, nth, slot, kits, o['label'], o['flag'])
         if r:
-            return _block('sg_refused', [int(p, 16) for p in r[1]], o, r[0],
-                          _sg_why(probe, nth, slot, kits, o['label'], o['flag'], r[0], r[1]))
+            why = _sg_why(probe, nth, slot, kits, o['label'], o['flag'], r[0], r[1])
+            out = _block('sg_refused', [int(p, 16) for p in r[1]], o, r[0], why)
+            if _allow_refusal(nth, o, have, probe, slot, kits, why, items_now, adding) is None:
+                out['allow'] = True
+            return out
+    return _blocked_after_sg(nth, o, have, items_now, adding)
+
+
+def _blocked_after_sg(nth, o, have, items_now=None, adding=()):
+    """The checks of _blocked_of after Save Garage's own, in its order (its item cap, story_pieces, not_given): the
+    blocked entry, or None."""
+    own = have if have is not None else frozenset()
     if items_now is not None and have is not None:
         add = [k for k in _sg_adds(nth, o['kits'], own) if k not in adding]
         if add and _sg_item_over(items_now, len(dict.fromkeys(adding)) + len(add)):
@@ -1621,6 +1644,66 @@ def _blocked_of(nth, o, have, probe, slot, items_now=None, adding=()):
     return _block('not_given', cannot, o) if cannot else None
 
 
+ALLOW_LIFTS = ('unowned_garment', 'unverified_garment')   # 2026-12-12 Add anyway: the only reasons of Save Garage's it lifts
+_SG_EV = []                                               # [(probe, nth, Save Garage's reading of it)]: the one being checked
+
+
+def _sg_evidence(probe, nth):
+    """Save Garage's reading of character nth on the save bytes `probe` (outfiteditor._Evidence, as lookcodes reads it), kept
+    while the outfits of that probe are checked (it is asked for once an outfit). _blocked_on and _refuse_blocked empty
+    _SG_EV when they are done, so the probe (about 2 MB) is not kept after."""
+    for p, n, ev in _SG_EV:
+        if p is probe and n == nth:
+            return ev
+    import lookcodes
+    from sgx import outfiteditor as OE
+    ev = lookcodes._evidence(probe, OE.WHO[nth])
+    _SG_EV[:] = [(probe, nth, ev)]
+    return ev
+
+
+def _allow_refusal(nth, o, have, probe, slot, kits, why, items_now=None, adding=()):
+    """2026-12-12 (Trial; "Add anyway"): None when the ready outfit o, whose record `kits` (_kits_for) Save Garage's check
+    refused in outfit place `slot` on `probe` (sg_refused, its reasons `why`: _sg_why), may still be written when the page
+    asks for it (the 'named' change's allow); else the first rule that keeps it out, as a code (for the tests). Only when:
+      - every reason is a costume piece the character can not own (ALLOW_LIFTS: Save Garage's unowned_garment and
+        unverified_garment; not its item cap, a way of wearing, a name or a flag);
+      - the clothing table can be read (have), and the place is one the game lists (never the hidden place: the 10 outfits
+        are _put_named's own rule, no_outfit_slot);
+      - Save Garage's check passes with the place's allowUnwritten (_sg_refusal), as the Outfit editor's "Allow it · Trial"
+        runs it: what that switch never lifts stays refused (hides_outfit, garment_dropped, not_compatible, bad_state,
+        unknown_state, slot_clash, a name, a flag ...);
+      - no piece stays out by the Outfit editor's own rules with that switch (app._oe_guard): a story piece or hideout watch
+        not owned, a piece made for the other body, one only an owner can wear not owned (lookcodes.stays_out, owner_only);
+      - and nothing after Save Garage's check blocks it (_blocked_after_sg: its item cap, story pieces and hideout
+        watches, not_given).
+    Nothing is given for the costume pieces (look_clothes gives none of them): they are written as they are."""
+    if not why or any(c not in ALLOW_LIFTS for c, _ in why):
+        return 'reasons'
+    if have is None:
+        return 'no_wardrobe'
+    if slot not in LISTED:
+        return 'hidden_place'
+    r = _sg_refusal(probe, nth, slot, kits, o['label'], o['flag'], allow=True)
+    if r:
+        return r[0]
+    try:
+        import lookcodes
+        from sgx import outfiteditor as OE
+        ev = _sg_evidence(probe, nth)
+        for g, _ in kits:
+            g &= MASK
+            code = lookcodes.stays_out(OE.WHO[nth], ev, have, g)
+            if code is None and g not in have and owner_only(g, nth):
+                code = 'hides_outfit'
+            if code:
+                return code
+    except Exception as e:               # noqa: BLE001 - a rule that can not be read keeps it out
+        return str(e) or type(e).__name__
+    later = _blocked_after_sg(nth, o, have, items_now, adding)
+    return None if later is None else later['why'][0][0] if later.get('why') else later['code']
+
+
 _BLOCKED = {}                             # (sha1 of the save, nth) -> named_blocked's answer: the page asks at each visit
 
 
@@ -1630,7 +1713,8 @@ def named_blocked(b, nth):
     on the save with the clothes of every such outfit given (the check of a record reads only its own pieces: the same as
     with its own clothes alone); on a full list (LIST_LIMIT in use, the hidden place counts) in the first place in use
     nobody wears, emptied (a replace, as _refuse_blocked checks one); with no such place, not at all. Kept for the last
-    few saves."""
+    few saves. 2026-12-12 (Trial): an entry with 'allow': True may still be written when the page asks for it by name (the
+    'named' change's allow: "Add anyway"); the others can not."""
     key = (hashlib.sha1(b).hexdigest(), nth)
     if key not in _BLOCKED:
         ents, secs, *_ = M._load(b)
@@ -1674,34 +1758,47 @@ def _blocked_on(ents, secs, nth):
             work[i_inv] = secs[i_inv]      # the words only: apply_changes checks again with the clothes it gives
         probe = _probe(ents, work)
     out, n_items = {}, _items_in(secs[i_inv], nth)       # each outfit on its own, as Save Garage adds one
-    for o in offer:
-        x = _blocked_of(nth, o, owned, probe, slot, n_items)
-        if x:
-            out[o['n']] = x
+    try:
+        for o in offer:
+            x = _blocked_of(nth, o, owned, probe, slot, n_items)
+            if x:
+                out[o['n']] = x
+    finally:
+        _SG_EV.clear()                                     # 2026-12-12: the probe is not kept (_sg_evidence)
     return out
 
 
-def _refuse_blocked(ents, work, i_look, look0, nth, part, offer, have, clear=(), items_now=None):
+def _refuse_blocked(ents, work, i_look, look0, nth, part, offer, have, clear=(), items_now=None, allow=()):
     """apply_changes' 'named' gate: each outfit the list writes (part) is checked as named_blocked checks it, in the place it
     goes to, on the save with its clothes given and the places the change empties empty (look0: the appearance section
     before the list's write; a record that goes is no proof for the one that comes). have: _owned_by's answer (None: not
     readable). items_now: the character's Items entries before the change gave clothes (Save Garage's item cap counts the
     clothes of all the outfits it adds at once). One that can not be added refuses the change whole: outfit_blocked,
-    nothing written, the detail says which and why (.blocked: its entry and n)."""
+    nothing written, the detail says which and why (.blocked: its entry and n).
+    2026-12-12 (Trial, Add anyway): allow, the outfits (n) the page asks to add anyway: one of them goes in when its entry,
+    worked out here in its own place, says 'allow': True (Save Garage's check passed there with the place's allowUnwritten:
+    _allow_refusal); any other entry refuses it as before. Returns [(n, its costume pieces ['%08x'])] of those that went
+    in that way: the pieces its entry names (unowned or unverified), written as they are."""
     puts = [x for x in part if x['named'] is not None]
     if not puts:
-        return
+        return []
     base = _put_named(look0, nth, (), list(clear))[0] if clear else look0
     probe = _probe(ents, work[:i_look] + [base] + work[i_look + 1:])
-    adding, own = [], have if have is not None else frozenset()
-    for x in puts:
-        o = offer[x['named']]
-        why = _blocked_of(nth, o, have, probe, int(x['slot'], 16), items_now, adding)
-        if why:
-            err = M.SaveError('outfit_blocked')
-            err.detail, err.blocked = '%s: %s' % (WHO[nth], why['text']), dict(why, n=o['n'])
-            raise err
-        adding += [k for k in _sg_adds(nth, o['kits'], own) if k not in adding]
+    adding, own, lifted = [], have if have is not None else frozenset(), []
+    try:
+        for x in puts:
+            o = offer[x['named']]
+            why = _blocked_of(nth, o, have, probe, int(x['slot'], 16), items_now, adding)
+            if why and o['n'] in allow and why.get('allow') is True:     # costume pieces let in as they are (Trial)
+                lifted.append((o['n'], list(dict.fromkeys(p for _, ps in why['why'] for p in ps))))
+            elif why:
+                err = M.SaveError('outfit_blocked')
+                err.detail, err.blocked = '%s: %s' % (WHO[nth], why['text']), dict(why, n=o['n'])
+                raise err
+            adding += [k for k in _sg_adds(nth, o['kits'], own) if k not in adding]
+    finally:
+        _SG_EV.clear()                                     # 2026-12-12: the probe is not kept (_sg_evidence)
+    return lifted
 
 
 def _put_named(txt, nth, picks=(), clear=(), place=(), owned=None):
@@ -2290,6 +2387,11 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
           in the same edit counts as that pick. A clothing table that is not the known shape: the outfit without clothes.
           2026-12-11 (Trial): an outfit written that can not be added on this save (not_shown, Save Garage's check in its
           place, or a story / stall piece or hideout watch not owned: _refuse_blocked) refuses the change: outfit_blocked.
+          2026-12-12 (Trial, "Add anyway"): allow: [n] (optional; distinct ints, each one of pick, else not_in_catalog):
+          such an outfit, blocked only by costume pieces the character can not own (its entry says 'allow': True,
+          _allow_refusal), goes in all the same, written by _put_named as any other (nothing is given for those pieces);
+          the log names it ('allowed') and its pieces ('allowedPieces'). Any other block still refuses it; an outfit in
+          allow that is not blocked goes in as any other (no 'allowed').
     Every value is checked against unlock_rows of the save as it was (stale_item), a pick that is already there is
     stale_item, nothing is capped. All or nothing: on a refusal secs and log are left as they were. Returns {character:
     [record, ...]}: undo() takes each one (latest first)."""
@@ -2303,8 +2405,10 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
         n, rec = ch['inv'], _record(ch['inv'])
         if r['kind'] == 'named':
             pick, clear, place = ch.get('pick') or [], ch.get('clear') or [], ch.get('place') or []
+            allow = ch.get('allow', [])                    # 2026-12-12 (Trial): Add anyway, the picks asked for by name
             if not isinstance(pick, list) or not isinstance(clear, list) or not isinstance(place, list) \
-                    or any(type(i) is not int for i in pick) or any(not isinstance(x, str) or not _HEX8.fullmatch(x) for x in clear):
+                    or any(type(i) is not int for i in pick) or any(not isinstance(x, str) or not _HEX8.fullmatch(x) for x in clear) \
+                    or not isinstance(allow, list) or any(type(i) is not int or i not in pick for i in allow) or len(set(allow)) != len(allow):
                 raise M.SaveError('not_in_catalog')
             if (not pick and not clear) or ch.get('newValue') != r['value'] + len(pick) - len(clear):
                 raise M.SaveError('stale_item')
@@ -2316,7 +2420,7 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
             look = look_clothes(n, [k for i in pick for k in offer[i]['kits']], have or frozenset())
             came = _garments_into(work, i_inv, i_look, n, look['give'], items_max, rec, look['slots']) \
                 if have is not None and look['give'] else []
-            _refuse_blocked(ents, work, i_look, look0, n, part, offer, have, clear, n_items)   # 2026-12-11: outfit_blocked
+            lifted = _refuse_blocked(ents, work, i_look, look0, n, part, offer, have, clear, n_items, allow)   # outfit_blocked
             if not part and not came:
                 raise M.SaveError('stale_item')            # nothing would change: the page was out of date
             rec['log'].append({'what': 'named', 'inv': n, 'added': [offer[x['named']]['name'] or 'Outfit' for x in part if x['named'] is not None],
@@ -2325,6 +2429,9 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
                                'needs': ['%08x' % k for k, _ in look['need']], 'trial': True})
             if have is None:
                 rec['log'][-1]['noWardrobe'] = True
+            if lifted:                                     # 2026-12-12 Add anyway (Trial): costume pieces let in as they are,
+                rec['log'][-1]['allowed'] = [offer[k]['name'] or 'Outfit' for k, _ in lifted]   # and which (the PS5 test)
+                rec['log'][-1]['allowedPieces'] = [ps for _, ps in lifted]
             said.append(rec['log'][-1])
             done.setdefault(n, []).append(rec)
             continue
@@ -2394,7 +2501,9 @@ def apply_changes(ents, secs, changes, log, body_sets=False, kinds=None, items_m
 
 
 def named_say(x):
-    """A 'named' log entry of apply_changes in words, for Show details."""
+    """A 'named' log entry of apply_changes in words, for Show details. 2026-12-12: each outfit let in with Add anyway gets a
+    line of its own with its pieces' ids ('\\n' between lines; app.py logs each line), as the job log keeps 300 characters a
+    line and the owner's PS5 test needs those ids."""
     names = lambda ids: ', '.join(piece_name(int(h, 16)) or h for h in ids)
     bits = []
     if x.get('added'):
@@ -2409,13 +2518,20 @@ def named_say(x):
         bits.append('not owned and not given: %s (the outfit may not show before)' % names(x['needs']))
     if x.get('noWardrobe'):
         bits.append('the clothing list could not be read: no clothes were added')
-    return "%s's Saved Outfits (Trial): %s" % (WHO[x['inv']], '; '.join(bits))
+    ps = x.get('allowedPieces') or []                  # 2026-12-12 Add anyway (Trial): each outfit with its pieces' ids
+    return '\n'.join(["%s's Saved Outfits (Trial): %s" % (WHO[x['inv']], '; '.join(bits))] + [
+        "%s's Saved Outfits: costume pieces let in as they are (Trial): %s" % (
+            WHO[x['inv']], '%s (%s)' % (a, ', '.join(map(str, ps[i]))) if i < len(ps) and ps[i] else a)
+        for i, a in enumerate(x.get('allowed') or [])])
 
 
 def trial_picks(changes):
     """The picks of `changes` that are trials, for app.job_patch's gate in the user build (the plan: refuse them while
     trials_for_users is false, minus what tested.json lists): [(src, inv, i, why)] with why 'garment' (one of the 22
-    Neon Tide garments no save here holds) or 'outfit' (every preset until the owner's PS5 test lists it)."""
+    Neon Tide garments no save here holds) or 'outfit' (every preset until the owner's PS5 test lists it). 2026-12-12: the
+    'named' change's allow (Add anyway) is one more, i 'allow:<n>': what the page asked for, read before the save is, so
+    an outfit that turns out not to be blocked is listed too (it then goes in as any other); the log's 'allowed' names
+    the outfits really let in with costume pieces."""
     out = []
     for ch in changes:
         n, pick = ch.get('inv'), ch.get('pick') or []
@@ -2439,4 +2555,6 @@ def trial_picks(changes):
         elif ch.get('src') == 'named':                     # 0.6.5 the game's Saved Outfits list: trials until the PS5 test
             out += [('named', n, i, 'outfit') for i in pick if type(i) is int]
             out += [('named', n, 'clear:' + x, 'outfit') for x in ch.get('clear') or [] if isinstance(x, str)]
+            allow = ch.get('allow')                        # 2026-12-12 Add anyway asked: a Trial of its own
+            out += [('named', n, 'allow:%d' % i, 'outfit') for i in (allow if isinstance(allow, list) else []) if type(i) is int]
     return out
