@@ -175,6 +175,33 @@ def before_v6(text):
     return text if n == 1 else None
 
 
+DOWN_101 = ("        if not ok and getattr(G, 'server_down', False) is True:     # 1.0.1: GarlicSaves' own server fails (HTTP 5xx); this PC reached it\n"
+            "            put('internet', 'Internet and GarlicSaves', 'fail', 'GarlicSaves is down right now: its server answers with an error',\n"
+            "                'Not your PC or Astra XO. Wait a few minutes, then run the check again.')\n"
+            "            return\n")
+
+
+JOBERR_101 = ("    if code == 'garlic_unreachable' and detail and garlic_down_now():   # 1.0.1: no key came (Upload, Download): GarlicSaves down?\n"
+              "        return {'code': 'garlic_down', 'detail': ''}\n")
+
+
+def before_101_je(text):
+    """_job_error() without 1.0.1's two lines (a transfer whose key did not come while GarlicSaves' own server fails says
+    garlic_down): there exactly once, else None. engine\\test_garlic_down.py D8 checks what they do."""
+    if text is None or text.count(JOBERR_101) != 1:
+        return None
+    return text.replace(JOBERR_101, '')
+
+
+def before_101(text):
+    """diagnose() without 1.0.1's GarlicSaves-down line (2026-12-12, the owner: "add the GarlicSaves is down when server are
+    down"): those four lines, there exactly once; None otherwise. Everything else stays and is compared.
+    engine\\test_garlic_down.py checks what the line says, engine\\test_garlic_reach.py when server_down is set."""
+    if text is None or text.count(DOWN_101) != 1:
+        return None
+    return text.replace(DOWN_101, '')
+
+
 def old_def(old_src, name):
     """A function or class of app.py as it was before this item, run with this app module's globals (the same temp
     folders and stand-ins): the controls."""
@@ -1176,14 +1203,15 @@ def t_with_key(old_src, old_garlic):
         check(all(stripped[k] is not None for k in stripped) and not test_pins.drift('app.py', list(stripped)),
               'W5 pairing, download, refresh, upload and H: one need_key() line each, and as in %s, line for line' % test_pins.BASE_NAME,
               [k for k in stripped if stripped[k] is None] + test_pins.drift('app.py', list(stripped)))
-        je = [x for x in n['_job_error'].splitlines() if x not in o['_job_error'].splitlines()]
-        diag = before_v6(n['diagnose']) or ''
+        je_src = before_101_je(n['_job_error']) or ''
+        je = [x for x in je_src.splitlines() if x not in o['_job_error'].splitlines()]
+        diag = before_101(before_v6(n['diagnose'])) or ''
         dg = [x for x in diag.splitlines() if x not in o['diagnose'].splitlines()]
         check(len(je) == 2 and 'GarlicNoKey' in je[0] and "'no_key'" in je[1] and len(dg) == 2 and 'not has_key' in dg[0] and 'NO_KEY_HEALTH' in dg[1]
-              and len(n['_job_error'].splitlines()) == len(o['_job_error'].splitlines()) + 2
+              and len(je_src.splitlines()) == len(o['_job_error'].splitlines()) + 2
               and len(diag.splitlines()) == len(o['diagnose'].splitlines()) + 2,
-              'W5 _job_error: as before plus GarlicNoKey -> no_key; diagnose: as before plus the no-key line (2 lines each) and '
-              '0.9.1\'s IPv6 line', (je, dg))
+              'W5 _job_error: as before plus GarlicNoKey -> no_key (and 1.0.1\'s two garlic_down lines); diagnose: as before plus the no-key line (2 lines each), '
+              '0.9.1\'s IPv6 line and 1.0.1\'s GarlicSaves-down line', (je, dg))
     finally:
         build('standalone')
         no_key()

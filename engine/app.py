@@ -80,7 +80,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -467,6 +467,8 @@ def garlic_set_key(text):
         code = 0
     if code == 401 or code == 403:
         raise Fail('login_failed', 'GarlicSaves says this key is not valid. Check it, or use “Log in to GarlicSaves” instead.')
+    if code >= 500:     # 1.0.1: GarlicSaves' own server fails
+        raise Fail('garlic_down', GARLIC_DOWN_MSG)
     if code not in (200, 404):
         raise Fail('garlic_unreachable', 'GarlicSaves did not answer (%s). Check the internet connection and try again.' % (code or 'no reply'))
     _save_key({'worker_key': key})
@@ -554,6 +556,8 @@ def _job_error(code, detail, exc):
         return {'code': 'no_key', 'detail': NO_KEY_DETAIL}
     if KEY_BAD['job'] == JOB['id'] or 'invalid api key' in str(exc).lower():
         return {'code': 'key_rejected', 'detail': KEY_MSG}
+    if code == 'garlic_unreachable' and detail and garlic_down_now():   # 1.0.1: no key came (Upload, Download): GarlicSaves down?
+        return {'code': 'garlic_down', 'detail': ''}
     return {'code': code, 'detail': detail[:300]}
 
 
@@ -1375,6 +1379,39 @@ def restore_session():
     log('restored session ' + sess.name)
 
 
+GARLIC_DOWN_MSG = ('GarlicSaves (the service that makes the key for every PS5 transfer) is down right now: its server answers with '
+                   'an error. This is not your PC or Astra XO. Wait a few minutes, then try again.')
+
+
+def garlic_fail():
+    """1.0.1 (2026-12-12, the owner: "add the GarlicSaves is down when server are down"): the error for a GarlicSaves check
+    that said no. garlic_down when GarlicSaves' own server failed (garlic.py server_down: HTTP 5xx to both questions, so this
+    PC reached it), else garlic_unreachable as before (no answer: this PC's internet, VPN or proxy)."""
+    if getattr(G, 'server_down', False) is True:
+        return Fail('garlic_down')       # no detail: the page has its own text in 10 languages (GARLIC_DOWN_MSG: a pasted key)
+    return Fail('garlic_unreachable')
+
+
+def garlic_down_now():
+    """1.0.1 (the review): True when GarlicSaves' own server fails right now, asked once more (reachable(), then server_down).
+    For a transfer that stopped because no key came (Upload, or a Download's key): _job_error then reports garlic_down, so
+    its page says GarlicSaves is down, not "check your network". Never raises."""
+    try:
+        return not G.reachable() and getattr(G, 'server_down', False) is True
+    except Exception:
+        return False
+
+
+def net_state(ok):
+    """STATE['network'] after a GarlicSaves check: {'ok', 'proxy'} as before, and 'down': True (1.0.1) when the check said no
+    because GarlicSaves' own server failed (garlic_fail); the page's bar then says GarlicSaves is down, not "check your
+    network". No 'down' key otherwise, so every other answer is as before."""
+    st = {'ok': ok, 'proxy': bool(G.proxy)}
+    if not ok and getattr(G, 'server_down', False) is True:
+        st['down'] = True
+    return st
+
+
 def job_download(owner=None):
     """Download one PSN account's GTA saves: `owner`, or else the account that saved GTA most recently."""
     need_key()                                      # 0.3.2: before anything else (no_key)
@@ -1382,7 +1419,7 @@ def job_download(owner=None):
     if not STATE['paired']:
         raise Fail('not_paired')
     if not G.reachable():
-        raise Fail('garlic_unreachable')
+        raise garlic_fail()
     sess = console_dir() / 'sessions' / time.strftime('%Y%m%d-%H%M%S'); lib = sess / 'lib'; lib.mkdir(parents=True)
     opts = {'oracleHost': '127.0.0.1', 'oraclePort': relay().port, 'clientHost': c['host'], 'output': str(lib), 'interface': '',
             'hostId': c['hostId'], 'systemVersion': c['firmware'], 'hardware': 0, 'approvalPrefixPath': str(prefix_path()),
@@ -1593,7 +1630,7 @@ def job_refresh_users():
     if not STATE['paired']:
         raise Fail('not_paired')
     if not G.reachable():
-        raise Fail('garlic_unreachable')
+        raise garlic_fail()
     out = console_dir() / 'refresh' / time.strftime('%Y%m%d-%H%M%S'); out.mkdir(parents=True)
     known = known_users()
     opts = {'oracleHost': '127.0.0.1', 'oraclePort': relay().port, 'clientHost': c['host'], 'output': str(out), 'interface': '',
@@ -5522,6 +5559,10 @@ def diagnose():
 
     def internet():
         ok = G.reachable()
+        if not ok and getattr(G, 'server_down', False) is True:     # 1.0.1: GarlicSaves' own server fails (HTTP 5xx); this PC reached it
+            put('internet', 'Internet and GarlicSaves', 'fail', 'GarlicSaves is down right now: its server answers with an error',
+                'Not your PC or Astra XO. Wait a few minutes, then run the check again.')
+            return
         put('internet', 'Internet and GarlicSaves', 'ok' if ok else 'fail', 'garlicsaves.com answers' if ok else 'garlicsaves.com did not answer',
             '' if ok else 'Check this PC’s internet, VPN or proxy, then run the check again.')
 
@@ -6630,7 +6671,7 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/network':
                 ok = G.reachable()
                 with LOCK:
-                    STATE['network'] = {'ok': ok, 'proxy': bool(G.proxy)}
+                    STATE['network'] = net_state(ok)
                 return self._send(200, STATE['network'])
             if path == '/api/cancel':
                 IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows
@@ -6924,6 +6965,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.0.1': [   # 2026-12-12, GarlicSaves' own server was down for a few minutes ("502 Bad Gateway") and the page said "Check your
+        # network or proxy"; the owner: "add the GarlicSaves is down when server are down"
+        ('Improved', 'When GarlicSaves itself is down, Astra XO now says so (“GarlicSaves is down right now”) instead of asking you to check your network.')],
     '1.0.0': [   # 2026-12-12, the owner sent three more cars and an outfit as Save Garage codes with photos, then the photos of the
         # Schutzen and the Gauntlet Hellfire ("these are the missing photo of add them"); 1.0.0 because the numbers go x.y.9 -> x.y+1.0
         ('New', 'Community: 3 new cars (a green race Comet S2, a Vice Beach police Buffalo, an off-road Dubsta) and a camo tactical outfit for Jason.'),
@@ -7545,7 +7589,7 @@ def main():
         ok = G.reachable()
         with LOCK:
             if STATE['network'] is None:
-                STATE['network'] = {'ok': ok, 'proxy': bool(G.proxy)}
+                STATE['network'] = net_state(ok)
     threading.Thread(target=check_network, daemon=True).start()
     threading.Thread(target=auto_connect, daemon=True).start()
     if FROZEN:

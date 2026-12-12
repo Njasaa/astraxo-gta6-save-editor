@@ -346,7 +346,11 @@ def t_code():
           'C1 job_restore: one restore_by_content(sess) line (0.3.2 review), after the slots marked modified and before '
           'readyToUpload; as in %s, line for line' % test_pins.BASE_NAME, (add, rem, test_pins.diff_of('app.py', 'job_restore')))
     jd, had = first_need_key(na['job_download'])        # 0.3.2, the no-key rule: need_key() first (checked here, then left out)
-    add, rem = added_removed(oa['job_download'], jd)
+    # 1.0.1 (the owner: "add the GarlicSaves is down when server are down"): the GarlicSaves check raises garlic_fail()
+    # (garlic_down when GarlicSaves' own server fails, else garlic_unreachable as before; engine\test_garlic_down.py D6).
+    # That one line, there exactly once, is compared as 0.3.1's raise; everything else as before.
+    j101 = jd.count("\n        raise garlic_fail()\n") == 1
+    add, rem = added_removed(oa['job_download'], jd.replace("\n        raise garlic_fail()\n", "\n        raise Fail('garlic_unreachable')\n"))
     # 2026-12-12 (download-key-hint 9e3e6c4, in 0.9.4): two more lines, exactly these with their indent, in the error part
     # right after the rate-limit check (garlic_busy) and right before the slow-key check; what they do is tested in
     # engine\test_dl_port_retry.py (A6, A7). (The review of c0d8829: moved out of "if err:", under garlic_busy's raise,
@@ -357,7 +361,7 @@ def t_code():
     # could then go before build_accounts (every download would stop; the adversarial review of fc8d279).
     key = [x for x in add if 'KEY_NONE' in x]
     add = [x for x in add if x not in key]
-    check(had and rem == [] and len(add) == 1 and add[0].split('#')[0].rstrip() == '    note_originals(sess, accounts)'
+    check(had and j101 and rem == [] and len(add) == 1 and add[0].split('#')[0].rstrip() == '    note_originals(sess, accounts)'
           and jd.index("\n        raise Fail('download_failed', 'no files')\n") < jd.index('note_originals(sess, accounts)') < jd.index("sess / 'pristine'")
           and not re.search('[\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]', na['job_download'])
           and [x.split('#')[0].rstrip() for x in key] == ['        if KEY_NONE.search(err):', "            raise Fail('garlic_unreachable', KEY_NONE_MSG)"]

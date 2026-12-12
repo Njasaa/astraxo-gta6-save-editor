@@ -155,6 +155,7 @@ class Garlic:
         self.tokens = {}
         self.proxy = proxy if proxy is not None else self.detect_proxy()
         self.curl = shutil.which('curl') or 'curl'
+        self.server_down = False        # 1.0.1: the last reachable() said no because GarlicSaves' own server failed (HTTP 5xx)
         self.refused_until = 0.0        # time.monotonic(): GarlicSaves turned a new job down lately, derive makes no job but its first
 
     @staticmethod
@@ -319,23 +320,34 @@ class Garlic:
         asked less often; a refused job says so itself, garlic_busy). The second question goes to the jobs API, not the
         front page (behind the browser check, so it could never say yes): a made-up job without a key, which GarlicSaves
         answers itself with JSON 401 "Missing X-Worker-Key header" (or 404 "Job not found"). A route that is gone (HTML
-        404), Cloudflare's check (403) or a 5xx is no answer. No key is ever sent here."""
+        404), Cloudflare's check (403) or a 5xx is no answer. No key is ever sent here.
+        1.0.1 (2026-12-12, the owner: "add the GarlicSaves is down when server are down"): GarlicSaves' own server was down
+        for a few minutes (Cloudflare answered both questions "502 Bad Gateway") and the page said "Check your network or
+        proxy". server_down now says why a check said no: True when both questions got a server error (HTTP 5xx), so this PC
+        reached GarlicSaves and its side fails; False after a yes, for no answer at all (offline, timed out, a proxy that
+        could not connect) and for every other answer (the browser check, a route that is gone), which may be this PC's VPN."""
         def ask(path, fmt):
             cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', fmt]
             if self.proxy:
                 cmd += ['-x', self.proxy]
             r = subprocess.run(cmd + [self.server + path], capture_output=True, timeout=15, creationflags=NOWIN)
             return r.stdout.decode('latin-1').strip()
+        down = False
         try:
-            code = ask('/api/v1/stats', '%{http_code}')
-            if code in ('200', '429'):
+            stats = ask('/api/v1/stats', '%{http_code}')
+            if stats in ('200', '429'):
                 return True
-            if not code.isdigit() or code == '000':
+            if not stats.isdigit() or stats == '000':
                 return False
             code, _, kind = ask('/api/v1/jobs/00000000-0000-0000-0000-000000000000', '%{http_code} %{content_type}').partition(' ')
-            return code in ('401', '404') and kind.strip().lower().startswith('application/json')
+            if code in ('401', '404') and kind.strip().lower().startswith('application/json'):
+                return True
+            down = stats.startswith('5') and code.isdigit() and code.startswith('5')
+            return False
         except Exception:
             return False
+        finally:
+            self.server_down = down
 
     def _wait(self, job_id, timeout=600, on_status=None, on_log=None):
         t0 = time.time(); last = None; seen = 0

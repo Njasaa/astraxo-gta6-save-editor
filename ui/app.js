@@ -5592,7 +5592,7 @@
     if (['saves_off','saves_none','saves_old_loader','saves_signin'].includes(code)) return ['dismiss','returnEdit'];   // retrying cannot help: the owner or Astra XO has to change something
     if (/^trophy_/.test(code)) return ['dismiss','returnEdit'];   // 2026-12-10: a trophy refused; take it off in the editor
     if (/^save_(explore|playas)_|^look_not_kept$/.test(code)) return ['dismiss','returnEdit'];   // 2026-12-10: a Trial card refused; turn it off in the editor
-    if (code === 'garlic_unreachable') return ['network','networkRetry'];
+    if (code === 'garlic_unreachable' || code === 'garlic_down') return ['network','networkRetry'];   // 1.0.1: garlic_down, GarlicSaves' own server fails
     if (code === 'key_rejected') return state.garlic?.login?.status === 'done' ? retryJob() : ['garlic_login','keyLogin'];
     if (code === 'no_key' && !state.garlic?.hasKey) return ['garlic_login','keyLogin'];   // with the key ready, a plain retry below
     if (['no_console','console_not_found'].includes(code)) return ['discover','searchAgain'];
@@ -5800,7 +5800,7 @@
     else if (!state.paired) body = pairView();
     else if (!state.hasSession) body = downloadView();
     else body = state.readyToUpload && !editAgain ? uploadView() : editView();
-    const networkBanner = !exited && !offline && state && state.network?.ok !== true ? `<div class="banner ${state.network == null ? 'info' : ''}" role="alert"><span>${esc(state.network == null ? t('networkUnknown') : t('networkBad'))}</span>${button(state.network == null ? t('networkCheck') : t('networkRetry'),'network','small-btn',pending || offline || running())}</div>` : '';
+    const networkBanner = !exited && !offline && state && state.network?.ok !== true ? `<div class="banner ${state.network == null ? 'info' : ''}" role="alert"><span>${esc(state.network == null ? t('networkUnknown') : t(state.network.down ? 'networkDown' : 'networkBad'))}</span>${button(state.network == null ? t('networkCheck') : t('networkRetry'),'network','small-btn',pending || offline || running())}</div>` : '';
     if (screenKey !== lastScreen) { lastScreen = screenKey; enterAt = Date.now(); }
     let entering = Date.now() - enterAt;
     if (entering < 0) { enterAt = 0; entering = Infinity; }   // the clock was set back: the entrance counts as played

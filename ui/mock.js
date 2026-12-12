@@ -7,7 +7,7 @@ window.SaveDemo = (() => {
     patch: ['patching', 'encrypting', 'importing', 'ready_to_upload'],
     upload: ['preparing', 'waiting_console', 'console_connected', 'transferring', 'uploaded']
   };
-  const errors = ['completion_refused','garlic_unreachable','not_paired','power_timeout','console_rejected','no_gta_save','no_story_slot','pair_failed','save_layout_changed','save_verify_failed','save_stale_item','no_change','port_in_use','upload_failed','download_failed','tool_failed','internal','busy','no_console','no_session','nothing_to_upload','console_not_found','request_failed','saves_off','saves_none','saves_offline','saves_bad_answer','saves_old_loader','saves_signin','saves_not_ready','no_key','key_rejected','save_unreadable','upload_changed',
+  const errors = ['completion_refused','garlic_unreachable','garlic_down','not_paired','power_timeout','console_rejected','no_gta_save','no_story_slot','pair_failed','save_layout_changed','save_verify_failed','save_stale_item','no_change','port_in_use','upload_failed','download_failed','tool_failed','internal','busy','no_console','no_session','nothing_to_upload','console_not_found','request_failed','saves_off','saves_none','saves_offline','saves_bad_answer','saves_old_loader','saves_signin','saves_not_ready','no_key','key_rejected','save_unreadable','upload_changed',
     // 0.4.0 (notes\contract-0.4.0.md sections 8 and 9): the save writer's codes that reach the page (save_ + code) and the
     // engine's own; save_phone_not_enabled, save_trial_not_allowed and save_catalog_missing arrive as the engine's codes
     'save_not_in_catalog','save_phone_duplicate','save_phone_full','save_items_limit','save_no_flying_name','save_no_street_vehicle','save_pool_untested','save_no_spare_item','save_slot_twice','save_duplicate_pick','save_too_many','save_wear_unclear','save_kit_layout','save_owned_parts','save_no_outfit_slot','save_plate_not_editable','save_plate_taken','save_garment_dropped',
@@ -81,7 +81,7 @@ window.SaveDemo = (() => {
     }
     return s;
   }
-  const scenarios = ['offline','quit_done','quit_busy','connect','empty','network','unchecked','pair','subnet_connect','download','subnet_download','edit','empty_slots','upload','subnet_upload','subnet_unknown','subnet_waiting','subnet_retry'].map(id=>({id,type:'screen'}));
+  const scenarios = ['offline','quit_done','quit_busy','connect','empty','network','network_down','unchecked','pair','subnet_connect','download','subnet_download','edit','empty_slots','upload','subnet_upload','subnet_unknown','subnet_waiting','subnet_retry'].map(id=>({id,type:'screen'}));
   for (const [kind,list] of Object.entries(stages)) for (const stage of list) scenarios.push({id:stage,type:'stage',kind});
   scenarios.push({id:'hint',type:'screen'},{id:'garlic_wait',type:'screen'},{id:'unknown_progress',type:'screen'},{id:'restore',type:'screen'},{id:'choose',type:'screen'},{id:'login',type:'screen'},{id:'key_connect',type:'screen'},{id:'key_wait',type:'screen'},{id:'key_error',type:'screen'},{id:'key_ready',type:'screen'},{id:'key_change',type:'screen'},{id:'key_changed',type:'screen'},{id:'saves_none',type:'screen'},{id:'saves_off',type:'screen'},{id:'saves_free',type:'screen'},{id:'saves_off_free',type:'screen'},{id:'no_limits',type:'screen'},{id:'no_ipv6',type:'screen'},{id:'ipv6_off',type:'screen'},{id:'ipv6_asks',type:'screen'},{id:'ipv6_no_data',type:'screen'},{id:'ipv6_router',type:'screen'},{id:'history',type:'screen'},{id:'upload_changed_none',type:'screen'},{id:'account_error',type:'screen'},{id:'garlic_slow',type:'screen'},{id:'garlic_backup',type:'screen'});
   // 0.4.0 catalog scenes: the phone list (room 5; full), a weapon's parts & finish, saved outfits, clothes by name, a list
@@ -400,6 +400,7 @@ window.SaveDemo = (() => {
       if (id === 'empty') s = base('connect');
       if (id === 'quit_busy') s = stageState('upload','transferring');
       if (id === 'network') s.network.ok = false;
+      if (id === 'network_down') Object.assign(s.network,{ok:false,down:true});   // 1.0.1: GarlicSaves' own server fails (HTTP 5xx)
       if (id === 'unchecked') s.network = null;
       if (id === 'empty_slots') s.slots = [];
       if (id === 'hint') { s = stageState('upload','waiting_console'); s.job.hint = 'console_has_save'; }

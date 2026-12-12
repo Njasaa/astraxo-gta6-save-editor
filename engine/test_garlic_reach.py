@@ -22,7 +22,17 @@ key, so "no key in the request" means something:
   R9  statistics and jobs API both gone (HTML 404): not reachable
   R10 statistics redirect (301; curl does not follow): the jobs API decides (JSON 401: reachable)
   R11 statistics 503, jobs API JSON 404 "Job not found": reachable
-  R12 the front page is never asked (R1, R3-R5, R8-R11)
+  R12 the front page is never asked (R1, R3-R5, R8-R11, R13-R18)
+1.0.1 (2026-12-12, GarlicSaves' own server was down for a few minutes: Cloudflare answered both questions "502 Bad Gateway"
+and the page said "Check your network or proxy"): server_down says the check said no because GarlicSaves' side fails.
+  R13 Cloudflare 502 to both questions (text/plain "error code: 502"): not reachable, server_down
+  R14 statistics 500, jobs API 503: server_down
+  R15 both behind the browser check (403): not reachable, not server_down (it may be this PC's VPN)
+  R16 statistics 502, jobs API gone (HTML 404): not server_down (only one question failed on the server)
+  R17 statistics 503, jobs API JSON 401: reachable, not server_down
+  R18 the same Garlic, down and then back: server_down True, then False
+  R19 nothing listens (R6, offline): not server_down (the page keeps "check your network")
+  R20 the same Garlic, down and then offline, or down and then behind the browser check: server_down False again
 """
 import importlib.util, json, os, socket, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -105,6 +115,18 @@ def ask(mod, pages, proxy=''):
         fake.close()
 
 
+def down(pages):
+    """1.0.1: (reachable(), server_down) of a Garlic against a Fake with `pages`."""
+    fake = Fake(pages)
+    try:
+        g = garlic.Garlic(server=fake.url, key=KEY, proxy='')
+        out = g.reachable()
+        ASKED.extend(q['path'] for q in fake.reqs)
+        return out, g.server_down
+    finally:
+        fake.close()
+
+
 def main():
     # R1 tonight's garlicsaves.com
     out, paths, keys = ask(garlic, {'/': CHALLENGE, STATS: STATS_OK, JOBS: NO_KEY})
@@ -154,6 +176,7 @@ def main():
         subprocess.run = real
     check(out is False and len(runs) == 1 and dt < 8,
           'R6 nothing listens: not reachable after one try (%d curl, %.1f s)' % (len(runs), dt), (out, runs))
+    check(g.server_down is False, 'R19 nothing listens (offline): not server_down (the page keeps "check your network")', g.server_down)
 
     # R7 the proxy goes into both requests (curl answered by a stand-in: the statistics 404, the jobs API JSON 401)
     runs.clear()
@@ -182,6 +205,45 @@ def main():
 
     out, paths, _ = ask(garlic, {'/': CHALLENGE, STATS: page(503, 'application/json', {}), JOBS: GONE_JSON})
     check(out is True and paths == [STATS, JOBS], 'R11 statistics 503, jobs API JSON 404 "Job not found": reachable', (out, paths))
+
+    # 1.0.1: GarlicSaves' own server down (2026-12-12, a few minutes: Cloudflare's 502 to every question)
+    cf502 = page(502, 'text/plain; charset=UTF-8', b'error code: 502', **{'CF-RAY': '0000000000000000-XXX'})
+    got = down({'/': CHALLENGE, STATS: cf502, JOBS: cf502})
+    check(got == (False, True), 'R13 Cloudflare 502 to both questions: not reachable, server_down', got)
+    got = down({'/': CHALLENGE, STATS: page(500, 'application/json', {}), JOBS: page(503, 'text/html', b'<html>busy</html>')})
+    check(got == (False, True), 'R14 statistics 500, jobs API 503: not reachable, server_down', got)
+    got = down({'/': CHALLENGE, STATS: CHALLENGE, JOBS: CHALLENGE})
+    check(got == (False, False), 'R15 both behind the browser check (403): not reachable, not server_down', got)
+    got = down({'/': CHALLENGE, STATS: cf502})
+    check(got == (False, False), 'R16 statistics 502, jobs API gone (HTML 404): not reachable, not server_down', got)
+    got = down({'/': CHALLENGE, STATS: page(503, 'application/json', {}), JOBS: NO_KEY})
+    check(got == (True, False), 'R17 statistics 503, jobs API JSON 401: reachable, not server_down', got)
+    fake = Fake({'/': CHALLENGE, STATS: cf502, JOBS: cf502})
+    try:
+        g = garlic.Garlic(server=fake.url, key=KEY, proxy='')
+        first = (g.reachable(), g.server_down)
+        fake.pages = {'/': CHALLENGE, STATS: STATS_OK, JOBS: NO_KEY}
+        second = (g.reachable(), g.server_down)
+        ASKED.extend(q['path'] for q in fake.reqs)
+    finally:
+        fake.close()
+    check(first == (False, True) and second == (True, False), 'R18 the same Garlic, down and then back: server_down True, then False',
+          (first, second))
+    fake = Fake({'/': CHALLENGE, STATS: cf502, JOBS: cf502})
+    try:
+        g = garlic.Garlic(server=fake.url, key=KEY, proxy='')
+        seen = [(g.reachable(), g.server_down)]
+        fake.pages = {'/': CHALLENGE, STATS: CHALLENGE, JOBS: CHALLENGE}
+        seen.append((g.reachable(), g.server_down))
+        fake.pages = {'/': CHALLENGE, STATS: cf502, JOBS: cf502}
+        seen.append((g.reachable(), g.server_down))
+        ASKED.extend(q['path'] for q in fake.reqs)
+    finally:
+        fake.close()
+    g.server = 'http://127.0.0.1:%d' % port          # R6's port: nothing listens there
+    seen.append((g.reachable(), g.server_down))
+    check(seen == [(False, True), (False, False), (False, True), (False, False)],
+          'R20 the same Garlic: down, then the browser check (not down), down again, then offline (not down)', seen)
 
     check(ASKED and '/' not in ASKED, 'R12 the front page was never asked (%d requests)' % len(ASKED), ASKED)
 

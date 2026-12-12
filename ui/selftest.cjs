@@ -3017,6 +3017,7 @@ async function main() {
   await engine032Checks();
   await reviewChecks();
   await garlicChecks();
+  await garlicDownChecks();
   await catalogChecks();
   await doctorChecks();
   await communityChecks();
@@ -5269,6 +5270,33 @@ async function garlicChecks() {
   const readme = fs.readFileSync(path.join(here,'README.md'),'utf8');
   check(readme.includes(`涵盖 ${D.scenarios.length} 个场景`) && readme.includes(`检查 ${D.scenarios.length} 个场景`) && readme.includes('GarlicSaves 等待的两个场景'),`README.md: ${D.scenarios.length} scenes, the two GarlicSaves wait scenes named`);
   console.log('PASS: 0.3.3 GarlicSaves wait (job.garlicJob: step, clock, note, Cancel hidden, two scenes, engine-shaped state, API.md, README.md).');
+}
+
+// 1.0.1 (2026-12-12, the owner: "add the GarlicSaves is down when server are down"): GarlicSaves' own server failed for a few
+// minutes (502 to every question) and the page said "Check your network or proxy". The engine now tells that apart
+// (garlic.py server_down; state.network.down, error garlic_down): the bar and the stopped download say GarlicSaves is down,
+// in 10 languages, with Check again as before; a PC that gets no answer at all still sees "check your network".
+async function garlicDownChecks() {
+  const h = createHarness(), T = h.sandbox.UI_COPY, EN = T.en, L = Object.keys(T);
+  const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '';
+  const said = el => deep(el).replace(/\s+/g, ' ');
+  const bar = () => h.root.querySelectorAll('.banner').find(b=>b.querySelector('[data-action="network"]'));
+  const lost = L.flatMap(l=>[['networkDown', T[l].networkDown, EN.networkDown], ['garlic_down', T[l].errors.garlic_down, EN.errors.garlic_down],
+    ['network_down', T[l].scenarios.network_down, EN.scenarios.network_down]].filter(([, v, en])=>!v || !v.includes('GarlicSaves') || (l !== 'en' && v === en)).map(([k])=>l + ':' + k));
+  check(L.length === 10 && !lost.length, `GarlicSaves down: the bar, the error and the demo scene have their own text in 10 languages (${lost})`);
+  for (const l of L) {
+    h.language(l);
+    h.scenario('network_down');
+    const b1 = bar();
+    check(b1 && said(b1).includes(T[l].networkDown) && !said(b1).includes(T[l].networkBad), `${l}: GarlicSaves down: the bar says so, not "check your network"`);
+    h.scenario('network');
+    const b2 = bar();
+    check(b2 && said(b2).includes(T[l].networkBad) && !said(b2).includes(T[l].networkDown), `${l}: no answer at all: the bar still says "check your network"`);
+    h.scenario('error:garlic_down');
+    const head = h.root.querySelectorAll('.card-head').find(x=>x.querySelector('#screen-title'));   // the error card, not the demo panel (it lists every error's text)
+    check(head && said(head).includes(T[l].errors.garlic_down) && !said(head).includes(T[l].errors.garlic_unreachable) && !!h.root.querySelector('[data-action="recover"][data-recovery="network"]'), `${l}: a download stopped by garlic_down says GarlicSaves is down (not "check your network"), with Check again (the recovery button of garlic_unreachable)`);
+  }
+  console.log('PASS: 1.0.1 GarlicSaves down: the bar and the stopped download say so in 10 languages; no answer still says check your network.');
 }
 
 // 0.4.0 catalog (notes\contract-0.4.0.md): the Vehicles tab (phone list beside the Garage copies), Weapons with parts and
