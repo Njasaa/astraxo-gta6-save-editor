@@ -3022,6 +3022,8 @@ async function main() {
   await reviewChecks();
   await garlicChecks();
   await garlicDownChecks();
+  await restoreChecks();
+  await restoreRealChecks();
   await catalogChecks();
   await doctorChecks();
   await communityChecks();
@@ -5301,6 +5303,442 @@ async function garlicDownChecks() {
     check(head && said(head).includes(T[l].errors.garlic_down) && !said(head).includes(T[l].errors.garlic_unreachable) && !!h.root.querySelector('[data-action="recover"][data-recovery="network"]'), `${l}: a download stopped by garlic_down says GarlicSaves is down (not "check your network"), with Check again (the recovery button of garlic_unreachable)`);
   }
   console.log('PASS: 1.0.1 GarlicSaves down: the bar and the stopped download say so in 10 languages; no answer still says check your network.');
+}
+
+// 1.0.3 Restore my saves: the way in (the Download page, Tools, and a download that found no GTA VI save or no story save it
+// could read), the guide with the saves this PC kept (and with none of the user's own: a friend's save does not count), its
+// next step with and without saves downloaded, no PS5 chosen and not paired, Save Swap opened with its line on top, Hide, the
+// Upload page's last-step line, the phone; every text in 10 languages. Review 1 (2026-12-12): the guide lists what Save Swap
+// shows as the user's own (swapMineSet; in the Download scene no user is known yet, so Save Swap's rule picks the newest
+// download's PS5 user, Friend_99: 3 saves; before it counted 4 with Player's "Fresh Start" of another PS5 user), newest first
+// in the game's Load menu, with its time there; the texts name each page and button as that language's page does. Review 2:
+// saves downloaded before the guide are no proof of step 1's new save, so it starts with a Download; after its own Download
+// (restore_saves_edit) its first two steps are done; no text writes out a PS5 settings route; step 3 and the line say how
+// to change “Into”
+async function restoreChecks() {
+  const h = createHarness(), T = h.sandbox.UI_COPY, EN = T.en, L = Object.keys(T);
+  const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '';
+  const said = el => deep(el).replace(/\s+/g, ' ');
+  const has = sel => !!h.root.querySelector(sel), tap = sel => { if (has(sel)) h.click(sel); };
+  const head = () => said(h.root.querySelectorAll('.card-head').find(x=>x.querySelector('#screen-title')));   // the page's own card, not the demo panel
+  const box = () => h.root.querySelector('#swap-box'), open = () => (box()?.attrs.class || '').split(/\s+/).includes('open');
+  const rows = () => h.root.querySelectorAll('.restore-list li').map(said);
+  const KEYS = ['restoreAsk','restoreBtn','restoreTitle','restoreDesc','restoreStep1','restoreStep2','restoreStep3','restoreStep4','restoreFound','restoreNone',
+    'restorePick','restoreFolder','restoreBack','restoreBanner','restoreBannerUp','restoreUpLine','restoreHide','restoreLooking','restoreListError',
+    'restoreConnect','restorePairFirst','restoreNonePhone'];
+  const SCENES = ['restore_saves','restore_saves_none','restore_saves_edit','restore_saves_upload'];
+  const lost = L.flatMap(l=>[...KEYS.map(k=>[k, T[l][k], EN[k]]), ['errors.no_gta_save', T[l].errors.no_gta_save, EN.errors.no_gta_save],
+    ...SCENES.map(k=>['scenarios.' + k, T[l].scenarios[k], EN.scenarios[k]])].filter(([, v, en])=>typeof v !== 'string' || !v.trim() || (l !== 'en' && v === en)).map(([k])=>l + ':' + k));
+  check(L.length === 10 && !lost.length, `Restore my saves: its own text in 10 languages (${lost})`);
+  check(L.every(l=>T[l].restoreFound.includes('{n}') && T[l].restoreNone.includes('PS Plus') && T[l].restoreNonePhone.includes('PS Plus')), 'Restore my saves: every language counts the saves ({n}) and names a PS Plus cloud copy (on the phone too)');
+  check(L.every(l=>!/GTA6/.test(T[l].errors.no_gta_save) && T[l].errors.no_gta_save.includes(T[l].restoreBtn)), 'Restore my saves: the no-GTA-VI-save error names its button in every language');
+  // review 1: each language names the Download and Upload pages and buttons, Add a folder and Restore my saves as its page does
+  // (German: no "Upload-Seite", no "zum Upload"); Save Swap, its step "Into" and "Swap into …" are English in the card itself
+  const misnamed = L.filter(l=>{ const P = T[l];
+    return !(P.restoreStep2.includes(P.download) && [P.uploadTitle, P.steps[3]].some(x=>P.restoreStep4.includes(x)) && P.restoreStep4.includes(P.upload) && P.restoreUpLine.includes(P.upload)
+      && P.restoreBannerUp.includes(P.steps[3]) && P.restoreBannerUp.includes(P.upload) && P.restoreNone.includes(P.restoreFolder) && P.restoreNonePhone.includes(P.restoreFolder)
+      && P.restoreBanner.startsWith(P.restoreBtn) && ['restoreStep3','restoreBanner'].every(k=>P[k].includes('Into') && P[k].includes('Swap into …')) && P.restoreStep3.includes('Save Swap')
+      && (l === 'en' || !KEYS.some(k=>/upload/i.test(P[k])))); });
+  check(!misnamed.length, 'Restore my saves: every language names the pages and buttons as its page does, and Save Swap’s “Into”: ' + misnamed);
+  // review 2: no text writes out a PS5 settings route (a route comes only from ps5-paths.js, which has none for the cloud copy):
+  // none names that language's PS5 Settings menu (the first step of its checked routes)
+  const routed = L.filter(l=>{ const P = T[l], menu = P.deletePath.split(' → ')[0].toLowerCase(); return !menu || KEYS.some(k=>P[k].toLowerCase().includes(menu)); });
+  check(!routed.length, 'Restore my saves: no text writes out a PS5 settings route (routes come only from ps5-paths.js): ' + routed);
+  // review 2: step 3 and the line say what to do when “Into” is not the new save: choose it at the top of the page (the edit
+  // page's save list, where “Into” comes from)
+  const TOP = {en:'(if not, choose it at the top of the page)', zh:'（不是的话，在页面顶部选它）', 'zh-TW':'（不是的話，在頁面頂端選它）', ja:'（違うときはページ上部で選びます）', ko:'(아니면 페이지 맨 위에서 고르세요)',
+    es:'(si no, elígela arriba en la página)', 'pt-BR':'(se não, escolha-o no topo da página)', de:'(sonst wähle ihn oben auf der Seite)', fr:'(sinon, choisissez-la en haut de la page)', ru:'(если нет, выберите его вверху страницы)'};
+  const noTop = L.filter(l=>!['restoreStep3','restoreBanner'].every(k=>TOP[l] && T[l][k].includes(TOP[l])));
+  check(!noTop.length, 'Restore my saves: step 3 and the line say how to change “Into” (choose the new save at the top of the page): ' + noTop);
+  // review 2 (English too now): every language puts the names of the buttons it sends the user to in quotes
+  const quoted = (text, label) => new RegExp('[“«„「"]\\s?' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s?[”»“」"]').test(text);
+  const bare = L.filter(l=>{ const P = T[l]; return !quoted(P.errors.no_gta_save, P.restoreBtn)
+    || ['restoreStep2','restoreStep4','restoreBannerUp','restoreUpLine','restoreNone','restoreNonePhone'].some(k=>[P.download, P.upload, P.restoreFolder].some(b=>P[k].includes(b) && !quoted(P[k], b))); });
+  check(!bare.length, 'Restore my saves: every language puts the button names in quotes: ' + bare);
+  // review 2's wording: German "herunterladen" whole and an empty (leeren) slot; French "corrompue" (a broken save); Spanish
+  // and Portuguese name the save to get back with the tool's own verb (recuperar); English says what will show
+  const worded = [['de','restoreStep1','leeren Speicherplatz'], ['de','restoreStep2',' herunter.'], ['fr','restoreAsk','corrompues'], ['fr','restoreDesc','corrompue'],
+    ['es','restorePick','recuperar'], ['pt-BR','restorePick','recuperar'], ['en','restoreConnect','will show here']].filter(([l, k, w])=>!T[l][k].includes(w)).map(x=>x.join(':'));
+  check(!worded.length, 'Restore my saves: review 2’s wording is kept: ' + worded);
+  for (const l of L) {
+    h.language(l);
+    const P = T[l];
+    // the Download page: the way in. The guide lists the user's own saves this PC kept, as Save Swap would (no user known yet:
+    // the newest download's PS5 user, Friend_99, 3 saves; Player's "Fresh Start" is another PS5 user's), newest first in the
+    // game's Load menu with its time there (the demo PS5's clock, UTC+4), and starts with a Download
+    h.scenario('download');
+    check(has('[data-action="restoreOpen"]') && said(h.root).includes(P.restoreAsk), `${l}: the Download page asks about lost saves and has Restore my saves`);
+    tap('[data-action="restoreOpen"]');
+    const g = said(h.root), f = said(h.root.querySelector('.restore-found')), r3 = rows();
+    check(head().includes(P.restoreTitle) && [1,2,3,4].every(n=>g.includes(P['restoreStep' + n])) && f.includes(P.restoreFound.replace('{n}', 3)) && !f.includes('Fresh Start') && !g.includes(P.restoreNone)
+      && has('[data-action="restoreDownload"]') && !has('[data-action="restorePick"]') && has('[data-action="swapBrowse"]') && !has('.mission-steps .done'), `${l}: the guide lists the user's own saves this PC kept and starts with a Download`);
+    check(r3.length === 3 && !r3[0].includes('(Autosave)') && r3[1].includes('(Autosave)') && r3[0].includes(gameAt(1795639000, 240, l)) && r3[1].includes(gameAt(1795638100, 240, l)) && r3[2].includes(gameAt(1795392400, 240, l)),
+      `${l}: the guide's list: newest first in the game's Load menu, with the time it shows there (not the day this PC downloaded it)`);
+    tap('[data-action="closeView"]');
+    check(has('[data-action="download"]') && !said(h.root).includes(P.restoreStep1), `${l}: Back returns to the Download page`);
+    // none of the user's own on this PC: a friend's save is not listed; Add a folder and a PS Plus cloud copy are named
+    h.scenario('restore_saves_none');
+    const n = said(h.root.querySelector('.restore-found'));   // the guide's own box (the demo panel says "Sample data")
+    check(head().includes(P.restoreTitle) && n.includes(P.restoreNone) && !n.includes('Sam’s') && !n.includes('Friend: Sam') && has('[data-action="swapBrowse"]'),
+      `${l}: no saves of the user on this PC: the guide says how to get one (a friend’s save does not count)`);
+    // a download that found no GTA VI save on the PS5: the error says how to start and opens the guide (the error steps aside)
+    h.scenario('error:no_gta_save');
+    check(head().includes(P.errors.no_gta_save) && has('[data-action="restoreOpen"]') && has('[data-action="recover"]'), `${l}: no GTA VI save on the PS5: the error offers Restore my saves beside Retry`);
+    tap('[data-action="restoreOpen"]');
+    check(head().includes(P.restoreTitle) && !head().includes(P.errors.no_gta_save) && has('[data-action="restoreDownload"]'), `${l}: from that error the guide opens (the error card steps aside)`);
+    // review 1: every story save broken (none it could read): that error offers the guide too
+    h.scenario('error:no_story_slot');
+    check(head().includes(P.errors.no_story_slot) && has('[data-action="restoreOpen"]') && has('[data-action="recover"]'), `${l}: no story save it could read: the error offers Restore my saves beside Retry`);
+    // review 1: no PS5 chosen: no list (the engine has none without a PS5), no Add a folder, no error: one line and the way to
+    // the connect step; chosen but not paired: one line and Start pairing, the saves listed
+    h.scenario('connect');
+    tap('#nav-restore');
+    const con = h.root.querySelectorAll('[data-action="changeConsole"]').find(b=>said(b).includes(P.connectTitle));
+    check(head().includes(P.restoreTitle) && said(h.root).includes(P.restoreConnect) && !has('.restore-found') && !has('[data-action="swapBrowse"]') && !has('[data-action="restoreDownload"]')
+      && !said(h.root).includes(P.restoreListError) && !!con, `${l}: no PS5 chosen: the guide says to connect it first, with the way there, and lists nothing`);
+    if (con) h.dispatch('click', con);
+    check(!head().includes(P.restoreTitle) && has('[data-action="discover"]'), `${l}: its button opens the step that connects the PS5`);
+    h.dispatch('click', new Element('button', {'data-action':'restoreOpen'}, h.doc)); tap('[data-action="closeView"]');   // the demo picks no PS5 there: the guide's way in leaves that step again
+    h.scenario('pair');
+    tap('#nav-restore');
+    check(head().includes(P.restoreTitle) && said(h.root).includes(P.restorePairFirst) && has('.card-body [data-action="pair"]') && has('.restore-found') && !has('[data-action="restoreDownload"]'),
+      `${l}: not paired: the guide says to pair the PS5 first, with Start pairing`);
+    // saves downloaded before the guide: Tools opens it (the user's own: Player's one save, not Friend_99's). Review 2: that
+    // download is no proof of step 1's new save (it may be older than that save), so the guide starts with its Download
+    h.scenario('edit');
+    tap('#nav-restore');
+    const e = said(h.root.querySelector('.restore-found'));
+    check(head().includes(P.restoreTitle) && has('[data-action="restoreDownload"]') && !has('[data-action="restorePick"]') && e.includes(P.restoreFound.replace('{n}', 1)) && e.includes('Fresh Start') && !e.includes('Back to the Coast')
+      && !has('.mission-steps .done'), `${l}: Tools opens the guide; saves downloaded before it are no proof of step 1’s new save, so it starts with a Download`);
+    // after the guide's own Download (restore_saves_edit): Save Swap is open with the line; the guide opened again has its first
+    // two steps done and its button opens Save Swap with the line on top; Hide takes the line away
+    h.scenario('restore_saves_edit');
+    check(box() && open() && said(box()).includes(P.restoreBanner), `${l}: after the guide’s Download, Save Swap is open with the restore line`);
+    tap('#nav-restore');
+    check(head().includes(P.restoreTitle) && has('[data-action="restorePick"]') && !has('[data-action="restoreDownload"]') && h.root.querySelectorAll('.mission-steps .done').length === 2,
+      `${l}: after the guide’s own Download, the guide has its first two steps done and goes straight to Save Swap`);
+    tap('[data-action="restorePick"]');
+    check(box() && open() && said(box()).includes(P.restoreBanner) && !said(box()).includes(P.restoreBannerUp) && said(box()).includes('Into'), `${l}: Save Swap opens with the restore line on top (no swap made in it yet), its step “Into” as the line names it`);
+    tap('[data-action="restoreHide"]');
+    check(box() && open() && !said(box()).includes(P.restoreBanner), `${l}: Hide takes the line away, Save Swap stays open`);
+    h.scenario('restore_saves_upload');
+    check(said(h.root).includes(P.restoreUpLine) && has('#deleted'), `${l}: the Upload page says the last step (delete the save on the PS5 first)`);
+    h.scenario('upload');
+    check(!said(h.root).includes(P.restoreUpLine), `${l}: without Restore my saves the Upload page has no such line`);
+  }
+  // review 1: the phone page has no Add a folder in the guide, so its "no saves" text sends the user to the editor on the PC
+  { const ph = createHarness(true, new Map(), false, '&phone=1');
+    for (const l of L) {
+      ph.language(l); ph.scenario('restore_saves_none');
+      const n = said(ph.root.querySelector('.restore-found'));
+      check(n.includes(T[l].restoreNonePhone) && !n.includes(T[l].restoreNone) && !ph.root.querySelector('[data-action="swapBrowse"]'), `${l}: the phone: no Add a folder in the guide, and its text says to add a folder in the editor on the PC`);
+    } }
+  console.log('PASS: 1.0.3 Restore my saves: the way in, the guide (the user’s own saves, as Save Swap shows them), no PS5 or not paired, its next step and its lines, the phone, in 10 languages.');
+}
+
+// 1.0.3 Restore my saves, review 1: the real app, where the demo only fakes the end of each job. The guide's Download opens
+// Save Swap with every download of the user; the swap made in it leads to the Upload page's last step; the upload ends it;
+// after an Upload, on a download older than 6 hours or with no save to swap into, it starts with a Download; Close, Back, a
+// failed or refused Download of the guide and another PS5 end it; no PS5 chosen: no list is asked for; not paired: the pair
+// step; no story save it could read: the error card offers it; a folder added in Save Swap with prepared changes keeps the
+// edit page. Review 2: its steps 1-2 are done only after its own Download in this run; after that Download "Into" is the
+// newest save (step 1's new save), not one picked before; its swap made with Pick several counts; when it ends Save Swap
+// shows only the newest download again; another tool page's Back keeps it; its list counts copies once, newest first (no ★
+// first), with the user's own names. Memory only: a fake engine answers, nothing leaves this process.
+async function restoreRealChecks() {
+  const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async () => { for (let k = 0; k < 10; k++) await flush(); };
+  const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '', said = el => deep(el).replace(/\s+/g, ' ');
+  const J = JSON.stringify, clone = x => JSON.parse(J(x));
+  const D = createHarness().sandbox, EN = D.UI_COPY.en, S = id => clone(D.SaveDemo.create(id).state);
+  const job = (id, kind, status, stage, more = {}) => ({id, kind, status, stage, needPower:false, progress:null, hint:null, error:null, log:[], ...more});
+  const item = (id, user, subtitle, file, where, t, progress) => ({id, title:'PPSA01547', region:'NA / EU', user, subtitle, file, where, saved:t + 500, progress, gameSaved:t - 500, menuSaved:t});
+  // this PC: the user's good save in an older download, an older download of another PS5 user, a friend's save, one of the
+  // user's in Deleted; then the new download (a new save made after the old one broke)
+  const OLD = item('old-1', 'Player', 'Good Save 80%', 'SARC0000', '20261201-100000', 1795999500, 80), SIB = item('sib-1', 'Sibling', 'Sibling save', 'SARC0001', '20261130-100000', 1796499500, 50);
+  const FRIEND = item('fr-1', 'Friend: Sam', 'Sam’s 100%', 'SARC0001', 'friend-sam', 1796599500, 100), GONE = item('del-1', 'Player', 'Binned save', 'SARC0002', '20261201-100000', 1795899500, 20);
+  const NEW = item('new-1', 'Player', 'Prologue', 'SARC0000', '20261212-090000', 1796999500, 0.4), LABELS = {'del-1':{del:1796000000}};
+  async function page(start, engine) {
+    const r = createHarness(false); await settle();
+    let cur = clone(start); r.set = s => { cur = clone(s); }; r.cur = () => cur; r.posts = [];
+    r.sandbox.fetch = async (url, options = {}) => {
+      const ok = x => ({ok:true, status:200, json:async()=>clone(x)}), no = (code, detail = '') => ({ok:false, status:409, json:async()=>({error:code, detail})});
+      if ((options.method || 'GET') !== 'POST') return ok(cur);
+      const body = JSON.parse(options.body || '{}'); r.posts.push({url, body});
+      const ans = engine(url, body, r);
+      return ans && ans.fail ? no(ans.fail, ans.detail) : ok(ans || {});
+    };
+    r.poll = async () => { const i = r.timeouts.map(t=>t.fn.name).lastIndexOf('poll'); assert.ok(i >= 0, 'Restore my saves (real transport): the page reads the state again'); await r.timeouts.splice(i, 1)[0].fn(); await settle(); };
+    r.head = () => said(r.root.querySelectorAll('.card-head').find(x=>x.querySelector('#screen-title')));
+    r.has = sel => !!r.root.querySelector(sel); r.box = () => r.root.querySelector('#swap-box'); r.posted = url => r.posts.filter(p=>p.url === url);
+    r.tap = async sel => { assert.ok(r.has(sel), 'Restore my saves (real transport): the page has ' + sel); r.click(sel); await settle(); };
+    r.act = async (name, data = {}) => { r.dispatch('click', new Element('button', {'data-action':name, ...Object.fromEntries(Object.entries(data).map(([k, v])=>['data-' + k, String(v)]))}, r.doc)); await settle(); };   // a click the page does not offer here
+    r.pick = async id => { const radio = r.root.querySelectorAll('input[data-swap]').find(x=>x.attrs['data-swap'] === id); assert.ok(radio, 'Restore my saves (real transport): Save Swap offers ' + id); radio.checked = true; r.dispatch('change', radio); await settle(); };
+    await r.poll(); return r;
+  }
+  const engineOf = (lists, more = () => undefined, labels = LABELS) => (url, body, r) => {
+    const x = more(url, body, r); if (x !== undefined) return x;
+    if (url === '/api/swap_sources') return r.cur().console ? {items:lists(), labels} : {fail:'no_console'};
+    if (url === '/api/swap_cars') return {id:body.id, cars:[], summary:null};
+    if (url === '/api/download') return running(r, r.dl = (r.dl || 50) + 1, 'download', 'downloading');
+    return {};
+  };
+  const running = (r, id, kind, stage) => { r.set({...r.cur(), job:job(id, kind, 'running', stage)}); return {job:id}; };
+  // review 2: the guide's own Download in this run (only after it are steps 1-2 done and Choose offered): Tools, Download, done
+  // (its new state: done, else the 'edit' demo state); Save Swap then opens with the line
+  async function guideDownload(r, done = S('edit')) {
+    await r.tap('#nav-restore'); await r.tap('[data-action="restoreDownload"]');
+    const run = r.cur().job;
+    assert.ok(run?.kind === 'download' && run.status === 'running', 'Restore my saves (real transport): the guide’s Download runs');
+    const d = clone(done); d.job = job(run.id, 'download', 'done', 'ready'); r.set(d); await r.poll();
+  }
+  const prepared = () => { const s = S('edit'); s.job = job(7, 'patch', 'done', 'ready_to_upload'); s.readyToUpload = true; s.slots.forEach(x=>{ delete x.swappedFrom; }); s.slots[0].modified = true; return s; };
+
+  // (a) the guide's Download, then Save Swap; (b) the swap made in it, then the Upload page's last step; (c) the upload ends it
+  { let list = [OLD, SIB, FRIEND, GONE];
+    const r = await page(S('download'), engineOf(()=>list, (url, body, r) => url === '/api/download' ? running(r, 2, 'download', 'downloading') : url === '/api/swap' ? running(r, 3, 'patch', 'patching') : undefined));
+    await r.tap('#nav-restore');
+    const g = said(r.root.querySelector('.restore-found'));
+    check(r.head().includes(EN.restoreTitle) && g.includes(EN.restoreFound.replace('{n}', 1)) && g.includes('Good Save 80%') && g.includes(gameAt(OLD.menuSaved)) && !g.includes('Sibling save') && !g.includes('Sam’s') && !g.includes('Binned save')
+      && r.has('[data-action="restoreDownload"]') && !r.has('[data-action="restorePick"]'), 'Restore my saves (real transport): before a download the guide lists the user’s own saves as Save Swap would (no other PS5 user, no friend’s save, nothing in Deleted), with the time of the game’s Load menu, and starts with a Download');
+    await r.tap('[data-action="restoreDownload"]');
+    check(r.posted('/api/download').length === 1, 'Restore my saves (real transport): the guide’s Download asks the engine for a download');
+    list = [NEW, OLD, SIB, FRIEND, GONE];
+    const done = S('edit'); done.job = job(2, 'download', 'done', 'ready'); r.set(done); await r.poll();
+    const b = said(r.box());
+    check(r.box() && /\bopen\b/.test(r.box().attrs.class || '') && b.includes(EN.restoreBanner) && b.includes('Prologue') && b.includes('Good Save 80%') && !b.includes('Show older downloads'),
+      'Restore my saves (real transport): its Download done, Save Swap is open with the restore line and every download of the user (the good save is in an older one)');
+    await r.pick('old-1'); await r.tap('[data-action="swap"]');
+    const sent = r.posted('/api/swap').at(-1)?.body;
+    check(sent?.source === 'old-1' && !!sent.slot, 'Restore my saves (real transport): the save picked is swapped in');
+    const sw = clone(r.cur()); sw.job = job(3, 'patch', 'done', 'ready_to_upload'); sw.readyToUpload = true;
+    for (const s of sw.slots) if (s.file === sent.slot) Object.assign(s, {modified:true, swappedFrom:{user:'Player', subtitle:'Good Save 80%', file:'SARC0000', progress:80}});
+    r.set(sw); await r.poll();
+    check(r.head().includes(EN.uploadTitle) && said(r.root).includes(EN.restoreUpLine) && r.has('#deleted'), 'Restore my saves (real transport): the swap made in it done: the Upload page with the last step (delete the save on the PS5 first)');
+    await r.tap('[data-action="editAgain"]');
+    check(said(r.box()).includes(EN.restoreBannerUp), 'Restore my saves (real transport): back to edit, Save Swap says it is swapped and Upload is next');
+    await r.tap('#nav-restore'); await r.tap('[data-action="restorePick"]');
+    check(said(r.box()).includes(EN.restoreBannerUp) && !said(r.box()).includes(EN.restoreBanner), 'Restore my saves (real transport): the guide opened again, Choose keeps the swap made in it');
+    await r.tap('[data-action="toUpload"]');
+    const up = clone(r.cur()); up.job = job(4, 'upload', 'running', 'transferring'); r.set(up); await r.poll();
+    const fin = clone(r.cur()); fin.job = job(4, 'upload', 'done', 'uploaded'); fin.uploaded = true; fin.readyToUpload = false; r.set(fin); await r.poll();
+    check(r.head().includes(EN.completeTitle) && !said(r.root).includes(EN.restoreUpLine), 'Restore my saves (real transport): the upload done, no restore line');
+    const d1 = clone(r.cur()); d1.job = job(5, 'download', 'running', 'downloading'); r.set(d1); await r.poll();
+    const d2 = S('edit'); d2.job = job(5, 'download', 'done', 'ready'); r.set(d2); await r.poll();
+    check(!said(r.root).includes(EN.restoreBanner) && !said(r.root).includes(EN.restoreBannerUp), 'Restore my saves (real transport): the upload ended it: the next download opens no restore line'); }
+
+  // a new download after the swap made in it: that swap went with the old download, so prepared changes alone bring no last step
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD], (url, body, r) => url === '/api/swap' ? running(r, 3, 'patch', 'patching') : undefined));
+    await guideDownload(r); await r.pick('old-1'); await r.tap('[data-action="swap"]');
+    const sw = clone(r.cur()); sw.job = job(3, 'patch', 'done', 'ready_to_upload'); sw.readyToUpload = true; r.set(sw); await r.poll();
+    check(said(r.root).includes(EN.restoreUpLine), 'Restore my saves (real transport): swapped in it: the last step');
+    const d1 = clone(r.cur()); d1.job = job(4, 'download', 'running', 'downloading'); r.set(d1); await r.poll();
+    const d2 = S('edit'); d2.job = job(4, 'download', 'done', 'ready'); r.set(d2); await r.poll();
+    check(r.box() && said(r.box()).includes(EN.restoreBanner), 'Restore my saves (real transport): a new download: Save Swap opens again with the line');
+    const p = clone(r.cur()); p.job = job(5, 'patch', 'done', 'ready_to_upload'); p.readyToUpload = true; r.set(p); await r.poll();
+    check(r.head().includes(EN.uploadTitle) && !said(r.root).includes(EN.restoreUpLine), 'Restore my saves (real transport): after that new download, prepared changes alone bring no last step'); }
+
+  // (d) after an Upload the guide starts with a Download; with the account in use known it lists that user's own saves.
+  // Review 2: a fresh download made before the guide is no proof of step 1's new save: a Download too. After the guide's own
+  // Download its first two steps are done, until that download is no use for a swap: the PS5 not paired any more (the pair
+  // step first), every save locked, older than 6 hours, or uploaded (also an upload this page did not see run, e.g. one made
+  // on the phone page)
+  { const s = S('edit'); s.job = job(5, 'upload', 'done', 'uploaded'); s.uploaded = true; s.readyToUpload = false;
+    const r = await page(s, engineOf(()=>[NEW, OLD, SIB, FRIEND, GONE]));
+    await r.tap('#nav-restore');
+    const rows = r.root.querySelectorAll('.restore-list li').map(said);
+    check(r.has('[data-action="restoreDownload"]') && !r.has('[data-action="restorePick"]') && !r.has('.mission-steps .done'), 'Restore my saves (real transport): after an Upload the guide starts with a Download (Save Swap cannot swap into that download)');
+    check(rows.length === 2 && rows[0].includes('Prologue') && rows[0].includes(gameAt(NEW.menuSaved)) && rows[1].includes('Good Save 80%') && rows[1].includes(gameAt(OLD.menuSaved)) && said(r.root.querySelector('.restore-found')).includes(EN.restoreFound.replace('{n}', 2)),
+      'Restore my saves (real transport): the guide lists the account in use’s own saves (not another PS5 user’s, a friend’s or one in Deleted), newest first in the game’s Load menu');
+    r.set(S('edit')); await r.poll();
+    check(r.has('[data-action="restoreDownload"]') && !r.has('[data-action="restorePick"]') && !r.has('.mission-steps .done'), 'Restore my saves (real transport): a fresh download made before it (not its own): still a Download first (step 1’s new save may not be in it)');
+    await r.tap('[data-action="restoreDownload"]');
+    const own = S('edit'); own.job = job(r.cur().job.id, 'download', 'done', 'ready'); r.set(own); await r.poll();
+    await r.tap('#nav-restore');
+    check(r.has('[data-action="restorePick"]') && !r.has('[data-action="restoreDownload"]') && r.root.querySelectorAll('.mission-steps .done').length === 2, 'Restore my saves (real transport): after its own Download: steps 1-2 done, Choose the save');
+    const np = clone(own); np.paired = false; r.set(np); await r.poll();
+    check(r.head().includes(EN.restoreTitle) && r.has('.card-body [data-action="pair"]') && !r.has('[data-action="restorePick"]') && !r.has('.mission-steps .done'),
+      'Restore my saves (real transport): after its own Download the PS5 is not paired any more: the pair step first, steps 1-2 not done');
+    const lk = clone(own); lk.slots.forEach(x=>{ x.locked = true; }); r.set(lk); await r.poll();
+    check(r.has('[data-action="restoreDownload"]') && !r.has('[data-action="restorePick"]'), 'Restore my saves (real transport): no save to swap into (every one locked): the guide starts with a Download');
+    const old = clone(own); old.downloadOld = true; r.set(old); await r.poll();
+    check(r.has('[data-action="restoreDownload"]') && !r.has('[data-action="restorePick"]') && !r.has('.mission-steps .done'), 'Restore my saves (real transport): its download now older than 6 hours: a Download first (a save goes back only on top of a fresh one)');
+    const up = clone(own); up.job = job(own.job.id + 1, 'upload', 'done', 'uploaded'); up.uploaded = true; r.set(up); await r.poll();
+    check(r.head().includes(EN.restoreTitle) && r.has('[data-action="restoreDownload"]') && !r.has('[data-action="restorePick"]') && !r.has('.mission-steps .done'),
+      'Restore my saves (real transport): its download uploaded on another page (no upload run seen here): a Download first'); }
+
+  // a download older than 6 hours: a Download first (a save goes back only on top of a fresh one); after it Save Swap shows one
+  // save to pick from every download of the user, whatever tab and mode it was left in
+  { let n = 1;
+    const s = S('edit'); s.downloadOld = true;
+    const r = await page(s, engineOf(()=>[NEW, OLD, GONE], (url, body, r) => url === '/api/download' ? running(r, ++n, 'download', 'downloading') : undefined));
+    await r.tap('#swap-box [data-action="swapLoad"]'); await r.tap('#swap-box [data-action="swapMulti"]');
+    check(r.has('input[data-swapm]'), 'Restore my saves (real transport): Save Swap left in Pick several');
+    await r.tap('#swap-box [data-action="swapTab"][data-tab="del"]');
+    check(said(r.box()).includes('Binned save'), 'Restore my saves (real transport): Save Swap left on Deleted');
+    await r.tap('#nav-restore');
+    check(r.has('[data-action="restoreDownload"]') && !r.has('[data-action="restorePick"]') && !r.has('.mission-steps .done'), 'Restore my saves (real transport): a download older than 6 hours: the guide starts with a Download');
+    await r.tap('[data-action="restoreDownload"]');
+    const d = S('edit'); d.job = job(n, 'download', 'done', 'ready'); r.set(d); await r.poll();
+    const b = said(r.box());
+    check(r.has('#swap-box input[data-swap]') && !r.has('input[data-swapm]') && !b.includes('Binned save') && b.includes('Good Save 80%') && b.includes('Prologue') && b.includes(EN.restoreBanner),
+      'Restore my saves (real transport): after its Download, Save Swap shows every download of the user, one save to pick (not Deleted, not Pick several)'); }
+
+  // Choose the save: every download of the user, one save to pick, whatever tab and mode Save Swap was left in (review 2: after
+  // the guide's own Download, as only then it offers Choose)
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD, GONE]));
+    await guideDownload(r); await r.tap('#swap-box [data-action="swapMulti"]');
+    check(r.has('input[data-swapm]'), 'Restore my saves (real transport): Save Swap put in Pick several after the guide’s Download');
+    await r.tap('#nav-restore'); await r.tap('[data-action="restorePick"]');
+    check(r.has('#swap-box input[data-swap]') && !r.has('input[data-swapm]') && said(r.box()).includes('Good Save 80%') && said(r.box()).includes('Prologue'), 'Restore my saves (real transport): Choose the save: every download of the user, Pick several off');
+    await r.tap('#swap-box [data-action="swapTab"][data-tab="del"]');
+    await r.tap('#nav-restore'); await r.tap('[data-action="restorePick"]');
+    check(!said(r.box()).includes('Binned save') && said(r.box()).includes('Good Save 80%'), 'Restore my saves (real transport): Choose the save leaves Deleted for the user’s saves'); }
+
+  // (e) Close on Save Swap ends it; Back on the guide ends it; another PS5 ends it. Review 2: when it ends, Save Swap shows only
+  // the newest download again, as before the guide (the owner's 0.5.6 rule): the older ones wait behind "Show older downloads"
+  const newestOnly = r => { const b = said(r.box()); return b.includes('Prologue') && !b.includes('Good Save 80%') && b.includes('Show older downloads (1)'); };
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD]));
+    await r.tap('#swap-box [data-action="swapLoad"]');
+    check(newestOnly(r), 'Restore my saves (real transport): before the guide, Save Swap shows the newest download only');
+    await r.tap('#swap-box [data-action="swapClose"]');
+    await guideDownload(r);
+    check(said(r.box()).includes(EN.restoreBanner) && said(r.box()).includes('Good Save 80%'), 'Restore my saves (real transport): after its Download: Save Swap with the line and every download');
+    await r.tap('#swap-box [data-action="swapClose"]'); await r.tap('#swap-box [data-action="swapLoad"]');
+    check(said(r.box()).includes('Prologue') && !said(r.box()).includes(EN.restoreBanner), 'Restore my saves (real transport): Close on Save Swap ends it (opened again: no line)');
+    check(newestOnly(r), 'Restore my saves (real transport): after it ended (Close), Save Swap shows the newest download only again'); }
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD]));
+    await guideDownload(r); await r.tap('#nav-restore'); await r.tap('[data-action="closeView"]');
+    check(r.box() && said(r.box()).includes('Prologue') && !said(r.box()).includes(EN.restoreBanner), 'Restore my saves (real transport): Back on the guide ends it');
+    check(newestOnly(r), 'Restore my saves (real transport): after it ended (Back), Save Swap shows the newest download only again'); }
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD]));
+    await guideDownload(r); await r.tap('[data-action="restoreHide"]');
+    check(r.box() && !said(r.box()).includes(EN.restoreBanner) && newestOnly(r), 'Restore my saves (real transport): after it ended (Hide), Save Swap shows the newest download only again'); }
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD]));
+    await guideDownload(r);
+    const other = S('edit'); other.console = {...other.console, host:'192.168.1.21', name:'PS5 · Bedroom'}; r.set(other); await r.poll();
+    check(r.box() && said(r.box()).includes('Prologue') && !said(r.box()).includes(EN.restoreBanner), 'Restore my saves (real transport): another PS5 ends it'); }
+  // review 2: Back on another tool page (History) while it is under way does not end it: only the guide's own Back does
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD]));
+    await guideDownload(r); await r.act('openView', {view:'history'});
+    check(!r.box() && !r.head().includes(EN.restoreTitle), 'Restore my saves (real transport): History opened while it is under way');
+    await r.act('closeView');
+    check(r.box() && said(r.box()).includes(EN.restoreBanner), 'Restore my saves (real transport): History, then Back: Save Swap keeps its line'); }
+
+  // a failed Download of the guide ends it (its error card still offers it); so does one the engine refused
+  { let n = 1;
+    const r = await page(S('download'), engineOf(()=>[OLD], (url, body, r) => url === '/api/download' ? running(r, ++n, 'download', 'downloading') : undefined));
+    await r.tap('#nav-restore'); await r.tap('[data-action="restoreDownload"]');
+    const e = clone(r.cur()); e.job = {...e.job, status:'error', error:{code:'timeout', detail:'The PS5 did not answer.'}}; r.set(e); await r.poll();
+    check(r.has('[data-action="restoreOpen"]') && r.has('[data-action="recover"]'), 'Restore my saves (real transport): the guide’s Download failed: its error card still offers Restore my saves');
+    await r.tap('[data-action="recover"]');
+    const d = S('edit'); d.job = job(n, 'download', 'done', 'ready'); r.set(d); await r.poll();
+    check(r.posted('/api/download').length === 2 && !said(r.root).includes(EN.restoreBanner), 'Restore my saves (real transport): that failure ended it: Retry downloads with no restore line after it'); }
+  { let refuse = true;
+    const r = await page(S('download'), engineOf(()=>[OLD], (url, body, r) => url === '/api/download' ? (refuse ? {fail:'request_failed', detail:'HTTP 500'} : running(r, 2, 'download', 'downloading')) : undefined));
+    await r.tap('#nav-restore'); await r.tap('[data-action="restoreDownload"]');
+    check(r.has('[data-action="restoreOpen"]') && r.has('[data-action="recover"]'), 'Restore my saves (real transport): the guide’s Download refused: its error card still offers Restore my saves');
+    refuse = false; await r.tap('[data-action="recover"]');
+    const d = S('edit'); d.job = job(2, 'download', 'done', 'ready'); r.set(d); await r.poll();
+    check(r.posted('/api/download').length === 2 && !said(r.root).includes(EN.restoreBanner), 'Restore my saves (real transport): that refusal ended it: Retry downloads with no restore line after it'); }
+
+  // (f) no PS5 chosen: one line and the way to connect, no list asked for (the engine has none: no_console), no Add a folder;
+  // a PS5 chosen while it is open: the list is asked for
+  { const r = await page(S('connect'), engineOf(()=>[OLD]));
+    await r.tap('#nav-restore');
+    const go = r.root.querySelectorAll('[data-action="changeConsole"]').find(x=>said(x).includes(EN.connectTitle));
+    check(r.head().includes(EN.restoreTitle) && said(r.root).includes(EN.restoreConnect) && !said(r.root).includes(EN.restoreListError) && !r.has('.restore-found') && !r.has('[data-action="swapBrowse"]')
+      && !r.has('[data-action="restoreDownload"]') && !!go && !r.posted('/api/swap_sources').length, 'Restore my saves (real transport): no PS5 chosen: one line to connect it first and the way there; no list asked for, no Add a folder, no error');
+    await r.act('restoreOpen');
+    check(r.head().includes(EN.restoreTitle) && !r.posted('/api/swap_sources').length, 'Restore my saves (real transport): no PS5 chosen, its other way in (restoreOpen) asks for no list either');
+    r.dispatch('click', go); await settle();
+    check(r.head().includes(EN.connectTitle) && r.has('[data-action="discover"]'), 'Restore my saves (real transport): its button opens the step that connects the PS5');
+    await r.tap('#nav-restore'); r.set(S('pair')); await r.poll();
+    check(r.posted('/api/swap_sources').length === 1 && said(r.root.querySelector('.restore-found')).includes('Good Save 80%') && said(r.root).includes(EN.restorePairFirst),
+      'Restore my saves (real transport): a PS5 chosen while it is open: the guide asks for the list and shows it'); }
+
+  // (g) PS5 chosen, not paired: one line and Start pairing; paired, the guide is back with its Download
+  { const r = await page(S('pair'), engineOf(()=>[OLD], (url, body, r) => url === '/api/pair' ? running(r, 2, 'pair', 'waiting_console') : undefined));
+    await r.tap('#nav-restore');
+    const pair = r.root.querySelector('.card-body [data-action="pair"]');
+    check(said(r.root).includes(EN.restorePairFirst) && pair && !pair.disabled && said(pair).includes(EN.pair) && said(r.root.querySelector('.restore-found')).includes('Good Save 80%') && !r.has('[data-action="restoreDownload"]'),
+      'Restore my saves (real transport): not paired: one line to pair it first, with Start pairing; the saves this PC kept are listed');
+    await r.tap('.card-body [data-action="pair"]');
+    check(r.posted('/api/pair').length === 1, 'Restore my saves (real transport): Start pairing asks the engine to pair');
+    const pd = S('download'); pd.job = job(2, 'pair', 'done', 'paired'); r.set(pd); await r.poll();
+    check(r.head().includes(EN.restoreTitle) && r.has('[data-action="restoreDownload"]') && !said(r.root).includes(EN.restorePairFirst), 'Restore my saves (real transport): paired, the guide is back with its Download'); }
+
+  // (h) a download with no story save it could read: the error card offers the guide; a folder with none (Add a folder) does not
+  { const r = await page(S('download'), engineOf(()=>[OLD], (url, body, r) => url === '/api/download' ? running(r, 2, 'download', 'downloading') : undefined));
+    await r.tap('[data-action="download"]');
+    const e = clone(r.cur()); e.job = {...e.job, status:'error', error:{code:'no_story_slot', detail:'No story save could be read.'}}; r.set(e); await r.poll();
+    check(r.head().includes(EN.errors.no_story_slot) && r.has('[data-action="restoreOpen"]') && r.has('[data-action="recover"]'), 'Restore my saves (real transport): no story save it could read: the error card offers Restore my saves beside Retry');
+    await r.tap('[data-action="restoreOpen"]');
+    check(r.head().includes(EN.restoreTitle), 'Restore my saves (real transport): from that card the guide opens'); }
+  { const s = S('edit'); s.job = job(9, 'swap_folder', 'error', 'reading_list', {error:{code:'no_story_slot', detail:'The folder has no story save.'}});
+    const r = await page(s, engineOf(()=>[OLD]));
+    check(r.head().includes(EN.errors.no_story_slot) && !r.has('[data-action="restoreOpen"]'), 'Restore my saves (real transport): a folder with no story save (Add a folder): no Restore my saves on that card'); }
+
+  // the lines know whether a swap was made in it: prepared changes alone (a Prepare, Go to upload) bring no last step; a swap
+  // not made in it (on another page, e.g. the phone) is no "Swapped"; Add a folder in Save Swap with prepared changes keeps the
+  // edit page (review 2: each after the guide's own Download, as only then it offers Choose)
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD]));
+    await guideDownload(r);
+    const p1 = clone(r.cur()); p1.job = job(61, 'patch', 'running', 'patching'); r.set(p1); await r.poll();
+    const p2 = prepared(); p2.job = job(61, 'patch', 'done', 'ready_to_upload'); r.set(p2); await r.poll();
+    check(r.head().includes(EN.uploadTitle) && !said(r.root).includes(EN.restoreUpLine), 'Restore my saves (real transport): changes prepared while it is under way (no swap): the Upload page has no last step');
+    await r.tap('#nav-restore'); await r.tap('[data-action="restorePick"]');
+    check(said(r.box()).includes(EN.restoreBanner), 'Restore my saves (real transport): prepared changes: Choose opens Save Swap on the edit page');
+    await r.tap('[data-action="toUpload"]');
+    check(r.head().includes(EN.uploadTitle) && !said(r.root).includes(EN.restoreUpLine), 'Restore my saves (real transport): no swap made in it: the Upload page has no last step'); }
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD]));
+    await guideDownload(r);
+    const s = clone(r.cur()); s.job = job(62, 'patch', 'done', 'ready_to_upload'); s.readyToUpload = true;
+    s.slots.forEach(x=>{ if (!x.locked) Object.assign(x, {modified:true, swappedFrom:{user:'Friend_99', subtitle:'Back to the Coast', file:'SARC0002', progress:66}}); });
+    r.set(s); await r.poll();
+    await r.tap('#nav-restore'); await r.tap('[data-action="restorePick"]');
+    check(said(r.box()).includes(EN.restoreBanner) && !said(r.box()).includes(EN.restoreBannerUp), 'Restore my saves (real transport): a swap not made in it (another page): Save Swap says choose, not "Swapped"'); }
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD], (url, body, r) => url === '/api/pick_folder' ? {path:'E:\\GTA backup'} : url === '/api/swap_folder' ? running(r, 8, 'swap_folder', 'reading_list') : undefined));
+    await guideDownload(r);
+    const p = prepared(); p.job = job(63, 'patch', 'done', 'ready_to_upload'); r.set(p); await r.poll();
+    await r.tap('#nav-restore'); await r.tap('[data-action="restorePick"]'); await r.tap('#swap-box [data-action="swapBrowse"]');
+    check(r.posted('/api/swap_folder').length === 1, 'Restore my saves (real transport): Add a folder in Save Swap');
+    const d = clone(r.cur()); d.job = job(8, 'swap_folder', 'done', 'ready'); r.set(d); await r.poll();
+    check(r.box() && !r.head().includes(EN.uploadTitle) && !said(r.root).includes(EN.restoreUpLine), 'Restore my saves (real transport): Add a folder in Save Swap with prepared changes keeps the edit page with Save Swap'); }
+
+  // review 2: after the guide's Download, "Into" is the newest save of that download (the new save of step 1), not a save the
+  // page had picked before (syncDraft keeps a pick while its file is still there); the swap goes into the new save
+  { const withNew = () => { const s = S('edit'), n = clone(s.slots[0]);
+      Object.assign(n, {file:'sdimg_SAVEDATASARC0003', subtitle:'Prologue', revision:'200', gameSaved:1796999000, menuSaved:1796999500, modified:false, changes:[]});
+      s.slots = [...s.slots, n]; s.slots.forEach(x=>{ delete x.swappedFrom; x.modified = false; x.changes = []; }); return s; };
+    const r = await page(S('edit'), engineOf(()=>[NEW, OLD], (url, body, r) => url === '/api/swap' ? running(r, 3, 'patch', 'patching') : undefined));
+    await r.act('pickSlot', {value:'sdimg_SAVEDATASARC0002'});
+    check(said(r.box()).includes('“Back to the Coast”'), 'Restore my saves (real transport): before the guide the page has “Back to the Coast” picked');
+    await guideDownload(r, withNew());
+    const into = said(r.root.querySelector('#swap-box .swap-end.into'));
+    check(into.includes('Prologue') && !into.includes('Back to the Coast'), 'Restore my saves (real transport): after its Download, “Into” is the newest save (step 1’s new save), not the save picked before');
+    await r.pick('old-1'); await r.tap('[data-action="swap"]');
+    check(r.posted('/api/swap').at(-1)?.body.slot === 'sdimg_SAVEDATASARC0003', 'Restore my saves (real transport): the save picked goes into the new save'); }
+
+  // review 2: its swap made with Pick several (swap_many) is its swap too: the Upload page's last step
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD], (url, body, r) => url === '/api/swap_many' ? running(r, 64, 'patch', 'patching') : undefined));
+    await guideDownload(r); await r.tap('#swap-box [data-action="swapMulti"]');
+    const tick = r.root.querySelectorAll('input[data-swapm]').find(x=>x.attrs['data-swapm'] === 'old-1');
+    assert.ok(tick, 'Restore my saves (real transport): Pick several offers old-1');
+    tick.checked = true; r.dispatch('change', tick); await settle();
+    await r.tap('#swap-box [data-action="swapMany"]');
+    check(r.posted('/api/swap_many').length === 1, 'Restore my saves (real transport): Pick several while it is under way: the saves are swapped in');
+    const d = clone(r.cur()); d.job = job(64, 'patch', 'done', 'ready_to_upload'); d.readyToUpload = true; r.set(d); await r.poll();
+    check(r.head().includes(EN.uploadTitle) && said(r.root).includes(EN.restoreUpLine), 'Restore my saves (real transport): its swap made with Pick several done: the Upload page with the last step'); }
+
+  // review 2: the guide's list counts copies of one save once (as Save Swap merges them), lists the newest first even when an
+  // older save has a ★ ("The newest:"), and shows the user's own name for a save
+  { const COPY = {...OLD, id:'old-2', where:'20261130-100000', saved:OLD.saved - 86400};
+    const r = await page(S('edit'), engineOf(()=>[NEW, OLD, COPY], undefined, {'old-1':{fav:true, name:'My best run'}}));
+    await r.tap('#nav-restore');
+    const rows = r.root.querySelectorAll('.restore-list li').map(said);
+    check(said(r.root.querySelector('.restore-found')).includes(EN.restoreFound.replace('{n}', 2)) && rows.length === 2, 'Restore my saves (real transport): the guide counts a save kept in two downloads once');
+    check(rows[0].includes('Prologue') && rows[1].includes('My best run') && !rows.some(x=>x.includes('Good Save 80%')), 'Restore my saves (real transport): the guide lists the newest first (a ★ on an older save does not put it first), with the user’s own name for a save'); }
+  console.log('PASS: 1.0.3 Restore my saves (real transport): Download, Save Swap with every download, the swap, the last step, the upload; after an upload or an old download a Download first; Close, Back, a failed Download and another PS5 end it; no PS5, not paired; no story save; Add a folder. Review 2: steps 1-2 done only after its own Download; “Into” the new save; Pick several; Save Swap back to the newest download; its list.');
 }
 
 // 0.4.0 catalog (notes\contract-0.4.0.md): the Vehicles tab (phone list beside the Garage copies), Weapons with parts and

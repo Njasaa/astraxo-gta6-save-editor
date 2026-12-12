@@ -80,7 +80,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.0.2'
+VERSION = '1.0.3'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -6969,6 +6969,11 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.0.3': [   # 2026-12-12, the owner: "we need to make something so people are able to add there saves back", "incase they
+        # got curropted or whatever", and "restore my saves have to work and yes build it!" (no Trial: it only guides through
+        # Download, Save Swap and Upload)
+        ('New', 'Restore my saves: saves gone or broken on the PS5? A guide puts back a save this PC kept, with Download, Save Swap and Upload.'),
+        ('New', 'Community: 25 new outfits (22 for Lucia, 3 for Jason), each with its picture.')],
     '1.0.2': [   # 2026-12-12, the owner: "why we have prepare changes here and there! and why what lucia is wearing shows soo tiny",
         # and "cant we just make it tik all of them when we choose the outfit?!" (costume pieces can't be owned: Add anyway, Trial)
         ('Improved', 'Outfit studio: what Lucia or Jason wears now sits next to the 3D model, bigger and easy to scroll. One Prepare changes, at the bottom.'),

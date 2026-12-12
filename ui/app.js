@@ -30,6 +30,11 @@
   let accountRetry = null;   // {job, body}: the account switch this page posted (/api/account), so Retry of that job sends the same account
   let lastScreen = '', enterAt = 0;   // the card entrance plays when the screen changes; a redraw during it continues it
   let swapOpen = false, foldUi = new Map();   // foldUi: balance groups the user opened or closed (2026-12-04)   // presentation only: Save Swap stays as the user left it
+  let restoreOn = false;   // 1.0.3 Restore my saves is under way (restoreView): Save Swap opens after its Download, restoreLine says what is next
+  // (review 1): 'on' while the save is chosen, 'swapped' once the swap made in it is done (then the Upload page's last-step
+  // line); restoreSwap: the job of that swap; restoreFail: its Download that failed (the job, or the refused request), whose
+  // error card still offers Restore my saves
+  let restoreSwap = null, restoreFail = null;
   let keyShown = false;                 // this redraw already placed the GarlicSaves key card (inside the no_key error card)
   // 0.4.0 catalog tabs: the phone list's way, class chip, search, page and Hide trials; the weapon kind chip and the open
   // Parts & finish panel; the saved outfits' character (the baskets themselves: basket, below)
@@ -416,7 +421,7 @@
     // Edit a library save (owner build): first in Tools, in the Vice City rainbow (styles.css .nav-lib)
     const lib = state?.libeditAvailable === true ? item('libedit','edit','Edit a library save').replace('class="nav-item ','class="nav-item nav-lib ') : '';
     const labNav = state?.lab === true && !PHONE ? item('lab','sparkle','Claude Lab').replace('class="nav-item ','class="nav-item nav-clab ') : '';   // 0.6.0, owner copy only
-    return `<div class="side-group"><div class="side-title">Tools</div><div class="nav-list">${labNav}${lib}${state?.phone?.available === true && !PHONE ? item('phone','phone','Use on phone').replace('</span></button>','</span><span class="nav-new">New</span></button>') : ''}${item('history','clock','History')}${item('health','pulse','Health check')}${state?.policy?.testMode?.available === true ? item('testmode','flask',t('testModeTitle')) : ''}${item('about','info',t('aboutTitle'))}</div></div>`;
+    return `<div class="side-group"><div class="side-title">Tools</div><div class="nav-list">${labNav}${lib}${state?.phone?.available === true && !PHONE ? item('phone','phone','Use on phone').replace('</span></button>','</span><span class="nav-new">New</span></button>') : ''}${item('restore','refresh',t('restoreBtn'))}${item('history','clock','History')}${item('health','pulse','Health check')}${state?.policy?.testMode?.available === true ? item('testmode','flask',t('testModeTitle')) : ''}${item('about','info',t('aboutTitle'))}</div></div>`;
   }
   // Save Swap from a folder: the engine shows the system's folder dialog (the page cannot see this PC's folders), then a job
   // unlocks what it finds and adds it to the list under "Folder: <name>", which is then picked for the user.
@@ -2153,7 +2158,7 @@
   }
   function downloadView() {
     const noKey = needKey();
-    return heading(t('downloadTitle'),t('downloadDesc'),1)+`<div class="card-body"><div class="empty-visual">${ps5Art('idle')}</div><div class="instruction">${esc(t('downloadInfo'))}<span class="route">${esc(t('restartInfo'))}</span></div><div class="actions"><span class="muted small">${esc(state.job?.stage === 'paired' ? copy().stages.paired : '')}</span>${button(t('download'),'download','primary',blocked() || noKey,noKey ? 'aria-describedby="key-first"' : '')}${noKey ? keyFirst() : ''}</div></div>`;
+    return heading(t('downloadTitle'),t('downloadDesc'),1)+`<div class="card-body"><div class="empty-visual">${ps5Art('idle')}</div><div class="instruction">${esc(t('downloadInfo'))}<span class="route">${esc(t('restartInfo'))}</span></div><div class="actions"><span class="muted small">${esc(state.job?.stage === 'paired' ? copy().stages.paired : '')}</span>${button(t('download'),'download','primary',blocked() || noKey,noKey ? 'aria-describedby="key-first"' : '')}${noKey ? keyFirst() : ''}</div><div class="restore-ask"><span>${esc(t('restoreAsk'))}</span>${button(t('restoreBtn'),'restoreOpen','ghost small-btn')}</div></div>`;
   }
   const KIND_ICON = {bank:'bank',savings:'bank',cash:'money',ammo:'ammo',ammotypes:'ammo',skill:'star',wardrobe:'shirt',gun:'weapon',car:'car',fog:'map',tracker:'car',doctor:'pulse',variants:'weapon',goldcamo:'weapon',properties:'car',upgrades:'car',profile:'star',rellock:'heart',other:'save',health:'heart',armour:'shield',focus:'bolt',relationship:'heart',record:'check',gangops:'check',clean:'sparkle',collect:'star',carfix:'car',phonecars:'car',gunkits:'weapon',presets:'shirt',named:'shirt',outfitwear:'shirt',garments:'shirt',uniquecars:'car',stunts:'bike',waink:'search',activities:'star',fishing:'boat',explore:'map',playas:'user',characters:'user'};
   // 2026-12-05, the owner: each closed group bar carries a moving banner that shows what the group is (like Discord's
@@ -2608,6 +2613,12 @@
   let swapMineList = [];
   try { swapMineList = JSON.parse(localStorage.getItem(SWAP_MINE_KEY) || '[]'); if (!Array.isArray(swapMineList)) swapMineList = []; } catch { swapMineList = []; }
   const swapIsPs5 = u => !/^(Folder|Friend|Community): /.test(u || '');
+  const swapShown = (i, mineSet) => !swapIsPs5(i.user) || mineSet.has(i.user || 'Unknown user');   // my PS5 accounts, every folder, friend's and Community save
+  // 2026-12-12 (the owner: "recent saves"): ★ first (0.5.0), then the newest in the game's Load menu, the % last
+  const swapOrder = (a,b)=>(swapFavOf(b) ? 1 : 0) - (swapFavOf(a) ? 1 : 0) || saveT(b) - saveT(a) || (b.progress ?? -1) - (a.progress ?? -1);
+  // 0.5.6: a save copied in again and again (the same file, name, time and %) counts once; the first of the list stays
+  // (Save Swap's older downloads, and the Restore my saves guide: review 2 of 1.0.3)
+  const swapOnce = list => { const k = new Set(); return list.filter(i=>{ const key = `${i.file}|${i.subtitle}|${i.gameSaved || ''}|${i.progress ?? ''}`; if (k.has(key)) return false; k.add(key); return true; }); };
   function swapMineSet(items) {
     if (swapMineList.length) return new Set(swapMineList);
     let me = state?.user?.name || '', best = '';     // none marked yet: the account in use (else the newest download's)
@@ -2692,7 +2703,7 @@
     // 2026-12-04, the owner: simpler. One button opens it (no fold to find), the sources are tabs (each PS5 user or folder,
     // plus All saves), a folder is added with Browse only, and the From → Into line says exactly what is swapped.
     const sw = aux.swap || {}, allItems = sw.data?.items || [], who = state.user?.name || 'this user', target = slot.subtitle || slotLabel(slot.file);
-    const mineSet = swapMineSet(allItems), items = allItems.filter(i=>!swapIsPs5(i.user) || mineSet.has(i.user || 'Unknown user') || i.id === swap.pick);
+    const mineSet = swapMineSet(allItems), items = allItems.filter(i=>swapShown(i, mineSet) || i.id === swap.pick);
     const hiddenU = [...new Set(allItems.filter(i=>swapIsPs5(i.user) && !mineSet.has(i.user || 'Unknown user') && !swapLab(i.id).del).map(i=>i.user || 'Unknown user'))].sort((a,b)=>a.localeCompare(b));
     // 2026-12-05 (0.5.0), the owner: ★ favorites first and in their own tab, his own names, ⓘ what is inside, Delete (the
     // Deleted tab puts a save back; nothing is deleted from the PC)
@@ -2701,14 +2712,13 @@
     const name = i => i.user || 'Unknown user', users = [...new Set(live.map(name))];
     const all = !tab && swap.user === '*', user = tab ? '' : all ? '*' : users.includes(swap.user) ? swap.user : users[0] || '';
     const day = s => new Date(s * 1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});   // this PC's clock: a download's day (sessDay)
-    // 2026-12-12 (the owner: "recent saves"): ★ first (0.5.0), then the newest in the game's Load menu, the % last
-    const mine = (tab === 'fav' ? favs : tab === 'del' ? binned : live.filter(i=>all || name(i) === user)).sort((a,b)=>(swapFavOf(b) ? 1 : 0) - (swapFavOf(a) ? 1 : 0) || saveT(b) - saveT(a) || (b.progress ?? -1) - (a.progress ?? -1));
+    const mine = (tab === 'fav' ? favs : tab === 'del' ? binned : live.filter(i=>all || name(i) === user)).sort(swapOrder);   // ★ first, then as the game's Load menu
     // 0.5.6, the owner: "straight to the point, what my current download have it will show ... why u go to previous old
     // ones and show them, its a mess". A PS5 user's list shows only its newest download (and ★ saves, and the picked
     // one); older downloads wait behind "Show older downloads", where a save copied in again and again counts once.
     const isSession = w => /^\d{8}-\d{6}$/.test(w || '');
     const latest = !tab && !all && user && !/^Folder: /.test(user) ? mine.map(i=>i.where).filter(isSession).sort().at(-1) || '' : '';
-    const once = list => { const k = new Set(); return list.filter(i=>{ const key = `${i.file}|${i.subtitle}|${i.gameSaved || ''}|${i.progress ?? ''}`; if (k.has(key)) return false; k.add(key); return true; }); };
+    const once = swapOnce;
     const newest = latest ? mine.filter(i=>i.where === latest || swapFavOf(i) || i.id === swap.pick) : mine;
     const olderN = latest ? once(mine).filter(i=>!newest.includes(i)).length : 0;
     const view = latest && !swap.older ? newest : latest ? once(mine) : mine;
@@ -2777,7 +2787,7 @@
     // which of this user's saves each one goes into, one button swaps them all (POST /api/swap_many), one Upload sends them
     const modeBtn = sw.data && items.length ? `<div class="swap-mode">${button(swap.multi ? 'Pick one save' : `Pick several saves (up to ${SWAP_MANY_MAX})`,'swapMulti','ghost small-btn',blocked())}</div>` : '';
     const body = swap.multi && sw.data ? `${list.replace(/<div class="swap-step"><span class="swap-num">2<\/span>[\s\S]*$/, '')}${manyView(items, who)}` : `${list}${linkBox}${go}`;
-    return `<section class="group swap-card${opened ? ' open' : ''}" id="swap-box">${hero}${opened ? `<div class="swap-body">${modeBtn}${body}</div>` : ''}${note}</section>`;
+    return `<section class="group swap-card${opened ? ' open' : ''}" id="swap-box">${restoreLine('swap', !!done)}${hero}${opened ? `<div class="swap-body">${modeBtn}${body}</div>` : ''}${note}</section>`;
   }
   const SWAP_MANY_MAX = 3;
   const swapTargets = () => (state.slots || []).filter(s=>!s.locked);
@@ -5501,10 +5511,60 @@
     const hand = `<details class="manual" id="v6-hand"><summary>${esc(t('v6HandT'))}</summary><p>${esc(t(v.fix === false ? 'v6HandOther' : 'v6Hand'))}</p></details>`;
     return box(run ? '' : ' warn','alert','noIpv6',run ? 'noIpv6Desc' : 'v6Before',go + hand);
   }
+  // 1.0.3 Restore my saves (the owner, 2026-12-12: "we need to make something so people are able to add there saves back",
+  // "incase they got curropted or whatever"): a guide for a user whose GTA VI saves on the PS5 are gone or broken. It writes
+  // nothing itself: a save this PC kept (each download, Documents\GTA VI Saves, a folder added to Save Swap) goes back with
+  // the steps users already know, Download, Save Swap and Upload, so it carries no Trial label. It lists the saves this PC
+  // has (a friend's or a Community save is not the user's own); its button starts the next step: a Download (none yet) or
+  // Save Swap (saves downloaded: the first two steps are done). While it is under way (restoreOn) Save Swap opens after the
+  // Download and restoreLine says what is next, on Save Swap and on the Upload page; the upload (or Restore original), Close
+  // on Save Swap and Hide end it.
+  // Review 1 (2026-12-12): the list is what Save Swap shows as the user's own (swapMineSet: my PS5 accounts and my folders;
+  // no other PS5 user, no friend's or Community save, nothing in Deleted), in its order and with the game's Load-menu time.
+  // The first two steps are done only while Save Swap can still swap into this download: a PS5 ready, not after an Upload
+  // (upOld: the engine's save_download_old), not on a download older than RESTORE_HOURS (downloadOld: a save put back goes
+  // only on top of a fresh download, like a backup: ssReady) and with a save to swap into. No PS5 chosen: the engine lists
+  // nothing (no_console), so no list, no Add a folder: one line and the PS5's connect step; not paired: the pair step.
+  // Back, a failed Download of the guide and another PS5 end it too.
+  // Review 2 (2026-12-12): steps 1-2 are done only after the guide's own Download in this run (restoreOn): step 1 asks for a
+  // new save first, and only a download made after that step holds it (a download made before it is no proof). Copies of
+  // one save count once (swapOnce, as Save Swap merges them), and the three rows are the newest in the game's Load menu
+  // (no ★ first: the line says "The newest").
+  function restoreView() {
+    const sw = aux.swap || {}, noKey = needKey(), con = !!state.console, ready = con && !!state.paired;
+    const have = !!restoreOn && ready && !!state.hasSession && !upOld() && !state.downloadOld && (state.slots || []).some(s=>!s.locked);
+    const items = sw.data?.items || [], mineSet = swapMineSet(items);
+    const mine = swapOnce(items.filter(i=>swapShown(i, mineSet) && !/^(Friend|Community): /.test(i.user || '') && !swapLabOf(i).del).sort((a,b)=>saveT(b) - saveT(a) || (b.progress ?? -1) - (a.progress ?? -1)));
+    const row = i => { const when = gameTime(saveT(i)); return `<li><b>${esc(swapLabOf(i).name || i.subtitle || slotLabel(i.file))}</b><small>${esc(String(i.user || '').replace(/^Folder: /, ''))} · ${esc(slotLabel(i.file))}${i.progress != null ? ` · ${pctText(i.progress)}` : ''}${when ? ` · ${esc(when)}` : ''}</small></li>`; };
+    const found = sw.loading && !sw.data ? `<p class="muted">${esc(t('restoreLooking'))}</p>`
+      : sw.error && !sw.data ? `<p class="muted">${esc(t('restoreListError'))}</p>`
+      : mine.length ? `<p><b>${esc(t('restoreFound').replace('{n}', mine.length))}</b></p><ul class="restore-list">${mine.slice(0, 3).map(row).join('')}</ul>`
+      : `<p>${esc(t(PHONE ? 'restoreNonePhone' : 'restoreNone'))}</p>`;   // the phone has no Add a folder here
+    const tools = `${sw.error && !sw.data ? button(t('retry'),'swapLoad','ghost small-btn',blocked()) : ''}${PHONE ? '' : button(t('restoreFolder'),'swapBrowse','ghost small-btn',blocked())}`;
+    const steps = [1,2,3,4].map(n=>`<div class="instruction${have && n < 3 ? ' done' : ''}"><div class="instruction-number">0${n}</div><span>${esc(t('restoreStep' + n))}</span></div>`).join('');
+    const keyWait = noKey ? 'aria-describedby="key-first"' : '';
+    const go = !con ? button(t('connectTitle'),'changeConsole','primary',pending || running())   // as the PS5 card's Change PS5
+      : !ready ? button(t('pair'),'pair','primary',blocked() || noKey,keyWait)
+      : have ? button(t('restorePick'),'restorePick','primary',blocked())
+      : button(t('download'),'restoreDownload','primary',blocked() || noKey,keyWait);
+    const need = !con ? 'restoreConnect' : !ready ? 'restorePairFirst' : '';
+    return heading(t('restoreTitle'),t('restoreDesc'),stepOf(state))+`<div class="card-body">${con ? `<div class="restore-found">${found}${tools ? `<div class="actions">${tools}</div>` : ''}</div>` : ''}<div class="mission-steps">${steps}</div>${need ? `<div class="note"><b>${esc(t(need))}</b></div>` : ''}<div class="actions">${button(t('restoreBack'),'closeView','ghost')}${go}${con && !have && noKey ? keyFirst() : ''}</div></div>`;
+  }
+  // where 'swap': on top of Save Swap (done: its save holds a swap; after the swap made in this guide, Upload is next);
+  // 'up': the Upload page, only after that swap (prepared changes alone, or a folder added, are no swap)
+  function restoreLine(where, done = false) {
+    if (!restoreOn || (where === 'up' && restoreOn !== 'swapped')) return '';
+    const text = t(where === 'up' ? 'restoreUpLine' : done && restoreOn === 'swapped' ? 'restoreBannerUp' : 'restoreBanner');
+    return `<div class="restore-banner" role="status">${icon('refresh')}<span>${esc(text)}</span>${where === 'up' ? '' : button(t('restoreHide'),'restoreHide','ghost small-btn')}</div>`;
+  }
+  // The guide is over (Close, Hide, Back, its upload or Restore original, a failed or refused Download, another PS5). Review 2:
+  // Save Swap shows only the newest download again (the owner's 0.5.6 rule); the guide had shown every one (swap.older =
+  // 'restore'). A choice the user made meanwhile (Show older downloads, another source or tab) stays.
+  function restoreEnd() { if (swap.older === 'restore') swap.older = false; restoreOn = false; }
   function uploadView() {
     const head = uploadWho() + savesLine();
     const only = uploadOnlyOn(), goNames = (state.slots || []).filter(s=>s.modified).map(s=>slotLabel(s.file)).join(', ');
-    return heading(t('uploadTitle'),t('uploadDesc'),3)+`<div class="card-body">${ipv6Box(false)}${frArrivedLine()}${ssKept()}${head ? `<div class="manifest">${head}</div>` : ''}${uploadOnlyBox()}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${only ? `I deleted only these saves on my PS5: ${esc(goNames)}` : esc(t('deleted'))}</strong><small>${only ? 'PS5: Settings → Saved data → GTA VI: tick only those saves and delete them. Keep all the others.' : esc(t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(t('transferPath'))}</span></div></div><div class="actions">${button('← Back to edit','editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div></div>`;
+    return heading(t('uploadTitle'),t('uploadDesc'),3)+`<div class="card-body">${restoreLine('up')}${ipv6Box(false)}${frArrivedLine()}${ssKept()}${head ? `<div class="manifest">${head}</div>` : ''}${uploadOnlyBox()}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${only ? `I deleted only these saves on my PS5: ${esc(goNames)}` : esc(t('deleted'))}</strong><small>${only ? 'PS5: Settings → Saved data → GTA VI: tick only those saves and delete them. Keep all the others.' : esc(t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(t('transferPath'))}</span></div></div><div class="actions">${button('← Back to edit','editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div></div>`;
   }
   function progress() {
     const p = state.job.progress;
@@ -5629,7 +5689,11 @@
     // advice after it can name Upload again (the engine leaves that out only when it knew the account had no save to use).
     const changed = error.code === 'upload_changed', noSave = changed && action === 'restore';
     const detail = noSave ? (/^[\s\S]*?[.!?](?=\s|$)/.exec(String(error.detail || '')) || [error.detail])[0] : error.detail;
-    return heading(changed ? t('uploadChangedTitle') : t('errorTitle'),noSave ? t('uploadChangedNoSave') : errorText(error),stepOf(state))+`<div class="card-body"><div class="status-orb error-title" aria-hidden="true">!</div>${detail && !MOCK ? `<p class="error-detail">${esc(detail)}</p>` : ''}<div class="actions">${changed && !noSave ? button(t('restore'),'restore','ghost',blocked()) : ''}${button(t(label) || label,'recover','primary',pending || offline || running() || keyWait || (action === 'upload' && subnetMismatch()),`data-recovery="${esc(action)}"`)}</div>${logs()}</div>`;
+    // 1.0.3 Restore my saves: a download that found no GTA VI save, or no story save it could read (every save broken; not
+    // a folder's saves: swap_folder), and a Download of the guide that failed (restoreFail) offer the guide
+    const rsJob = !localError && state?.job?.id != null && state.job.id === restoreFail && error === state.job.error;
+    const rs = error.code === 'no_gta_save' || (error.code === 'no_story_slot' && state?.job?.kind !== 'swap_folder') || (restoreFail != null && (error === restoreFail || rsJob));
+    return heading(changed ? t('uploadChangedTitle') : t('errorTitle'),noSave ? t('uploadChangedNoSave') : errorText(error),stepOf(state))+`<div class="card-body"><div class="status-orb error-title" aria-hidden="true">!</div>${detail && !MOCK ? `<p class="error-detail">${esc(detail)}</p>` : ''}<div class="actions">${changed && !noSave ? button(t('restore'),'restore','ghost',blocked()) : ''}${rs ? button(t('restoreBtn'),'restoreOpen','ghost') : ''}${button(t(label) || label,'recover','primary',pending || offline || running() || keyWait || (action === 'upload' && subnetMismatch()),`data-recovery="${esc(action)}"`)}</div>${logs()}</div>`;
   }
   function powerView() {
     return `<section class="power-layout" id="power-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="power-title"><div class="power-card">${topControls()}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}<div class="eyebrow">${esc(t('step'))} 02 · ${esc(t('consoleSteps'))}</div><h1 id="power-title">${esc(t('powerTitle'))}</h1><div class="power-grid">${ps5Art('power','power-svg',t('powerDrawing'))}<div class="power-copy"><p class="power-button-label">&#x23FB; ${esc(t('powerLabel'))}</p><h2>${esc(t('powerRelease'))}</h2><p><strong>${esc(t('powerNotPad'))}</strong></p><p class="muted">${esc(t('powerRestart'))}</p><p class="small muted">${esc(t('powerDrawing'))}</p></div></div><div class="power-footer"><div><span class="small muted">${esc(t('countdown'))}</span><span class="timer" id="countdown">05:00</span><span class="small muted" id="timer-note">${esc(t('timerNote'))}</span></div>${cancelButton()}</div><p class="small muted" style="margin-top:15px">${esc(t('powerWait'))}</p></div></section>`;
@@ -5775,7 +5839,7 @@
     const power = !!(!exited && !offline && state && running() && state.job.needPower);
     const step = state ? shownStep() : 0;
     // Presentation only: which screen this is (mirrors the chain below), so the card entrance plays once per screen change.
-    const screenKey = exited || offline ? 'pause' : !state ? 'loading' : activeError() && !frJobErr() ? 'error' : ['history','health','about','testmode','phone'].includes(view) || (['libedit','doctor','community'].includes(view) && !running()) || (view === 'friends' && (!running() || frLive())) ? view : view === 'accounts' && !running() ? 'accounts' : running() ? 'run' : pickConsole ? 'connect' : state.job?.stage === 'uploaded' && state.job.status === 'done' ? 'complete' : !state.console ? 'connect' : !state.paired ? 'pair' : !state.hasSession ? 'download' : state.readyToUpload && !editAgain ? 'upload' : 'edit';
+    const screenKey = exited || offline ? 'pause' : !state ? 'loading' : activeError() && !frJobErr() ? 'error' : ['history','health','about','testmode','phone'].includes(view) || (['libedit','doctor','community','restore'].includes(view) && !running()) || (view === 'friends' && (!running() || frLive())) ? view : view === 'accounts' && !running() ? 'accounts' : running() ? 'run' : pickConsole ? 'connect' : state.job?.stage === 'uploaded' && state.job.status === 'done' ? 'complete' : !state.console ? 'connect' : !state.paired ? 'pair' : !state.hasSession ? 'download' : state.readyToUpload && !editAgain ? 'upload' : 'edit';
     // The key card's green "Key ready" stays on the screen where the key arrived and is gone after the next screen change.
     if (!state?.garlic?.hasKey || state.garlic.login?.status !== 'done') keyUi.readyOn = '';
     else if (!keyUi.readyOn) keyUi.readyOn = screenKey;
@@ -5796,6 +5860,7 @@
     else if (view === 'community' && !running()) body = communityView();   // 2026-12-05 Trial: Community saves (a Get shows its job, then Upload)   // a fix shows its progress, then this again (before / after)
     else if (view === 'friends' && (!running() || frLive())) body = friendsView();   // 2026-12-06 Trial: Share with Friends (a receive shows its own steps here, then Upload)
     else if (view === 'libedit' && !running()) body = libEditView();   // a library open or save shows its progress, then this again
+    else if (view === 'restore' && !running()) body = restoreView();   // 1.0.3 Restore my saves (Add a folder shows its progress, then this again)
     else if (view === 'accounts' && !running()) body = accountsView();   // a refresh shows its progress, then the list again
     else if (running()) body = runningView();
     else if (pickConsole) body = connectView();   // switching to another PS5
@@ -5861,12 +5926,20 @@
     offline = false; failures = 0;
     if (recovered) accountRetry = null;   // the engine may have restarted meanwhile, and its job numbers with it
     if (state?.job?.id !== next.job?.id || state?.readyToUpload !== next.readyToUpload || state?.console?.host !== next.console?.host) deleted = false;
-    if (state?.job?.id !== next.job?.id || state?.console?.host !== next.console?.host || state?.user?.id !== next.user?.id) editAgain = false;
+    // review 1 of 1.0.3 (R8): Add a folder (a swap_folder job) keeps the edit page with prepared changes, where Save Swap is
+    if ((state?.job?.id !== next.job?.id && next.job?.kind !== 'swap_folder') || state?.console?.host !== next.console?.host || state?.user?.id !== next.user?.id) editAgain = false;
     if (picksGone && next.job?.status === 'done' && ['patch','restore'].includes(next.job.kind) && (state?.job?.id !== next.job.id || state?.job?.status !== 'done')) picksGone = null;   // wave 3a: a new Prepare or Restore original (also for a save without a saved-at stamp)
     // 2026-12-12 (audit): the Prepare this page posted has ended: done, the outfit places it wrote are the ones the Upload
     // pages name for that save (wearPrep); refused, what was prepared before stays
     if (wearSent && next.job?.kind === 'patch' && ['done','error','cancelled'].includes(next.job.status) && (wearSent.job == null || String(next.job.id) === String(wearSent.job))
       && (state?.job?.id !== next.job.id || state?.job?.status !== next.job.status)) { if (next.job.status === 'done') wearKeep(next); wearSent = null; }
+    // 1.0.3 Restore my saves (review 1): the swap made in it has ended (done: Upload is next, restoreLine); a Download that
+    // failed while it is under way ends it (its error card still offers it: restoreFail), and so does another PS5
+    if (restoreSwap != null && next.job && String(next.job.id) === String(restoreSwap) && ['done','error','cancelled'].includes(next.job.status)) { if (next.job.status === 'done' && restoreOn) restoreOn = 'swapped'; restoreSwap = null; }
+    if (restoreOn && next.job?.kind === 'download' && ['error','cancelled'].includes(next.job.status) && (state?.job?.id !== next.job.id || state?.job?.status !== next.job.status)) { restoreEnd(); restoreSwap = null; restoreFail = next.job.id; }
+    if (state && state.console?.host !== next.console?.host) { restoreEnd(); restoreSwap = null; }
+    let restoreInto = false;   // review 2: its Download is done: "Into" becomes the newest save (the new one of step 1), below
+    if (!MOCK && view === 'restore' && state && !state.console && next.console) void Promise.resolve().then(()=>loadAux('swap'));   // a PS5 now: the guide lists the saves
     { const was = state?.garlic, now = next.garlic;   // a login that started or finished since, or a key that arrived: the failed request is old news
       if (keyUi.error && now && ((['pending','done'].includes(now.login?.status) && now.login.status !== was?.login?.status) || (now.hasKey && was?.hasKey === false))) keyUi.error = ''; }
     if (state?.job && next.job && state.job.id === next.job.id && state.job.status === 'running' && ['error','cancelled'].includes(next.job.status) && next.job.kind === 'download') cm.dlWant = false;
@@ -5874,6 +5947,12 @@
       const done = {download:'Saves ready to edit',refresh_users:'User list updated',account:'Account loaded',patch:'Changes prepared — ready to upload',upload:'Upload complete',pair:'PS5 paired',restore:'Originals ready to upload',swap_folder:'Saves from the folder added to Save Swap'}[next.job.kind];
       // 2026-12-08 owner: "when he download it to upload it, it will not send him to editor! it will get him back to the community
       // save share to click it": a download started from Share a save comes back there, its saves on top
+      // 1.0.3 Restore my saves: its Download is done, so Save Swap opens with the saves this PC kept, its line on top; its
+      // upload (or Restore original) ends it. Review 1: every download of the user shows (the save wanted back is in an older
+      // one: swap.older), not Favorites or Pick several; a swap made before this new download is gone with it. Review 2:
+      // "Into" is the newest save of this download (step 1's new save), not a save picked before it (restoreInto)
+      if (next.job.kind === 'download' && restoreOn && !cm.dlWant) { restoreOn = 'on'; restoreInto = true; view = ''; editAgain = false; swapOpen = true; swap.pick = ''; swap.older = 'restore'; swap.tab = ''; swap.multi = false; void loadAux('swap').then(()=>document.querySelector?.('#swap-box')?.scrollIntoView?.({block:'start',behavior:'smooth'})); }
+      if (['upload','restore'].includes(next.job.kind)) restoreEnd();
       if (next.job.kind === 'download') cm.sure = '';
       if (next.job.kind === 'download' && cm.dlWant === 'friends') { view = 'friends'; fr.mode = 'get'; fr.target = ''; cm.dlWant = false; editAgain = false; }   // 0.8.8: back to the friend's code that was typed
       if (next.job.kind === 'download' && ['get','back'].includes(cm.dlWant)) { view = 'community'; cm.tab = cm.dlWant; cm.slot = ''; cm.dlWant = false; editAgain = false; if (cm.tab === 'back') void Promise.resolve().then(bkLoad); }   // 0.8.8: back to the shared save (or the backup) that was open
@@ -5911,6 +5990,7 @@
     }
     if (state?.user?.id !== next.user?.id) { cm.sure = ''; cm.slot = ''; if (cm.bk.items && !cm.bk.loading && !MOCK) { cm.bk = {...cm.bk,slot:''}; if (view === 'community' && cm.tab === 'back') void Promise.resolve().then(bkLoad); } }   // 0.8.8: whose backups are "mine" is asked again
     state = next;
+    if (restoreInto) selected = '';   // syncDraft (render) picks the newest normal save of the new state, as on a first download
     membersNews(next);
     if (doc.wait && next.job && next.job.id > doc.jobBefore && next.job.status !== 'running') {   // Save Doctor's fix ended: done, scan again (before / after)
       doc.wait = false;
@@ -5981,19 +6061,24 @@
     exited = id === 'quit_done'; quitError = id === 'quit_busy' ? 'quitBusy' : '';
     scenario = id; consoles = fixture.consoles; searched = true; pending = false; localError = null; dismissedError = ''; deleted = false; draftVersion = ''; powerJob = null;
     keyUi = {value:'',error:'',keyError:'',readyOn:'',demoAt:0};
-    if (fixture.view || ['history','health','accounts','about','testmode','doctor','community','friends'].includes(view)) view = fixture.view || '';
+    restoreEnd(); restoreSwap = restoreFail = null;   // 1.0.3: every scene starts without Restore my saves under way, but the two below
+    if (fixture.view || ['history','health','accounts','about','testmode','doctor','community','friends','restore'].includes(view)) view = fixture.view || '';
     fr = {...FR0(),...(fixture.friends || {})};   // Share with Friends scenes (friends, friends_ps5, friends_code, friends_get, friends_receive)
     if (fixture.community) cm = {...cm,user:null,login:CM_LOGIN0(),...fixture.community,th:fixture.community.th || CM_TH0(),share:{...CM_SHARE0(),...(fixture.community.share || {})}};
     doc = {...DOC0,...(fixture.doctor || {})};   // Save Doctor scenes bring their scan (doctor, doctor_scan, doctor_healthy, doctor_fixed)   // a scene may open a tool page (History); the others close it, and Switch account (Choose account opens it)
     unlockTab = fixture.tab || 'vehicles'; edCat = fixture.tab || fixture.way ? CATS.find(c=>(c.tabs || []).includes(unlockTab))?.id || 'vehicles' : 'money'; vehUi = {way:'scooter',cls:'all',sub:'',q:'',page:1,hideTrials:false,side:''}; gunUi = {kind:'all',kit:null}; presetUi = {who:0}; wardUi.group = 'all'; wardUi.open.clear(); wardUi.full.clear(); wardUi.cur.clear(); wardUi.wide.clear(); window.PopCard?.reset(); window.MoneyPage.reset(); window.OutfitsPage?.reset(); window.CommunityCars?.reset();
     ins = id.startsWith('inspect') ? {...INS0,...window.SaveDemo.inspectScene(id)} : {...INS0}; if (!id.startsWith('inspect') && view === 'inspect') view = '';   // Inspect save scenes (inspect, inspect_source); the others leave its page
-    acceptState(fixture.state); offline = id === 'offline'; render();
+    acceptState(fixture.state);
+    restoreOn = fixture.restore || false; if (restoreOn) editAgain = false;   // restore_saves_edit ('on'), restore_saves_upload ('swapped'); after acceptState: another PS5 ends it
+    offline = id === 'offline'; render();
     if (fixture.view) void loadAux(fixture.view);
     scUi = {pick:!!fixture.cars?.add,cls:'all',q:fixture.cars?.q || '',lq:'',enter:0};
     if (fixture.community?.share) { aux.cmDemo = true; void loadAux('swap'); }   // the Share scene picks from the demo Save Swap list
     else if (aux.cmDemo) { aux.cmDemo = false; aux.swap = {}; }                     // and leaves it as it found it for the next scene
     if (id.startsWith('inspect')) { aux.insDemo = true; void loadAux('swap'); }    // Inspect save scenes pick from the demo Save Swap list
     else if (aux.insDemo) { aux.insDemo = false; aux.swap = {}; render(); }                // and leave it as they found it for the next scene
+    if (fixture.view === 'restore' || fixture.restore) { aux.rsDemo = true; void loadAux('swap'); }   // 1.0.3: Restore my saves lists the demo Save Swap list
+    else if (aux.rsDemo) { aux.rsDemo = false; if (!aux.cmDemo && !aux.insDemo) { aux.swap = {}; render(); } }   // and leaves it as it found it
     if (fixture.load) { for (const [kind, inv] of fixture.load) void (kind === 'wardrobe' ? loadWardrobe(inv) : loadCatalog(kind, inv)); demoPicks(fixture.picks || {});
       if (fixture.cars) { vfUi.open = fixture.cars.fam ?? null; if (fixture.cars.studio) { const x = fixture.cars.studio; if (x.build) studio.set(x.id, x.build); studioOpen(x.id, '', x.tab); if (x.slot) studioUi.modSlot = x.slot; } }
       render(); }
@@ -6060,6 +6145,7 @@
     pending = true; localError = null; dismissedError = errorKey(); mutation++; render();
     try {
       const result = await request(action,body);
+      if (['swap','swap_many'].includes(action) && restoreOn) restoreSwap = (result?.job && typeof result.job === 'object' ? result.job.id : result?.job) ?? null;   // 1.0.3: the swap of Restore my saves (acceptState)
       if (action === 'discover') { consoles = result.consoles || []; searched = true; }
       if (action === 'network' && state) state.network = result;
       if (action === 'account' && Number.isInteger(result.job)) accountRetry = {job:result.job,body};   // its Retry sends this account again
@@ -6181,7 +6267,7 @@
     if (action === 'insPick') { if (!ins.loading) void loadInspect(el.dataset.kind === 'slot' ? 'slot' : 'source', el.dataset.id || ''); return; }
     if (action === 'insAll') { ins.all = !ins.all; render(); return; }
     if (action === 'insCopy') { void insCopy(); return; }
-    if (action === 'openView') { view = el.dataset.view; openDd = ''; render(); if (view === 'phone') void loadPhone(); else if (view === 'doctor') doctorOpen(); else if (view === 'community') commOpen(); else if (view === 'friends') frOpen(); else if (view === 'lab') void clabLoad(); else void loadAux(view === 'libedit' ? 'swap' : view); return; }
+    if (action === 'openView') { view = el.dataset.view; openDd = ''; render(); if (view === 'phone') void loadPhone(); else if (view === 'doctor') doctorOpen(); else if (view === 'community') commOpen(); else if (view === 'friends') frOpen(); else if (view === 'lab') void clabLoad(); else if (view !== 'restore' || state?.console) void loadAux(['libedit','restore'].includes(view) ? 'swap' : view); return; }   // 1.0.3: no PS5 chosen, the engine lists no saves (no_console)
     if (action === 'docRescan') { void loadDoctor(docSlot()); return; }
     if (action === 'docSlot') { if (!doc.loading && el.dataset.slot !== docSlot()) { doc = {...DOC0,mockFixed:doc.mockFixed,slot:el.dataset.slot}; void loadDoctor(el.dataset.slot); } return; }
     if (/^(cm|bk)/.test(action) && cmClick(action, el)) return;
@@ -6290,7 +6376,7 @@
     if (action === 'libHide' && !blocked()) { void perform('libedit_hide',{ids:[el.dataset.id],hide:el.dataset.hide === '1'}); return; }
     if (action === 'libClose' && !blocked()) { void perform('libedit_close'); return; }
     if (action === 'libSwap') { view = ''; swapOpen = true; render(); void loadAux('swap'); return; }
-    if (action === 'closeView') { view = ''; histConfirm = false; render(); return; }
+    if (action === 'closeView') { if (view === 'restore') restoreEnd(); view = ''; histConfirm = false; render(); return; }   // 1.0.3: Back on Restore my saves ends it
     if (action === 'rerunHealth') { void loadAux('health'); return; }
     if ((action === 'rowMax' || action === 'rowReset') && !blocked()) {
       const item = (currentSlot()?.items || []).find(i=>itemKey(i) === el.dataset.key);
@@ -6347,7 +6433,16 @@
     if (action === 'armoryWho') { armory.who = Number(el.dataset.who); armory.cls = 'All'; gunUi.kit = null; gunUi.kind = 'all'; render(); if (unlockTab === 'weapons') void loadCatalog('weapons', armory.who); return; }
     if (action === 'swapLoad' && !blocked()) { void loadAux('swap'); return; }
     if (action === 'swapBrowse' && !blocked()) { void browseFolder(); return; }
-    if (action === 'swapClose') { swap.clean = false; aux.swap = {}; swap.pick = ''; swap.tab = swap.ren = swap.info = swap.delAll = ''; render(); return; }
+    if (action === 'swapClose') { restoreEnd(); swap.clean = false; aux.swap = {}; swap.pick = ''; swap.tab = swap.ren = swap.info = swap.delAll = ''; render(); return; }
+    // 1.0.3 Restore my saves: the guide (from the Download page, Tools, or a download that found no GTA VI save: that error
+    // steps aside), its next step, and Hide on its line
+    // review 1: no PS5 chosen, no list (no_console); the guide's Download refused ends it (its card still offers the guide);
+    // Choose shows every download of the user (swap.older), not Favorites or Pick several, and keeps a swap made in it.
+    // Review 2: every way the guide ends goes through restoreEnd (Save Swap shows only the newest download again)
+    if (action === 'restoreOpen') { localError = null; dismissedError = errorKey(); view = 'restore'; openDd = ''; pickConsole = false; render(); if (state?.console) void loadAux('swap'); return; }
+    if (action === 'restoreDownload') { restoreOn = 'on'; restoreSwap = restoreFail = null; view = ''; editAgain = false; void perform('download').then(()=>{ if (restoreOn && localError?.action === 'download') { restoreEnd(); restoreFail = localError; render(); } }); return; }
+    if (action === 'restorePick') { if (restoreOn !== 'swapped') restoreOn = 'on'; restoreFail = null; view = ''; editAgain = !!state?.readyToUpload; swapOpen = true; swap.pick = ''; swap.older = 'restore'; swap.tab = ''; swap.multi = false; render(); void loadAux('swap').then(()=>document.querySelector?.('#swap-box')?.scrollIntoView?.({block:'start',behavior:'smooth'})); return; }
+    if (action === 'restoreHide') { restoreEnd(); render(); return; }
     if (action === 'swapUser') { swap.older = false; swap.clean = false; swap.user = el.dataset.user || ''; swap.showAll = false; swap.tab = swap.delAll = ''; render(); return; }   // picking a source hides the others again
     // 2026-12-05 (0.5.0): Favorites / Deleted tabs, star, name, delete, restore, the info card (setSwapLabel: this PC only)
     if (action === 'swapTab') { swap.older = false; swap.clean = false; swap.tab = el.dataset.tab || ''; swap.showAll = false; swap.delAll = ''; render(); return; }

@@ -474,6 +474,1110 @@
      "state": 1155669136
     }
    ]
+  },
+  {
+   "id": "lucia_tactical_pjs",
+   "character_index": 0,
+   "name": "Tactical PJ's",
+   "pic": "lucia_tactical_pjs",
+   "pic_sha256": "5cb84293a84cda32bfb6f811ca488c7b3bb73bcd29f71a87fdb20737c650c44f",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAACA0TiHJACZZTNHi8INAfpG5bxAMz_zu8ADbYPrwDrCbyHABJRD0UAXfeMbgECwEmsAgNdYWs",
+   "kits": [
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 230035375,
+     "state": 1155669136
+    },
+    {
+     "item": 3943283847,
+     "state": 1155669136
+    },
+    {
+     "item": 307302213,
+     "state": 1155669136
+    },
+    {
+     "item": 1576504430,
+     "state": 40211661
+    },
+    {
+     "item": 46156204,
+     "state": 506398772
+    }
+   ]
+  },
+  {
+   "id": "lucia_cooties_v2",
+   "character_index": 0,
+   "name": "Cooties V2",
+   "pic": "lucia_cooties_v2",
+   "pic_sha256": "35ad75fc7f944abc9ddf97c4cc97cf5e76277d1d7224171ae1e33faedb936819",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-WiO10AACAh4vCDRE4hyQB2Ap3-0AzP_O7wF5a6toAekblvEBEaG9zwFdYbpbATwbH5kBhKefNw",
+   "kits": [
+    {
+     "item": 1613357037,
+     "state": 506398772
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 2037099368,
+     "state": 1155669136
+    },
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 295812559,
+     "state": 1155669136
+    },
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 1008410521,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_pink_powerranger_type_shi",
+   "character_index": 0,
+   "name": "Pink Powerranger type shi",
+   "pic": "lucia_pink_powerranger_type_shi",
+   "pic_sha256": "43db53651232a6880c978cb6410f77b8664d938ff184231dd6272e608637d410",
+   "trial": true,
+   "note": "From a shared code. It has the Body Armor (Black): if Lucia has not bought it in the game, the game may hide the whole outfit. Not tested on a PS5 yet.",
+   "code": "SG1-L-6YFtdwAAAUTiHJAHJbrAiwBoquDSABAvLS4AzP_O7wDpG5bxAPu3h5oAqp3s7wAT4aYE",
+   "kits": [
+    {
+     "item": 632995979,
+     "state": 1155669136
+    },
+    {
+     "item": 1756029138,
+     "state": 1155669136
+    },
+    {
+     "item": 271527214,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 4223109018,
+     "state": 1155669136
+    },
+    {
+     "item": 2862476527,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_white_cooties",
+   "character_index": 0,
+   "name": "White Cooties",
+   "pic": "lucia_white_cooties",
+   "pic_sha256": "b2fa9a6718e8f1339c3dbc7ba8daa80f84299d288d8efbd4da6517d28989a204",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-5d5LTQAAA0TiHJDr_Vm1Hi8INAldYbpbABGhvc8AE3dOXgBGFfhsACbG8-UAzP_O7wAK4ll7AHlrq2gBbet7cAJTWjTq",
+   "kits": [
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 295812559,
+     "state": 1155669136
+    },
+    {
+     "item": 326585950,
+     "state": 1155669136
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 650572773,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 182606203,
+     "state": 1155669136
+    },
+    {
+     "item": 2037099368,
+     "state": 3959249333
+    },
+    {
+     "item": 1844149104,
+     "state": 506398772
+    }
+   ]
+  },
+  {
+   "id": "lucia_mall_rats_v2",
+   "character_index": 0,
+   "name": "Mall Rats V2",
+   "pic": "lucia_mall_rats_v2",
+   "pic_sha256": "7f74e929677b515db3c5648b9e4665fddf5d7bfeea15583393ba1636a08201a3",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-hFrWCQAAAkTiHJAeLwg0Bk9KEkYAd9pf-wBGFfhsAG3re3ABeWuraADM_87vALM67gg",
+   "kits": [
+    {
+     "item": 1330254406,
+     "state": 1155669136
+    },
+    {
+     "item": 2010800123,
+     "state": 1155669136
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 1844149104,
+     "state": 506398772
+    },
+    {
+     "item": 2037099368,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_night_ops",
+   "character_index": 0,
+   "name": "Night Ops",
+   "pic": "lucia_night_ops",
+   "pic_sha256": "734f7f4a4f46f1e4f153a9c7426ef7a9e21121000528361549aad4020c14acb0",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-bXkg-AAABETiHJAeLwg0yGGZVfioA0YK6RuW8QDM_87vAOV4PxABQzZyDAC2bbYeAEbDiAECpuRaxgAsHPsBABlvWk8AhglCAQMSmqwa",
+   "kits": [
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 3849862928,
+     "state": 506398772
+    },
+    {
+     "item": 1127641612,
+     "state": 1155669136
+    },
+    {
+     "item": 3060643358,
+     "state": 1155669136
+    },
+    {
+     "item": 1187219457,
+     "state": 3361839445
+    },
+    {
+     "item": 2799983302,
+     "state": 1155669136
+    },
+    {
+     "item": 740096769,
+     "state": 1155669136
+    },
+    {
+     "item": 426728015,
+     "state": 1155669136
+    },
+    {
+     "item": 2248753665,
+     "state": 4171760454
+    }
+   ]
+  },
+  {
+   "id": "lucia_biker_reimagined",
+   "character_index": 0,
+   "name": "Biker Reimagined",
+   "pic": "lucia_biker_reimagined",
+   "pic_sha256": "be79e97482b001f42525e69339cf983040a5b885480e94297fe93a6c7d2a850a",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAABA0TiHJBMKB9yHi8INAdlOdtJAO4VbX4BvG_sZABt63twAsz_zu8AVL9fLAA2Z1K8AFeMrKE",
+   "kits": [
+    {
+     "item": 1698290505,
+     "state": 1155669136
+    },
+    {
+     "item": 3994381694,
+     "state": 1277697906
+    },
+    {
+     "item": 3161451620,
+     "state": 1155669136
+    },
+    {
+     "item": 1844149104,
+     "state": 506398772
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 1421827884,
+     "state": 1155669136
+    },
+    {
+     "item": 912741052,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_dump_him_black",
+   "character_index": 0,
+   "name": "Dump Him (Black)",
+   "pic": "lucia_dump_him_black",
+   "pic_sha256": "a2fe8c10fb601162e9e4d82a325ae15a50179682b01fd0ca2eb45da9a38dc4dc",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAAAAkTiHJAeLwg0CHlrq2gAutNmFAARob3PAEYV-GwAKSjGlABdYbpbAGOTtnQAbet7cAHBqAGq",
+   "kits": [
+    {
+     "item": 2037099368,
+     "state": 1155669136
+    },
+    {
+     "item": 3134416404,
+     "state": 1155669136
+    },
+    {
+     "item": 295812559,
+     "state": 1155669136
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 690538132,
+     "state": 1155669136
+    },
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 1670624884,
+     "state": 1155669136
+    },
+    {
+     "item": 1844149104,
+     "state": 506398772
+    }
+   ]
+  },
+  {
+   "id": "lucia_white_cooties_fixed_fishnets",
+   "character_index": 0,
+   "name": "White Cooties (fixed fishnets)",
+   "pic": "lucia_white_cooties_fixed_fishnets",
+   "pic_sha256": "d601baf49358a64f72c7d3f8257f557676ce2b9f612a1382a9b878b27d84e2d8",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-5d5LTQAAA0TiHJDr_Vm1Hi8INAoRob3PAEYV-GwAJsbz5QDM_87vAAriWXsAeWuraAFt63twApP3V5AAXWG6WwBIN61bAH55NsY",
+   "kits": [
+    {
+     "item": 295812559,
+     "state": 1155669136
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 650572773,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 182606203,
+     "state": 1155669136
+    },
+    {
+     "item": 2037099368,
+     "state": 3959249333
+    },
+    {
+     "item": 1844149104,
+     "state": 506398772
+    },
+    {
+     "item": 2482460560,
+     "state": 1155669136
+    },
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 1211608411,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_long_awaited_twitter_outfit",
+   "character_index": 0,
+   "name": "Long awaited Twitter outfit",
+   "pic": "lucia_long_awaited_twitter_outfit",
+   "pic_sha256": "884d6819b24521c7e4f2956d4ad596d0cd1fda0efd3f902561ad1322d725f826",
+   "trial": true,
+   "note": "From a shared code. It has the Body Armor (Black): if Lucia has not bought it in the game, the game may hide the whole outfit. Not tested on a PS5 yet.",
+   "code": "SG1-L-BQ9uNwAAAkTiHJDr_Vm1CRGhvc8AX7xbnwDM_87vAF1hulsAs0jFYgCqnezvAD7zLn0A6RuW8QB5a6toAfBZMb0",
+   "kits": [
+    {
+     "item": 295812559,
+     "state": 1155669136
+    },
+    {
+     "item": 1606179743,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 3007890786,
+     "state": 1155669136
+    },
+    {
+     "item": 2862476527,
+     "state": 1155669136
+    },
+    {
+     "item": 1056124541,
+     "state": 1155669136
+    },
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 2037099368,
+     "state": 3959249333
+    }
+   ]
+  },
+  {
+   "id": "lucia_lara_croft",
+   "character_index": 0,
+   "name": "Lara Croft",
+   "pic": "lucia_lara_croft",
+   "pic_sha256": "5cc77129b3159b3f5f7fb43e2b9147c97caabddb04a6e535919ccd0670bf3b37",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAAAAwypUypE4hyQHi8INAU3ZdbfABjNl40BzP_O7wHpG5bxAfT5QcICPWJipQ",
+   "kits": [
+    {
+     "item": 929421023,
+     "state": 212423466
+    },
+    {
+     "item": 416126861,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 4109976002,
+     "state": 506398772
+    }
+   ]
+  },
+  {
+   "id": "lucia_blacked_out",
+   "character_index": 0,
+   "name": "Blacked out",
+   "pic": "lucia_blacked_out",
+   "pic_sha256": "2fdd78d18da15b85b9148d1c7c4a5ae78f80f841bcd87a18cc3a89f24cb589c3",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-bXkg-AAABETiHJAeLwg0yGGZVfioA0YJ6RuW8QDM_87vAOV4PxABQzZyDABGw4gBAhlvWk8AhglCAQMsHPsBADhACngAJKjYbg",
+   "kits": [
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 3849862928,
+     "state": 506398772
+    },
+    {
+     "item": 1127641612,
+     "state": 1155669136
+    },
+    {
+     "item": 1187219457,
+     "state": 3361839445
+    },
+    {
+     "item": 426728015,
+     "state": 1155669136
+    },
+    {
+     "item": 2248753665,
+     "state": 4171760454
+    },
+    {
+     "item": 740096769,
+     "state": 1155669136
+    },
+    {
+     "item": 943721080,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_white_skirt_w_fishnets",
+   "character_index": 0,
+   "name": "White Skirt (w fishnets)",
+   "pic": "lucia_white_skirt_w_fishnets",
+   "pic_sha256": "1effb053cc375cce22bdaafc2e42fb37fb4854c8d0d9f88bb919feb0baf4e430",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAABAx4vCDRE4hyQ6_1ZtQlt63twADZnUrwBXWG6WwFR1hL5Ac5U1vABRhX4bAF5a6toAibG8-UBFUbYawHZUp_S",
+   "kits": [
+    {
+     "item": 1844149104,
+     "state": 506398772
+    },
+    {
+     "item": 912741052,
+     "state": 1155669136
+    },
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 1372984057,
+     "state": 1155669136
+    },
+    {
+     "item": 3461666544,
+     "state": 1155669136
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 2037099368,
+     "state": 3959249333
+    },
+    {
+     "item": 650572773,
+     "state": 1155669136
+    },
+    {
+     "item": 356964459,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_the_original_reimagined",
+   "character_index": 0,
+   "name": "The Original (reimagined)",
+   "pic": "lucia_the_original_reimagined",
+   "pic_sha256": "d5aaa571e889979376b9166ae14373132dcbb42dc65c0277595501a054009c36",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-wNggMwAAA0TiHJAeLwg0oDzdFga8b-xkAG3re3ABF9vmAgJGFfhsAKbkWsYA0n_WegC-rwzy",
+   "kits": [
+    {
+     "item": 3161451620,
+     "state": 1155669136
+    },
+    {
+     "item": 1844149104,
+     "state": 506398772
+    },
+    {
+     "item": 400287234,
+     "state": 2688343318
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 2799983302,
+     "state": 1155669136
+    },
+    {
+     "item": 3531593338,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "jason_soldier",
+   "character_index": 1,
+   "name": "Soldier",
+   "pic": "jason_soldier",
+   "pic_sha256": "0c300922de64867fe019c6a816252c168940bf26587bbeaa81107cc27ad9c8c6",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-J-1UxYfwAAB3mShGe4T8AETCgfckTiHJAHsuZr5bihqXN0s3YICY5PLQC4O2ZiAeMwXgACCVYcLwPFlWXlBF7q_WYFQ2YGtgP4UR3QBoafluw",
+   "kits": [
+    {
+     "item": 160321325,
+     "state": 2039645287
+    },
+    {
+     "item": 3090900578,
+     "state": 3092234244
+    },
+    {
+     "item": 3811597824,
+     "state": 1277697906
+    },
+    {
+     "item": 156638255,
+     "state": 1155669136
+    },
+    {
+     "item": 3314902501,
+     "state": 129164907
+    },
+    {
+     "item": 1592458598,
+     "state": 3854082473
+    },
+    {
+     "item": 1130759862,
+     "state": 1155669136
+    },
+    {
+     "item": 4166065616,
+     "state": 1937027958
+    }
+   ]
+  },
+  {
+   "id": "jason_streetwear",
+   "character_index": 1,
+   "name": "Streetwear",
+   "pic": "jason_streetwear",
+   "pic_sha256": "a29397e9831658b0ee769c647608d1a3d3cab71c63a4d841c549e3a7b9fcac87",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-J-6YFtdwAABETiHJCe2DARHi8INOv9WbUGjCB3EwAdgsDfAPXzafABez3APQAl1UGYAsurdXIDwE86Aw",
+   "kits": [
+    {
+     "item": 2350937875,
+     "state": 1155669136
+    },
+    {
+     "item": 495108319,
+     "state": 1155669136
+    },
+    {
+     "item": 4126370288,
+     "state": 2664968209
+    },
+    {
+     "item": 2067644477,
+     "state": 1155669136
+    },
+    {
+     "item": 634732952,
+     "state": 506398772
+    },
+    {
+     "item": 3417011570,
+     "state": 3959249333
+    }
+   ]
+  },
+  {
+   "id": "lucia_midnight_tac_sleeves",
+   "character_index": 0,
+   "name": "Midnight Tac (Sleeves)",
+   "pic": "lucia_midnight_tac_sleeves",
+   "pic_sha256": "2f0805b23fb0dd93863ce532c2fa800623d901be736c62024c03d4d0eb641d93",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAAAAUTiHJAJzP_O7wBdYbpbAOkblvEAWgoiBACEOzkWALBR7XUAtM7Y7QBzqLfQAKDNe-IA1uNrqQ",
+   "kits": [
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 1510613508,
+     "state": 1155669136
+    },
+    {
+     "item": 2218473750,
+     "state": 1155669136
+    },
+    {
+     "item": 2958159221,
+     "state": 1155669136
+    },
+    {
+     "item": 3033454829,
+     "state": 1155669136
+    },
+    {
+     "item": 1940436944,
+     "state": 1155669136
+    },
+    {
+     "item": 2697821154,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_midnight_tac_fishnet",
+   "character_index": 0,
+   "name": "Midnight Tac (Fishnet)",
+   "pic": "lucia_midnight_tac_fishnet",
+   "pic_sha256": "88ddc6035d23f7f298fc6c7b0a6955b0accc3c51cfa57696d955bb21518c30a3",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAAFAUTiHJAJzP_O7wBdYbpbAOkblvEAWgoiBAARob3PAIQ7ORYAsFHtdQC0ztjtAHOot9AA4AikdA",
+   "kits": [
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 1510613508,
+     "state": 1155669136
+    },
+    {
+     "item": 295812559,
+     "state": 1155669136
+    },
+    {
+     "item": 2218473750,
+     "state": 1155669136
+    },
+    {
+     "item": 2958159221,
+     "state": 1155669136
+    },
+    {
+     "item": 3033454829,
+     "state": 1155669136
+    },
+    {
+     "item": 1940436944,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_tactical_streetwear",
+   "character_index": 0,
+   "name": "Tactical Streetwear",
+   "pic": "lucia_tactical_streetwear",
+   "pic_sha256": "9816fb1e840b60cd3e7fb2846e2e1058baa1b867e474daa0cc08cc46faae5258",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAAABAypUypE4hyQ6_1ZtR4vCDQI4IitZADpG5bxAQriWXsBeWuraALcCfZYAywc-wEBzP_O7wESnV8rARL2lbA",
+   "kits": [
+    {
+     "item": 3767053668,
+     "state": 212423466
+    },
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 182606203,
+     "state": 1155669136
+    },
+    {
+     "item": 2037099368,
+     "state": 3959249333
+    },
+    {
+     "item": 3691640408,
+     "state": 506398772
+    },
+    {
+     "item": 740096769,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 312303403,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_casual_white",
+   "character_index": 0,
+   "name": "Casual (White)",
+   "pic": "lucia_casual_white",
+   "pic_sha256": "1378eec3b84e71944c481b7f4f173d86bfe0537d2996feca64f266d31efb3e3c",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAABAx4vCDRE4hyQ6_1ZtQpt63twADZnUrwBXWG6WwFR1hL5AUYV-GwBeWuraAImxvPlAWLS4TsBCuJZewHM_87vAZ88Ouo",
+   "kits": [
+    {
+     "item": 1844149104,
+     "state": 506398772
+    },
+    {
+     "item": 912741052,
+     "state": 1155669136
+    },
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 1372984057,
+     "state": 1155669136
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 2037099368,
+     "state": 3959249333
+    },
+    {
+     "item": 650572773,
+     "state": 1155669136
+    },
+    {
+     "item": 1657987387,
+     "state": 1155669136
+    },
+    {
+     "item": 182606203,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_sunrise_tac",
+   "character_index": 0,
+   "name": "Sunrise Tac",
+   "pic": "lucia_sunrise_tac",
+   "pic_sha256": "efc785861d86790a6664b42ed0271f8af686e30cd7af6d0235ab68cab76a70e2",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAAAAkTiHJDr_Vm1CrrTZhQARhX4bABdYbpbANjQM6sAzlTW8AB_S-3kAJprD4YAM7U15AB5a6toAV-DZW0A86jGxQ",
+   "kits": [
+    {
+     "item": 3134416404,
+     "state": 1155669136
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 1566685787,
+     "state": 1155669136
+    },
+    {
+     "item": 3637523371,
+     "state": 1155669136
+    },
+    {
+     "item": 3461666544,
+     "state": 1155669136
+    },
+    {
+     "item": 2135682532,
+     "state": 1155669136
+    },
+    {
+     "item": 2590707590,
+     "state": 1155669136
+    },
+    {
+     "item": 867513828,
+     "state": 1155669136
+    },
+    {
+     "item": 2037099368,
+     "state": 3959249333
+    },
+    {
+     "item": 1602446701,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_lilac_obsession",
+   "character_index": 0,
+   "name": "Lilac Obsession",
+   "pic": "lucia_lilac_obsession",
+   "pic_sha256": "4f43a3b98251d34406e0b40b8186f20f5d91ba74201b9b1655e0b75d15624993",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-y-YvfAAFAUTiHJAGcoefVwCvCWCiAEYV-GwAXfeMbgA_m_EcAFK5kAoACErYdA",
+   "kits": [
+    {
+     "item": 1921490775,
+     "state": 1155669136
+    },
+    {
+     "item": 2936627362,
+     "state": 1155669136
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 1576504430,
+     "state": 1155669136
+    },
+    {
+     "item": 1067184412,
+     "state": 1155669136
+    },
+    {
+     "item": 1387892746,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_tactical_streetwear_white",
+   "character_index": 0,
+   "name": "Tactical Streetwear (White)",
+   "pic": "lucia_tactical_streetwear_white",
+   "pic_sha256": "f010e6beb7e483448977595ca10f37d2d63138dd1678d6d00f4438cab3910d42",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-bXkg-AAAAkTiHJDr_Vm1CMz_zu8ARhX4bABzmwVGACytiAsAeWuraAFHk0kmABx5COgACuJZewC1YKO_",
+   "kits": [
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    },
+    {
+     "item": 1175844972,
+     "state": 1155669136
+    },
+    {
+     "item": 1939539270,
+     "state": 1155669136
+    },
+    {
+     "item": 749570059,
+     "state": 1155669136
+    },
+    {
+     "item": 2037099368,
+     "state": 3959249333
+    },
+    {
+     "item": 1200834854,
+     "state": 1155669136
+    },
+    {
+     "item": 477694184,
+     "state": 1155669136
+    },
+    {
+     "item": 182606203,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "lucia_london_style",
+   "character_index": 0,
+   "name": "London Style 🔪",
+   "pic": "lucia_london_style",
+   "pic_sha256": "d6ec65ab9560f6d6cab8181b5d2f902131170030674991f828d4228031190993",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-L-wNggMwAAAkTiHJBH3XjCCbxv7GQA6RuW8QCEOzkWAHkwkIIAvPjiJgHrKGmPABlvWk8AR4Kb1ADM_87vADPPFAg",
+   "kits": [
+    {
+     "item": 3161451620,
+     "state": 1155669136
+    },
+    {
+     "item": 3910899441,
+     "state": 1155669136
+    },
+    {
+     "item": 2218473750,
+     "state": 1155669136
+    },
+    {
+     "item": 2033225858,
+     "state": 1155669136
+    },
+    {
+     "item": 3170427430,
+     "state": 1205696706
+    },
+    {
+     "item": 3945294223,
+     "state": 1155669136
+    },
+    {
+     "item": 426728015,
+     "state": 1155669136
+    },
+    {
+     "item": 1199741908,
+     "state": 1155669136
+    },
+    {
+     "item": 3439316719,
+     "state": 1155669136
+    }
+   ]
+  },
+  {
+   "id": "jason_formal_tac",
+   "character_index": 1,
+   "name": "Formal Tac",
+   "pic": "jason_formal_tac",
+   "pic_sha256": "421d0feae351b933f0bc6d8498c16ad1c3b60b30940632f4e58e9a00b6f26787",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "code": "SG1-J-y-YvfAAABUTiHJD0-kD2B7Lmax4vCDTr_Vm1CXs9wD0AYtRkEwADtJ4PASSETqwCqj0yPwOCxAlLAMurdXIE5pNAfwACwRzoAA0Kcek",
+   "kits": [
+    {
+     "item": 2067644477,
+     "state": 1155669136
+    },
+    {
+     "item": 1658086419,
+     "state": 1155669136
+    },
+    {
+     "item": 62168591,
+     "state": 4110041334
+    },
+    {
+     "item": 612650668,
+     "state": 129164907
+    },
+    {
+     "item": 2856137279,
+     "state": 506398772
+    },
+    {
+     "item": 2193885515,
+     "state": 1155669136
+    },
+    {
+     "item": 3417011570,
+     "state": 3959249333
+    },
+    {
+     "item": 3868409983,
+     "state": 1155669136
+    },
+    {
+     "item": 46210280,
+     "state": 1155669136
+    }
+   ]
   }
  ],
  "photos": [

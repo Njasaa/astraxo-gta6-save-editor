@@ -3807,3 +3807,16 @@ html.phone .swx-cur-text span{max-width:180px}
 .st-plate-msg{margin:0;max-width:460px;text-align:center;color:var(--muted)}
 .st-plate-msg.ok{color:#6ff0be}
 .st-plate-msg.bad{color:#ffb4a8}
+/* 1.0.3 Restore my saves: the way in on the Download page, the guide's list of the saves this PC kept (its first two steps
+   dim once saves are downloaded), and the line on top of Save Swap and the Upload page while it is under way */
+.restore-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:16px;font-size:14px;color:var(--muted)}
+.restore-found{margin:4px 0 14px;padding:14px 18px;border-radius:var(--r-lg);background:var(--tile);border:1px solid var(--line)}
+.restore-found>p{margin:0 0 8px;line-height:1.5}
+.restore-found .actions{margin-top:10px}
+.restore-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.restore-list li{display:flex;flex-direction:column;gap:2px;line-height:1.35}
+.restore-list small{font-size:13px;color:var(--muted)}
+.mission-steps>.instruction.done{opacity:.55}
+.restore-banner{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:11px 14px;border-radius:var(--r-lg);background:rgba(77,240,174,.08);border:1px solid rgba(77,240,174,.35);font-size:14px;line-height:1.45;color:var(--ink)}
+.restore-banner>span{flex:1;min-width:0}
+.restore-banner>svg{flex:none;width:18px;height:18px;color:#6ff0be}

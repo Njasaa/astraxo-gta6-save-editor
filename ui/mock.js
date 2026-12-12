@@ -98,6 +98,9 @@ window.SaveDemo = (() => {
   scenarios.push(...['friends','friends_ps5','friends_code','friends_get','friends_receive'].map(id=>({id,type:'screen'})));
   // Inspect save (2026-12-10): the page's save, and a save from Save Swap (a ZIP someone sent)
   scenarios.push(...['inspect','inspect_source'].map(id=>({id,type:'screen'})));
+  // 1.0.3 Restore my saves: the guide with the saves this PC kept, with none of the user's own, the edit page after its
+  // Download (Save Swap open, its line on top), and its Upload page (the last step's line)
+  scenarios.push(...['restore_saves','restore_saves_none','restore_saves_edit','restore_saves_upload'].map(id=>({id,type:'screen'})));
   for (const code of errors) scenarios.push({id:`error:${code}`,type:'error',code});
   // Fixtures for the History and Health check pages (the real app asks /api/history and /api/diagnose).
   // The first two lines are as the user build under Astra XO writes them (0.3.2): paid (the upload used a save) and notOwn
@@ -126,8 +129,10 @@ window.SaveDemo = (() => {
   // Save Swap list: decrypted saves on this PC from any PS5 user (the real app asks /api/swap_sources).
   // 0.8.9: the page test adds a newer download here, to see a ★ follow a save into the next download from the PS5
   const swapLater = [];
+  let swapNone = false;   // 1.0.3 restore_saves_none: this PC has none of the user's own saves, only a friend's (create sets it)
   const addSwapSource = item => { swapLater.push({...item}); };
   function swapSources() {
+    if (swapNone) return {items:[{id:'demo-swap-f1',title:'PPSA01547',region:'NA / EU',user:'Friend: Sam',subtitle:'Sam’s 100%',file:'SARC0001',where:'friend-sam',saved:1795500000,progress:100,gameSaved:1795499000,menuSaved:1795499500}]};
     return {items:[...swapLater.map(i=>({...i})),
       {id:'demo-swap-1',title:'PPSA38500',region:'AU / NZ',user:'Friend_99',subtitle:'(Autosave) Back to the Coast',file:'memory.dat',where:'20261128-162559',saved:1795643199,progress:99.6,gameSaved:1795642000,menuSaved:1795638100},
       {id:'demo-swap-2',title:'PPSA01547',region:'NA / EU',user:'Friend_99',subtitle:'Back to the Coast',file:'SARC0002',where:'20261128-162559',saved:1795640000,progress:66,gameSaved:1795630000,menuSaved:1795639000},
@@ -386,7 +391,8 @@ window.SaveDemo = (() => {
   function create(id) {
     const entry = scenarios.find(x=>x.id === id);
     if (!entry) throw new Error(`Unknown demo scenario: ${id}`);
-    let s, view = '', tab = '', load = null, picks = null, doc = null, comm, friends, cars;
+    let s, view = '', tab = '', load = null, picks = null, doc = null, comm, friends, cars, restore = false;
+    swapNone = id === 'restore_saves_none';
     if (entry.type === 'stage') s = stageState(entry.kind,id);
     else if (entry.type === 'error') {
       const code = entry.code;
@@ -473,6 +479,12 @@ window.SaveDemo = (() => {
           : {slot,data:doctor(slot),revealed:true};
       }
       if (id.startsWith('inspect')) view = 'inspect';   // 2026-12-10 Inspect save (its report: inspectScene)
+      // 1.0.3 Restore my saves: the guide before a Download (restore_saves; _none: only a friend's save on this PC), and with
+      // it under way: the edit page after its Download (Save Swap opens: setScenario; 'on': no swap made in it yet), its
+      // Upload page after the swap made in it ('swapped': the last-step line)
+      if (['restore_saves','restore_saves_none'].includes(id)) { s = base('download'); view = 'restore'; }
+      if (id === 'restore_saves_edit') restore = 'on';
+      if (id === 'restore_saves_upload') { s = base('upload'); restore = 'swapped'; }
       if (id.startsWith('community')) {
         view = 'community';
         const open = ['community_item','community_admin','community_one'].includes(id) ? 'c0ffee000001' : '', admin = id === 'community_admin';
@@ -508,7 +520,7 @@ window.SaveDemo = (() => {
     }
     if (!s.policy) withPolicy(s, id, policyFor('user'));   // every other scene: a user build with every kind released
     charactersDemo(s);
-    return {way:['vehicles','vehicles_full','test_mode','user_locked','done_phone','car_versions','car_studio','car_plate'].includes(id) ? 'phone' : undefined,cars,state:s,consoles:id === 'empty' ? [] : [{...consoleData}],view,tab,load,picks,doctor:doc,community:comm,friends};
+    return {way:['vehicles','vehicles_full','test_mode','user_locked','done_phone','car_versions','car_studio','car_plate'].includes(id) ? 'phone' : undefined,cars,state:s,consoles:id === 'empty' ? [] : [{...consoleData}],view,tab,load,picks,doctor:doc,community:comm,friends,restore};
   }
   // Community saves (2026-12-05 Trial): what the engine answers (engine/app.py comm_*), with demo saves shared by players.
   // No photos in the demo (they come from the Astra XO server through the engine's /pic/k route).
