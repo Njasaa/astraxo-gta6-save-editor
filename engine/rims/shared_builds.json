@@ -41,11 +41,13 @@
    "name": "Benefactor Schutzen",
    "model": "schutzen",
    "code": "SGV1-NM-m-iBBBBBBBBAFxxH2k2r0Rqys2OMcEbAMz0R_g2YPOD760_IO93vE-IDp5pCwPy5AzvvFzIhD-60LBugmrhqCVgNfA_dxP4E3_xcXp86dK-Cl_SU1MT2cwkwuMXHONh2Gcr6Y7SG2hW4JyFBgooMfnSGg6nDtLsb8nXMj8cVmcCdqayNJ40fJ-3CywGNZ7S7TSkBvA_QD_yrbGfrgwikfw9y4LRX9UrklTAmdKnONbQMFmh3lgC5BkwCj3WTlgZIAeAigX3gdDZB_nJWl1ClaChrmoBuC0hOGokJwlfG6Pouv4MiGxrJLOvn0Zy_cODCz4eoYg1drBmhA50Ozo12nhrMeTrnt_RP4alwKEENApTU0uTG0zG80NJhS4cJ_NIwrCKPxej-IFGA7gQfA28iIpNNqNWLFbllejRzu-FPlQPeBrpl4arZMiXVOHg-PceQCEJFMZRimF1OQkGENmIVH1QouZMrrMnZIyuLhxvm9EHp-Hkgxlk7hu_kcX29ekMvqwHWBPHfWfsaElBe0EH-4hZIHWkDlPYur6ZekVfHoMiTwiABn4ACoAACIQABIgAAoYADwAInYAFApQq7AuB8zTSzTBAb0_NcIeLua3woQhiqWAO8TiewKFM8r-BRQzvs5Rg",
+   "pic": "benefactor_schutzen",
+   "pic_sha256": "703540bd0c80771361a1a4d467b07149872cc72dcb423673e3d36e071ee7006e",
    "trial": false,
    "note": "A Schutzen with parts of other cars merged on: a Dominator Buggy's bumper, bonnet and exhaust, a Windsor's splitter and spoiler, a Neon's roof scoops. Tested on a PS5.",
    "source": {
     "given": "2026-12-12, the owner sent it as a Save Garage share code; who made it is not known",
-    "picture": "none yet"
+    "picture": "2026-12-12, sent by the owner; who took it is not known"
    }
   },
   {
@@ -54,11 +56,13 @@
    "name": "Bravado Gauntlet Hellfire",
    "model": "gauntlet4",
    "code": "SGV1-c0xeUCEIGBJCHK9a1JXtDpW6VOlKGKNQyQ8QWU9noIQgpFSpSCYsTUD1iFR9UKLmTD7vK6zgB3cNmTskXD6IPT8PJBjLJ3Dd_I4vt69IZfVgOsCeO-s_Y9GEZle4cjmWD75mzleBH7s6STlWrdW3-zQxz8wN7k68TDce4IcGFnw9QqdIkaAmiP_I_B1M9rmrQh9hqZZd2T3ynyLdS6OYnzHLMrPkFPmI-lexqe_xWwQ98162SankofYOKBaeUJVA4w1MDNEIIGFPnEHO73SbmDBjqiAbgFoTSDpSDigcIIyEO-TxAB3MewCbhhDIUWHVhjY4KNWjfI4NCl2BQghoFKjZyuukk8c14cuOaTxpXBePyAWxvRcA7AWwHJgRSIgLoAJtQI0HlBuJM88CpA1QRExlRGcegyJPBSADwAFAoABn4KPigAKIIABIgAGEQACoAAAoZm6fXDBEABEIAETsAGuuCjErABoDGOFBcf_f-xgqYVqZY8eMnoFvQPmog2f2ICVGnDxEIvYi5-ZbTxva9XFHnJFb3qJSSLWja-TbCpiLi8IcsJF3mG4DHSjknY1BZnGzlJudRU_DFhxkyu66U5VcRxHGoX2Q_XkJHyFgdSYoDmtMHp8mo4iEDBjbfmeTUAKPU3cOehVYWAA8igBtzMyE-QAc_bhVUWnQtZfz_nsXDYUKHzDMbAA4aB-WhJA",
+   "pic": "bravado_gauntlet_hellfire",
+   "pic_sha256": "a2f421e906596ee75906148eb01e5771f8705e505228f57655145076f6d9ff2d",
    "trial": false,
    "note": "A Gauntlet Hellfire with parts of other cars merged on: a police Buffalo's bull bar and bonnet, a Dominator Buggy's bumpers, exhaust and roof lights. Tested on a PS5.",
    "source": {
     "given": "2026-12-12, the owner sent it as a Save Garage share code; who made it is not known",
-    "picture": "none yet"
+    "picture": "2026-12-12, sent by the owner; who took it is not known"
    }
   },
   {
@@ -101,6 +105,51 @@
    "pic_sha256": "401b21069696130cf2aa6f85673d0d82ac666cdbea560751b73b8da52999e0c8",
    "trial": true,
    "note": "From a shared code. Not tested on a PS5 yet.",
+   "source": {
+    "given": "2026-12-12, the owner sent it as a Save Garage share code; who made it is not known",
+    "picture": "2026-12-12, sent by the owner; who took it is not known"
+   }
+  },
+  {
+   "id": "green_race_comet_s2",
+   "kind": "vehicle",
+   "name": "Green Race Comet S2",
+   "model": "comet7",
+   "code": "SGV1-RAhR2KWi6osbSR0IF9nyQfUjgEE2DYck0dFatERw2UICihnxxxeTB__hw0B9MZxyLXMhHgTCuRT784GoFTkKSfd3y92-wuWc1Bt_x7JN99M2mnfeu31dTZIeTazpZAcQwqrNzBVEA24oDWCVt0IJp-OteMNfz-nn7GnlsUjJpyWWwzx6S3LQtAq2mlAJ56dc_CCch9JW-BQghoFKLvi24uyGlhtI2eIei04maWd9PL5iv2_b82tJ2_2HWJlxt2igsFh5OrkQLyKcWAivDqDL9hDQck0tGsoPmFJi3WJDjxPMblGaQd8JrlahDgwseXH0v1AzTiD_c7vtMqcTAC6RuX2L4GBVHTis2T-2wDp49D_ZK06qf42pj4FFy9HObTw7Z7MV6_YK6C8g1IlmFWhUcdpP6NH79fXAbVH-fSRrV2wazfLolXY6PEXMP-YAZ6QApAIMgIg0YDHh1P02L9grlSAAS34N9p5u6Be1Rc8eW-b_rwZ9QnlVbNsvIc2Q9N8Kwfi8ioVrhGnDz0eNgSxJRA3AAz8ABUAABEIAAkQAAUMhmrxqvwE6Qlixc3gR-Sx1Y9NCqNX52pGfJ0j1p74hOcaYaVmNH-YXaCAAWQAAMPAAkQgAuSnUtanr577CesCHAMMcxuKCQYCgAGABhEHPwUM_ZIABA-SC4-7vz3iVOotvnIAKIJuR8y2vzETQVn9y_kIFTpCoDxiwU3ihmeIh_OpSKAqEcAyFOGwAOGiuRA7UdxLrIaBcA2F7EXAB30Wd-lANTCQjWmZd5huAx0GYA0o5J2NQWABPstXL0AAROwAKBRUCPQAeRSyyVg8mJDlf0UuPtpk6GxNPL59YwfiMRz0wy4mAG375bssoZHFgRXYYaw",
+   "pic": "green_race_comet_s2",
+   "pic_sha256": "d07a651575bef960a6178196b4706768254b91bb5f505559c358fa80ddd7f8b7",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "source": {
+    "given": "2026-12-12, the owner sent it as a Save Garage share code; who made it is not known",
+    "picture": "2026-12-12, sent by the owner; who took it is not known"
+   }
+  },
+  {
+   "id": "vice_beach_police_buffalo",
+   "kind": "vehicle",
+   "name": "Vice Beach Police Buffalo",
+   "model": "buffalo6",
+   "code": "SGV1-NvLSzyFIKHHCJHAF37EEQwnEKj6oUXMmH3Z_5Rn0OFB8wLjZIpkK8CZAnQ5TXQ6yWjwOjANkH-cmwrStB6wZB2hsYE-AJgGIJqKTglYDXAJnuUzP6UuXYpm5gwAcFCvFRB0QDcFpCcNR1wdr8SDihW4bbDhYwGOBSydkNZQ8vFtk-WV6NMc_MBtskGMsncN38ji_xs-PE9aXBYMg-oNWD2gwpNyU_yHj6vFWAx1YDrAnjZStJkxlmAxENRHGDIeQmnoJP2q-7lRot5Oa5MPwR3_dMuzMb2YgrgsGOJpNLT5hSYt3yDLX0_i15KLINeFrgRYEeE6gY4O-Svw7IhG4WfAxqF-g2ver9qNYVsdW3-zQo2crrpJPHNeB1hOYSqBxho4uecQf7nd8BNPkUfh9y0GrJr2A0wScV-yzfBFwrB-L0VhG60B8BdABRtM7djF1QdR_uRtffYkDiYM3qgpI1vG-S8I4-yR1hhS6heT1XOwwREDVAqQhMHlBuJsF0IGDG27HvUm0BgwGWWL4RUeCokEETM3AA8kMomnN0PnFQf858MsQiWD-5sagEZIEgBwgKI4FzZKQi9iLlEeVlf72ZW0eRevnhQiPpPSs16Q_TQw3qN67pKEcP-gCKnwamEhU_MxVjDABvDT8LX2Y9a1n7xABrpaDJL5yUbjzuZ49ZmlHJOxqCwAJ-5jlMkACJ2ABQKALBYe2W-htFADbg4U57xk_tNBuLriEEmEYHvr_zTXIeetyuMc9Nzsq5qfAA4TnLV2hGOBgWMQADPwAFQAAEQgACRAABQwlPgC3bqLb",
+   "pic": "vice_beach_police_buffalo",
+   "pic_sha256": "104be44dff4c009cca7363b29671e82ba5a69f0d3111a8d0bcf8d9254730556d",
+   "trial": true,
+   "note": "From a shared code. Not tested on a PS5 yet.",
+   "source": {
+    "given": "2026-12-12, the owner sent it as a Save Garage share code; who made it is not known",
+    "picture": "2026-12-12, sent by the owner; who took it is not known"
+   }
+  },
+  {
+   "id": "off_road_dubsta",
+   "kind": "vehicle",
+   "name": "Off-Road Dubsta",
+   "model": "dubsta",
+   "code": "SGV1-Ri_id5KpBkenS4AAES3MlUgyPxnGURl2_llN-nHDtHu5MLL3wnOEq_08RUUc6Ldo_TpWSIE2elQ2hVHmUpKLIWghQiMVKi0WUTMgf4i7W8cAM9IAV8PWAKVbtiEYFqEqgcYWyLfgZo1-Q4groLyDUfziNzBf-CNczJiL3L4dfrzdQyZ3piauaSvhSYKp8lA1lomsR55dSQIMB3AowREDVLTzRk2IXckuELBRYYGRpcHjJGnYYX7njQbb7AXSZqhRcs5KATC7bLcOZ_yTkjG5f51wDMS5F5QBcPjEpV6agpsVohphykEDrJ3xHHJka_leyqyIc9AAnhew9lws99JfVi9zNROTH7b_qrmIYfVTUYdrHjJAJVMuDPVy7gp4IvEmWIbiKIhaDNw7BvncH08qj5LGEihG4WfAAZIQ74cm4pp7u2YoTk94awCZ_hpvr4CkADPwAFQAAEQgACRAABQwAUQQ4tDCLLrkUBYAE9g5SoYABE7AG3yQUC9gVEgh_Z-_1umsV9lknLW5S_tqkkWaKu_IzlQ6DJ4iTlhcAJ-9EUAHCcOixMACgUp6W8wx6AD8AGgMEdQEALpKEcPVBwkVQAIHwATHAAMIgAOGgAZGwAGHgAVIQALIAANHQBNLQqAJgAA0WxG4Lql45GPmKw",
+   "pic": "off_road_dubsta",
+   "pic_sha256": "cc4de73ab8ab8dcc2e7fa2ed24edbf91dfb11f23c8e7bc48782bc4a5e15f8fff",
+   "trial": true,
+   "note": "Some of its parts are parts of another car: Save Garage itself refuses this code, and the car may not look like its picture. Not tested on a PS5 yet.",
    "source": {
     "given": "2026-12-12, the owner sent it as a Save Garage share code; who made it is not known",
     "picture": "2026-12-12, sent by the owner; who took it is not known"

@@ -828,13 +828,20 @@ check(car_saves >= 5 and cars_ok >= 20 and not cars_bad, 'C. car_code then decod
 # 2026-12-11 (F1): the codes of real cars keep their pick. The one rule a real car here can meet is Save Garage's own (a
 # body part its lists know for other cars only): measured on the owner's saves, 4 of 271 real cars did
 _mr = [(si, k, S.read(code)) for si, k, code, _ in MADE]
-_odd = [(si, k, r['pickWhy'], r['partsCheck']) for si, k, r in _mr
-        if r['partsCheck']['refused'] not in (None, 'share_wrong_part') or r['partsCheck']['ready']
-        or bool(r['pick']) != (r['partsCheck']['refused'] is None) or r['pickWhy'] != r['partsCheck']['refused']]
-_wp = [(si, k, r['partsCheck']['detail']) for si, k, r in _mr if r['partsCheck']['refused'] == 'share_wrong_part']
+# 2026-12-12: a real car here can be one of our ready builds: the owner added the Schutzen and the Gauntlet Hellfire from
+# Community cars to his save and downloaded it again. Such a car is ours (sharecodes._ready_parts): it keeps its pick,
+# with no pickWhy, whatever the parts rules say (merged parts give share_wrong_part); every other car as before
+_ours = [(si, k, r) for si, k, r in _mr if r['partsCheck']['ready']]
+_odd = [(si, k, r['pickWhy'], r['partsCheck']) for si, k, r in _mr if not r['partsCheck']['ready']
+        and (r['partsCheck']['refused'] not in (None, 'share_wrong_part')
+             or bool(r['pick']) != (r['partsCheck']['refused'] is None) or r['pickWhy'] != r['partsCheck']['refused'])]
+_odd += [(si, k, r['pickWhy'], r['partsCheck']) for si, k, r in _ours
+         if not r['pick'] or r['pickWhy'] is not None or r['partsCheck']['refused'] not in (None, 'share_wrong_part')]
+_wp = [(si, k, r['partsCheck']['detail']) for si, k, r in _mr if r['partsCheck']['refused'] == 'share_wrong_part' and not r['partsCheck']['ready']]
 check(len(_mr) >= 20 and not _odd and len(_wp) * 10 <= len(_mr),
       'C. the code of every real car here (%d) reads back with its pick, but for %d with a body part Save Garage\'s lists know for '
-      'other cars only (share_wrong_part); none meets the limits of "a car of this model"' % (len(_mr), len(_wp)), (_odd[:3], _wp[:5]))
+      'other cars only (share_wrong_part); none meets the limits of "a car of this model"; %d of them are ready builds of ours and '
+      'keep their pick' % (len(_mr), len(_wp), len(_ours)), (_odd[:3], _wp[:5]))
 # MERGED CARS (sharecodes.merged_on; the review of sg-merged, S3): as the owner build, the code of every real car here keeps
 # its pick, the ones with such a part too (merged == wrong, everything else of the parts check the same), and every other
 # one reads exactly as above
@@ -978,13 +985,14 @@ _more = [(x['code'], 'ready build ' + x['id']) for x in json.load(open(os.path.j
          if x.get('kind') == 'vehicle' and x['code'] not in (BIKE, CAR)]
 for code, label in ((BIKE, 'bike'), (CAR, 'car'), *_more):
     r = S.read(code)
+    ids = (r['id'], r['id'] + nv.POLICE_SUFFIX)   # 2026-12-12: a police build (the Vice Beach Police Buffalo) is listed as '<id>_police'
     added = None
     for si, (f, b, st) in enumerate(SAVES):
         try:
             cars = nv.save_cars(b)
         except Exception:  # noqa: BLE001
             continue
-        if any(c['id'] == r['id'] for c in cars):
+        if any(c['id'] in ids for c in cars):
             continue
         disk = hashlib.sha256(open(f, 'rb').read()).hexdigest()
         try:
@@ -997,12 +1005,14 @@ for code, label in ((BIKE, 'bike'), (CAR, 'car'), *_more):
         continue
     si, f, b, nb, log, cars, disk = added
     after = nv.save_cars(nb)
-    new = [c for c in after if c['id'] == r['id']]
+    was, now = ({(c['id'], c['plate'], c['where'], c['look']) for c in x} for x in (cars, after))
+    new = [c for c in after if (c['id'], c['plate'], c['where'], c['look']) not in was]
     want = nv.look_hex([p for p in nv.look_parts(r['parts']) if p not in PW])
     looks = [nv.car_look(nb, c['look']) for c in new if c['look']]
-    check(len(after) == len(cars) + 1 and len(new) == 1 and log['added'] == [r['id']], 'D. %s: one car more, nothing else gone' % label, log.get('added'))
+    check(len(after) == len(cars) + 1 and was <= now and len(new) == 1 and new[0]['id'] in ids and log['added'] == [r['id']],
+          'D. %s: one car more, nothing else gone' % label, (log.get('added'), [(c['id'], c['where']) for c in new]))
     check(any(x and x['parts'] == want for x in looks), 'D. %s: the new car has exactly the shared words (less any plate word)' % label)
-    check(hashlib.sha256(open(f, 'rb').read()).hexdigest() == disk and not any(c['id'] == r['id'] for c in nv.save_cars(open(f, 'rb').read())),
+    check(hashlib.sha256(open(f, 'rb').read()).hexdigest() == disk and not any(c['id'] in ids for c in nv.save_cars(open(f, 'rb').read())),
           'D. %s: nothing was written to disk (a fresh load has no such car)' % label)
 
 # ---------------------------------------------------------------------------------------------------------------- E

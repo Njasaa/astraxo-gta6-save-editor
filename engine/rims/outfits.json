@@ -418,6 +418,62 @@
      "state": 129164907
     }
    ]
+  },
+  {
+   "id": "jason_camo_tactical_outfit",
+   "character_index": 1,
+   "name": "Camo Tactical Outfit",
+   "pic": "jason_camo_tactical_outfit",
+   "pic_sha256": "d9c38ed2f8f30efea6bc506988e8a6d62016e8fa8aa7dd1e53cd1ec9f5889128",
+   "trial": true,
+   "note": "From a shared code: 1 of its 11 pieces are in no garment list. Not tested on a PS5 yet.",
+   "code": "SG1-J-PwqBlgAGBUTiHJAeLwg03Wz3zLhPwAT6b8vlC_Y0P4cA1NJGsQEutM9SAns9wD0AGspDcwAi4laOALg7ZmIDN1T0CwBOQ4KlAFTDl7AE4FtseACUE9IB",
+   "kits": [
+    {
+     "item": 4130619271,
+     "state": 1155669136
+    },
+    {
+     "item": 3570550449,
+     "state": 506398772
+    },
+    {
+     "item": 783601490,
+     "state": 3714906060
+    },
+    {
+     "item": 2067644477,
+     "state": 1155669136
+    },
+    {
+     "item": 449463155,
+     "state": 1155669136
+    },
+    {
+     "item": 585258638,
+     "state": 1155669136
+    },
+    {
+     "item": 3090900578,
+     "state": 3092234244
+    },
+    {
+     "item": 928314379,
+     "state": 1155669136
+    },
+    {
+     "item": 1313047205,
+     "state": 1155669136
+    },
+    {
+     "item": 1422104496,
+     "state": 4201630693
+    },
+    {
+     "item": 3764087928,
+     "state": 1155669136
+    }
+   ]
   }
  ],
  "photos": [

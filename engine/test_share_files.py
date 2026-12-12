@@ -64,7 +64,8 @@ def as_code(item):
 
 
 print('-- A files', flush=True)
-CODES = [x['code'] for x in json.load(open(os.path.join(HERE, 'rims', 'shared_builds.json'), encoding='utf-8'))['builds']]
+ALL = [x['code'] for x in json.load(open(os.path.join(HERE, 'rims', 'shared_builds.json'), encoding='utf-8'))['builds']]
+CODES = ALL[:2]   # 2026-12-12: the first two ready cars, as in 0.8.x (0.9.9 added five more: "two cars" compared 7, "40 cars" read 140)
 CARS = [vc.decode(x) for x in CODES]
 OCODE = next(x['code'] for x in json.load(open(os.path.join(HERE, 'rims', 'outfits.json'), encoding='utf-8'))['presets'] if x['id'] == 'jason_blue_fur_mascot')
 SUIT = osh.decode(OCODE)
@@ -78,6 +79,8 @@ check(as_code(r['items'][1]) == S.read(OCODE) and r['items'][0]['kits'][0]['item
 r = F.read(vehicles(dict(CARS[0], label='My bike', note='for the beach'), CARS[1]))
 check([as_code(x) for x in r['items']] == [S.read(x) for x in CODES] and (r['of'], r['n']) == ('vehicles', 2)
       and [(x['title'], x['note']) for x in r['items']] == [('My bike', 'for the beach'), (None, None)], 'A two cars: each is what its code reads as', r['items'][0])
+got = [as_code(x) for k in range(0, len(ALL), 40) for x in F.read(vehicles(*[vc.decode(c) for c in ALL[k:k + 40]]))['items']]
+check(len(ALL) > 2 and got == [S.read(x) for x in ALL], 'A every ready car (%d) in a file: each is what its code reads as' % len(ALL))
 one = json.dumps({'format': 'save-garage-outfit', 'version': 1, 'character': 'jason', 'slot': '00000001', 'label': SUIT['label'], 'labelName': 'Old one',
                   'flag': SUIT['flag'], 'kits': SUIT['kits']})
 r = F.read('\ufeff' + one)

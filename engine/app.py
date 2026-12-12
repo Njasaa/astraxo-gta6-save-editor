@@ -80,7 +80,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '0.9.9'
+VERSION = '1.0.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
@@ -6924,6 +6924,10 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.0.0': [   # 2026-12-12, the owner sent three more cars and an outfit as Save Garage codes with photos, then the photos of the
+        # Schutzen and the Gauntlet Hellfire ("these are the missing photo of add them"); 1.0.0 because the numbers go x.y.9 -> x.y+1.0
+        ('New', 'Community: 3 new cars (a green race Comet S2, a Vice Beach police Buffalo, an off-road Dubsta) and a camo tactical outfit for Jason.'),
+        ('Improved', 'Community: the Schutzen and the Gauntlet Hellfire now have their photos.')],
     '0.9.9': [   # 2026-12-12, the owner: "the game save and in tool should show the same timing! and recent saves etc", "dont switch
         # images", a bigger 3D dummy, "remove this no need to always show it here" (the In the game box), his community cars and outfits
         ('Improved', 'Save times now match your PS5’s Load menu: the same time, in the PS5’s clock, and the newest saves come first.'),

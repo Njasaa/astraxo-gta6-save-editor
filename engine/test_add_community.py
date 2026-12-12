@@ -8,6 +8,7 @@ temporary folder (--engine), removed at the end; the last check is that the real
   D twice     the same outfit or car again, under any name, is refused; so is an id that is taken
   E later     an outfit without a picture gets one later; a new picture replaces the old one
   F refused   a bad code, name, id or picture; a piece of the other character's; nothing written by any of them
+  G tested    a car the owner has tried on his PS5 (no trial any more) gets its picture later and stays a tested car
 python -I -B engine/test_add_community.py"""
 import hashlib
 import json
@@ -149,6 +150,27 @@ try:
           and e2['pic_sha256'] == hashlib.sha256(pic).hexdigest() and d2['presets'][:-1] == d1['presets'][:-1], 'E. its picture later: only the picture is added', (rc, t, w))
     rc, t, w = tool('--id', 'jason_test_two', '--pic', PIC, write=True)
     check(rc == 0 and w == {'rims/outfits.json': 'changed', 'rims/outfits/jason_test_two.webp': 'changed'} and 'it replaces the one that is there' in t, 'E. another picture replaces it', (rc, t, w))
+
+    # ---- G (2026-12-12): a car the owner has tried on his PS5 is no trial any more (the Schutzen, the Gauntlet Hellfire); its
+    # picture, sent later, goes in all the same, and the car stays a tested one. The tool refused it: its check wanted a trial.
+    path = os.path.join(ENG, 'rims', 'shared_builds.json')
+    d0 = T.Data(T.Path(path))
+    tested = {k: v for k, v in d0.d['builds'][-1].items() if k not in ('pic', 'pic_sha256')}   # the Test Dirt Bike of C
+    tested.update(trial=False, note='A bike. Tested on a PS5.', source=dict(tested['source'], picture='none yet'))
+    d0.d['builds'][-1] = tested
+    open(path, 'wb').write(d0.bytes())
+    img.close()   # C's picture: Windows deletes no file that is still open
+    os.remove(os.path.join(ENG, 'rims', 'shared', 'test_dirt_bike.webp'))
+    raw0, before = load('shared_builds.json')
+    rc, t, w = tool('--id', 'test_dirt_bike', '--pic', WIDE, write=True)
+    raw1, d1 = load('shared_builds.json')
+    e1 = d1['builds'][-1]
+    pic = open(os.path.join(ENG, 'rims', 'shared', 'test_dirt_bike.webp'), 'rb').read() if rc == 0 else b''
+    check(rc == 0 and w == {'rims/shared_builds.json': 'changed', 'rims/shared/test_dirt_bike.webp': 'new'}
+          and {k: v for k, v in e1.items() if k not in ('pic', 'pic_sha256', 'source')} == {k: v for k, v in tested.items() if k != 'source'}
+          and (e1['trial'], e1['note'], e1['pic'], e1['pic_sha256']) == (False, 'A bike. Tested on a PS5.', 'test_dirt_bike', hashlib.sha256(pic).hexdigest())
+          and e1['source']['given'] == tested['source']['given'] and 'sent by the owner' in e1['source']['picture'] and d1['builds'][:-1] == before['builds'][:-1],
+          'G. a car the owner has tested gets its picture later: added, and it stays a tested car', (rc, t, w))
 
     # ---- F
     new = outfit(0, 9)
