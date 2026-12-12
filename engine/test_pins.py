@@ -149,7 +149,8 @@ NEW_MODULES = {
     # character on Lucia or Jason (Save Garage 1.57.0's character looks in engine/sgx; Mandy through play_as.py) and takes
     # it off again, with its own checks; own_looks.py keeps the own look in the app's data folder first. Their own tests:
     # engine/test_characters.py
-    'characters.py': 'bd1df089a1424b8bf42060e5e4d20cfea3d685bf8848449e9189ab181cd0117c',
+    # 2026-12-12 (da765aa): only the name of Briana's look changed, to the owner's "Lucia Big Booty" (one line of _TABLE)
+    'characters.py': 'dbf4b50fb3a46c0c91d34fdb966557e4a344affd484da48e4cc6839870dbcedc',
     'own_looks.py': 'd7fb8643e7162176d78932d6446fc7ec43711c3d5ba5996d9d46d2719d52c903',
     # 2026-12-12: without Astra XO's token only programs of the user who runs the editor may use its page (another user
     # account's programs get 403 other_user), and its GarlicSaves relay. Its own tests: engine/test_same_user.py

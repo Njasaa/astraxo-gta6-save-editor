@@ -2502,7 +2502,7 @@
   const CATS = [
     {id:'money', icon:'money', name:'Money', hint:'Bank, savings, cash', groups:['money'], feats:['money']},
     {id:'character', icon:'heart', name:'Character & Skills', hint:'Skills, health, focus', groups:['skills','character','more'], feats:['skills','health','focus','relationship','record','clean','profile','rellock']},
-    // 2026-12-11 Characters (Trial, the owner's build only): be Mandy, Vicki and the others, and go back (ui/characters.js)
+    // 2026-12-11 Characters (Trial; every build since 1.0.5): be Mandy, Vicki and the others, and go back (ui/characters.js)
     {id:'characters', icon:'users', trial:true, get name() { return CH?.name() || ''; }, get hint() { return CH?.hint() || ''; }},
     {id:'vehicles', icon:'car', name:'Vehicles', hint:'Cars, garages, swap', tabs:['vehicles'], feats:['properties','upgrades','tracker']},
     {id:'weapons', icon:'weapon', name:'Weapons', hint:'Guns, ammo, items', groups:['ammo'], tabs:['weapons'], feats:['weapons','ammo','variants','goldcamo','medals']},
@@ -2522,8 +2522,8 @@
   let edCat = 'money';
   const CX = typeof window.CompletionTab === 'function' ? window.CompletionTab({esc, icon, t, tv:(k, v)=>tv(k, v), money, skeleton, render, request, blocked, root, MOCK, lang:()=>lang, file:()=>selected === LIB ? '' : selected}) : null;
   const cxCount = () => CX && selected !== LIB ? CX.count() : 0;
-  // 2026-12-11 Characters (Trial): ui/characters.js and its pictures are in the owner's build only (tools/build_editor.ps1
-  // $ownerOnlyUi), so index.html does not name the file. It is asked for when the engine sends the looks (state.characters):
+  // 2026-12-11 Characters (Trial): ui/characters.js and its pictures were in the owner's build only (every build has them
+  // since 1.0.5), so index.html does not name the file. It is asked for when the engine sends the looks (state.characters):
   // a build without it shows no tile and asks for nothing. If it does not come, there is no tile either.
   let CH = null, chAsked = false;
   function chLoad() {

@@ -939,8 +939,10 @@
      "# without Test mode (policy_now(test=False): testMode 'on' is False there, also on the day tested.json",
      "# opens trials for users). check_changes refuses the change by name wherever this is off",
      "'playas': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,",
-     "# 2026-12-11 Trial: the Characters category (engine/characters.py), the same rule as \"Play as Mandy\" above",
-     "'characters': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,"
+     "# 2026-12-11 Trial: the Characters category (engine/characters.py). Since 1.0.5 (2026-12-12, the owner: \"Yes, open",
+     "# it\") in every build, as a trial: on wherever trials are open (every build, TRIALS_ALWAYS_OPEN), never in the",
+     "# library editor (policy_now(test=False)). \"Play as Mandy\" above stays the owner's",
+     "'characters': pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,"
     ]
    ],
    "outfit_editor_check": [
@@ -2754,7 +2756,7 @@
     "except ImportError:",
     "inspect_save = None",
     "try:",
-    "import own_looks                      # 2026-12-11 Trial: Characters: a kept copy of the own look (owner's build only)",
+    "import own_looks                      # 2026-12-11 Trial: Characters: a kept copy of the own look (every build since 1.0.5)",
     "except ImportError:",
     "own_looks = None",
     "try:",

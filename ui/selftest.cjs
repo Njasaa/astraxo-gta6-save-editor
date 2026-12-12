@@ -1431,7 +1431,7 @@ async function trophyChecks() {
   }
   console.log('PASS: 2026-12-10 Trophies by name (Trial): 11 to set one by one with the question (a marked one that is not done too, 2026-12-12), 44 with a reason, spoilers, filter, never in bulk, Review, /api/trophies and /api/patch, 10 languages, About & credits.');
 }
-// 2026-12-11 Characters (Trial; engine characters.py and own_looks.py, page ui/characters.js; the owner's build only): its own
+// 2026-12-11 Characters (Trial; engine characters.py and own_looks.py, page ui/characters.js; every build since 1.0.5): its own
 // category after Character & Skills, where the old "Play as Mandy" card's group went. One pick for each character, the switch
 // "With their clothes", the way back, the marks, the pictures, saved outfits and a look never together, Max everything and
 // saved picks leave it alone, what Prepare sends, the words in every language, About & credits; and a build without it: no
@@ -1454,12 +1454,12 @@ async function charactersChecks() {
   h.click('[data-action="maxEverything"]'); await settle();
   check(rl(h).includes('Bank account') && rl(h).includes('100,000') && rl(h).includes('Saved outfits for Lucia') && !rl(h).includes('new look'),'A build without Characters: Max everything fills the Review, saved outfits for Lucia too, with nothing of a look');
   const FILE = path.join(here,'characters.js'), HAVE = fs.existsSync(FILE);
-  // the build leaves the page file and the picture out with the engine's files (tools/build_editor.ps1 $ownerOnly, $ownerOnlyUi)
-  // and runs this test in every snapshot, so: all of them are there, or none
+  // the page file and the picture go with the engine's files (until 1.0.5 the build left all of them out of every snapshot but
+  // the owner's; since then every build has them) and the build runs this test in every snapshot, so: all of them are there, or none
   // 2026-12-11: engine/sgx is the whole of Save Garage 1.57.0, so storyhair157.py is gone (charlooks.py imports its storyhair.py, which every build ships)
   const mods = ['play_as.py','play_as_looks.py','characters.py','own_looks.py','sgx/charlooks.py','sgx/charlooksdata.py','sgx/charlooksworn.py'].map(f=>fs.existsSync(path.join(here,'../engine',f)));
   const pf = path.join(here,'playas-mandy.webp'), pb = fs.existsSync(pf) ? fs.readFileSync(pf) : null;
-  check(mods.every(m=>m === mods[0]) && !!pb === mods[0] && HAVE === mods[0],'Characters: the page file and the picture are in ui exactly where the engine files are in engine (the source and the owner’s build; no other build)', mods.join());
+  check(mods.every(m=>m === mods[0]) && !!pb === mods[0] && HAVE === mods[0],'Characters: the page file and the picture are in ui exactly where the engine files are in engine (the source and every build since 1.0.5)', mods.join());
   check(!pb || (pb.length > 2000 && pb.length < 65536 && pb.slice(0,4).toString('latin1') === 'RIFF' && pb.slice(8,12).toString('latin1') === 'WEBP'),'Characters: where the picture of Mandy ships, it is a WebP under 64 KB');
   check(!fs.readFileSync(path.join(here,'index.html'),'utf8').includes('characters.js'),'index.html does not name ui/characters.js: a build without it would ask for a missing file');
   // the looks are sent, but the file is not there (or comes later): asked for once, no tile, no error; when it comes, the tile is there

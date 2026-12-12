@@ -55,7 +55,7 @@ try:
 except ImportError:
     inspect_save = None
 try:
-    import own_looks                      # 2026-12-11 Trial: Characters: a kept copy of the own look (owner's build only)
+    import own_looks                      # 2026-12-11 Trial: Characters: a kept copy of the own look (every build since 1.0.5)
 except ImportError:
     own_looks = None
 try:
@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.0.4'
+VERSION = '1.0.5'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -6061,8 +6061,10 @@ def money_policy(pol=None):
             # without Test mode (policy_now(test=False): testMode 'on' is False there, also on the day tested.json
             # opens trials for users). check_changes refuses the change by name wherever this is off
             'playas': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,
-            # 2026-12-11 Trial: the Characters category (engine/characters.py), the same rule as "Play as Mandy" above
-            'characters': pol.get('owner') is True and pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,
+            # 2026-12-11 Trial: the Characters category (engine/characters.py). Since 1.0.5 (2026-12-12, the owner: "Yes, open
+            # it") in every build, as a trial: on wherever trials are open (every build, TRIALS_ALWAYS_OPEN), never in the
+            # library editor (policy_now(test=False)). "Play as Mandy" above stays the owner's
+            'characters': pol.get('trials') is True and (pol.get('testMode') or {}).get('on') is True,
             # 2026-12-03 Replace (a car out, the picked one in): a trial, so only where trials are open (the owner build)
             'replace': bool(pol['trials'] and rel['phonecars']),
             'preset_kinds': None if pol['testMode']['on'] else list(pol['presetKinds']), 'body_sets': pol['bodySets']}
@@ -7207,6 +7209,8 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.0.5': [   # 2026-12-12, the owner: "Yes, open it" and "do push!" (the Characters category, until now in his build only)
+        ('New', 'Characters (Trial): give Lucia or Jason the look of another character, like Mandy or Vicki, and get their own look back.')],
     '1.0.4': [   # 2026-12-12, the owner: "Yes, put it in" (the safety lock) and "Yes, publish" (Mac and Linux with the next update)
         ('Improved', 'Safer on shared PCs: the editor now answers only programs of your own user account, and no other program can take its port.'),
         ('New', 'Mac and Linux (Trial): ready-made apps on the GitHub release page, and guides to run the editor from source.')],

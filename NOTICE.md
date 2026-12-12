@@ -86,6 +86,41 @@ list; the stunt record fill settles in one run; the WAiNK scan gate is never byp
 while the gate is closed and writes the 100% figure. `engine/explore_trials.py` (Astra XO) offers them in the editor and
 checks every result before it is written. Whiteshark does not make, check or support this editor's builds.
 
+## Play as Mandy (community saves), and the other characters (Save Garage 1.57.0)
+
+"Play as Mandy" (Trial, 2026-12-10; since 2026-12-11 a card of the Characters category, below) gives Lucia the look of
+the character Mandy. The idea is not ours: the look is in save files shared widely in the GTA VI save community
+(December 2026; a folder of save slots, "Mandy modded save slots": two of its saves are the same as two others of it,
+with Mandy). The owner received the folder on 2026-12-10. No author
+is known to us, and the owner decided on 2026-12-11 that no one is credited for it ("It's everywhere on the internet").
+What we took from those saves is data, not code: the kit lists of four look records of Lucia's entry in PlayerAppearance,
+the entry $0xcabbe057 (Save Garage reads it as her render cache) and four timed entries, exactly as both saves hold
+them (`engine/play_as_looks.py`; `tools/gen_play_as.py` reads them out and stops when the two saves differ). Both saves
+carry the very same block, so they are one source, not two. No file of the game and no 3D model is copied: a kit is a
+number the game's own files resolve. `engine/play_as.py` (Astra XO) writes the look into a save and checks the result
+before it is written. On 2026-12-11 the owner loaded on his PS5 a save this writer made: the look shows in the game and
+stays after a save and a load. Changing clothes in the game with the look, and the card's own way through the page
+(Prepare, upload), are not tested there. The card shows in the owner's build only (`money_policy` in `engine/app.py`;
+the owner on 2026-12-11: "No, owner only"), and never in its library editor, whose copies can go to other PS5 users.
+While a save has the look, that build refuses saved outfits and "Wear it now" for Lucia. Since 1.0.5 every build has
+these rules, as the Characters category below uses them too.
+
+The Characters category (Trial, 2026-12-11; in the owner's build only at first, in every build since 1.0.5 of 2026-12-12,
+never in the library editor; the same rules for saved outfits as the card) gives Lucia or Jason the look of another
+character, 33 in all, and gives their own look back. Mandy with her
+clothes is written by `engine/play_as.py`, as before. The other 32 looks, and Mandy without her clothes, come from Save
+Garage 1.57.0 by NotHGM (https://github.com/NotHGM/save-garage, commit 0962b68de5fd36df0a4a9c74e8023f5398702651), GPL-3.0
+with the additional terms in `NOTICE-SaveGarage`. Three of his files are in `engine/sgx`, copied as they are but for their
+imports: `charlooks.py` (writes a face, hair and body), `charlooksdata.py` (the kits of each character) and
+`charlooksworn.py` (Mandy, Vicki, Sexyy Red and Valentina as community saves hold them); `charlooks.py` uses his 1.57.0
+`storyhair.py`, which is in `engine/sgx` with the rest of 1.57.0 (every build ships it). Ours are `engine/characters.py` (the
+picks, the clothes, the way back, the checks), `engine/own_looks.py` (keeps the own look in a file on this PC before
+another look goes in) and `ui/characters.js` (the page). No picture, text or page code of Save Garage is used for it.
+What is known: only Mandy, with her clothes, was loaded on a PS5 by us. Vicki, Sexyy Red and Valentina get exactly the
+kits of saves that players report working on PS5 and Xbox (his notes in `charlooksworn.py`); we have not loaded them.
+For the other 29 no working save is known, and their cards say "Never tried". Their clothes go on as the outfit worn now,
+where Save Garage puts them into a free saved outfit: that way is ours, and it is not tried on a PS5 either.
+
 ## GarlicTransfer
 
 The PS5 Data Transfer code in `vendor/poc` comes from GarlicTransfer v0.3.7 by earthonion
