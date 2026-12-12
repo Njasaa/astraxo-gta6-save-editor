@@ -17,6 +17,16 @@ else:
     for p in DATA_DIRS:
         if p not in sys.path:
             sys.path.insert(0, p)
+if FROZEN and sys.platform.startswith('linux'):
+    # 2026-12-12, the built Linux app: PyInstaller's starter points LD_LIBRARY_PATH at the app's own libraries, and every
+    # program the app starts would get that too: the system's curl (GarlicSaves), the browser, the folder dialog. They
+    # need the system's libraries, so the value from before the start (LD_LIBRARY_PATH_ORIG) comes back. This app itself
+    # keeps its libraries (they are found already), and a helper (this app again, --mod) sets its own when it starts.
+    _orig = os.environ.get('LD_LIBRARY_PATH_ORIG')
+    if _orig is not None:
+        os.environ['LD_LIBRARY_PATH'] = _orig
+    else:
+        os.environ.pop('LD_LIBRARY_PATH', None)
 
 
 def _fix_stdio():
@@ -205,6 +215,16 @@ def _engine():
         app.main()
     except SystemExit:
         raise
+    except KeyboardInterrupt:
+        # Ctrl+C in the terminal of a source run (start.sh, start.command, start.bat) is the normal way to stop it there:
+        # no traceback and no engine-crash.log entry (2026-12-10). os._exit, as below: a thread of a running job must
+        # not keep the process alive.
+        try:
+            sys.stderr.write('\nGTA6 Save Editor stopped.\n')
+            sys.stderr.flush()
+        except Exception:
+            pass
+        os._exit(0)
     except BaseException:
         tb = traceback.format_exc()
         # DATA\logs\engine-crash.log, or %TEMP% when DATA is not known or cannot be written. os._exit: the windowed exe

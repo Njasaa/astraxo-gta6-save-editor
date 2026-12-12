@@ -1,6 +1,7 @@
 """GarlicSaves（HTOS）接口：解密、加密、传输密钥推导。走 curl，因为 Cloudflare 会拦 Python 自带的 HTTP 指纹。"""
 import json, re, select, subprocess, time, urllib.request, shutil, os, socket, threading, zipfile
 from pathlib import Path
+import same_user        # 2026-12-12: the relay answers only this user's programs (OracleRelay._handle)
 
 DEFAULT_SERVER = 'https://garlicsaves.com'
 # Each PC needs its own GarlicSaves key (data/config.json workerKey: "Log in to GarlicSaves", or a key pasted on the page).
@@ -1354,6 +1355,16 @@ class OracleRelay:
 
     def _handle(self, c):
         try:
+            # 2026-12-12: a key made with this user's GarlicSaves key only for this user's programs (the editor's own PS5
+            # transfer helpers); another user account's program is closed on at once, and that is no failed key request
+            # (it must not stop an upload). same_user.owner_ok: GSE_ANY_USER, which only opens the page, plays no part.
+            try:
+                peer = c.getpeername()
+            except OSError:
+                return
+            if not same_user.owner_ok(c, peer):
+                self.log('refused a key request from a program of another user account')
+                return
             c.settimeout(60)                # the transfer side sends its 32 bytes at once
             d = b''
             while len(d) < 32:

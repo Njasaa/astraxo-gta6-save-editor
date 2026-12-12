@@ -4,6 +4,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import money, garlic, build_kind
+import same_user                       # 2026-12-12: without Astra XO's token, only this user's own programs (H._local_only)
 import completion as completion_tab    # 2026-12-10 Trial: the Completion tab (Save Garage, by NotHGM, engine/sgx)
 # 2026-12-06 (the owner: "remove all login"): the free edition's source (the GitHub repo, the GTA app's editor) leaves
 # out the Astra XO parts: save limits (axo_limits), Community saves (community), new members (members), Claude Lab.
@@ -70,6 +71,7 @@ FROZEN = getattr(sys, 'frozen', False)
 ROOT = Path(getattr(sys, '_MEIPASS', None) or Path(__file__).resolve().parent.parent)
 VENDOR, UI = ROOT / 'vendor', ROOT / 'ui'
 MAC = sys.platform == 'darwin'
+LINUX = sys.platform.startswith('linux')        # 2026-12-10: runs from source on Linux too (start.sh, docs/LINUX.md)
 # 打包后程序目录只读，运行数据放到用户目录
 APP_SUPPORT = Path.home() / 'Library' / 'Application Support' if MAC else Path(os.environ.get('LOCALAPPDATA', str(Path.home())))
 # Windows: keep data in the home folder, not AppData. A process started from inside a packaged app (e.g. the Claude desktop
@@ -80,8 +82,11 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.0.3'
+VERSION = '1.0.4'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
+if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
+    _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
+    GT_DIR = (Path(_xdg) if os.path.isabs(_xdg) else Path.home() / '.config') / 'garlic-transfer'
 GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
 # Romania stores, EP1004-PPSA38500 on the Australia and New Zealand stores; Sony has not said more). A save's region is the
@@ -110,6 +115,21 @@ LOCKED_PAGE = ('<!doctype html><meta charset="utf-8"><title>GTA VI Save Editor</
                '<div style="max-width:440px;text-align:center;padding:24px"><h1 style="font-size:22px;margin:0 0 8px">Open it from Astra XO</h1>'
                '<p style="color:#a29fbd;margin:0">The GTA VI Save Editor works inside Astra XO only. Open Astra XO, sign in, then choose '
                '<b>PS5 Save Mods &rarr; GTA VI Save Editor</b>.</p></div></body>').encode('utf-8')
+# 2026-12-12: the answer for a program of another user account of this PC (same_user.py; the free edition, a source run)
+OTHER_USER = ('This GTA VI Save Editor is running for another user account of this computer, and it answers only the '
+              'programs of that user. Close it in that account first, then start your own copy (or start yours on another '
+              'port: GSE_PORT=46607). If no other account uses this computer, a security program may be passing the page '
+              'on: then start the editor with GSE_ANY_USER=1.')
+OTHER_USER_PAGE = ('<!doctype html><meta charset="utf-8"><title>GTA VI Save Editor</title><body style="margin:0;display:grid;'
+                   'place-items:center;min-height:100vh;background:#07060d;color:#f2f0fb;font:15px/1.6 Segoe UI,system-ui,sans-serif">'
+                   '<div style="max-width:440px;text-align:center;padding:24px"><h1 style="font-size:22px;margin:0 0 8px">'
+                   'This editor belongs to another user</h1><p style="color:#a29fbd;margin:0">' + OTHER_USER +
+                   '</p></div></body>').encode('utf-8')
+# 2026-12-12: the words when a program of another user account of this PC has the editor's port (already_running)
+OTHER_PORT = ('Another user account of this computer has a program on port %(port)d (maybe their own GTA VI Save Editor). '
+              'For your safety this editor does not open it. Close it in that account first, or start this editor on '
+              'another port: GSE_PORT=%(next)d. If no other account uses this computer, a security program may be in '
+              'between: then start the editor with GSE_ANY_USER=1.')
 
 
 def py_cmd(mod, *args):
@@ -160,6 +180,46 @@ try:
 except Exception:
     pass
 G = garlic.Garlic(CFG.get('serverUrl'), CFG.get('workerKey'), CFG.get('proxy'))
+
+# Mac and Linux: every user of the computer can read the command line of a running program (ps), and curl's held the
+# GarlicSaves key and a job's token. There curl reads these headers from its input instead ('-H', '@-': curl 7.55 or
+# newer, of 2017). A proxy address with a user name and a password in it ('-x') goes to curl in its environment, which
+# other users cannot read. Windows: other users cannot see a command line, and nothing is changed.
+SECRET_HEADERS = ('x-worker-key:', 'x-job-token:')
+PROXY_ENV = ('http_proxy', 'https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY')     # what curl reads in place of -x
+
+
+def curl_run(cmd, **kw):
+    """subprocess.run for a curl command. Mac and Linux: what is secret in it leaves the command line (see above)."""
+    if os.name == 'posix':
+        cmd = list(cmd)
+        at = [i for i in range(len(cmd) - 1) if cmd[i] == '-x']
+        if any('@' in str(cmd[i + 1]) for i in at):
+            env = dict(os.environ if kw.get('env') is None else kw['env'])
+            env.update(dict.fromkeys(PROXY_ENV, str(cmd[at[-1] + 1])))      # curl uses the last -x it is given
+            kw['env'] = env
+            for i in reversed(at):
+                del cmd[i:i + 2]
+        at = [i for i in range(len(cmd) - 1) if cmd[i] == '-H' and str(cmd[i + 1]).lower().startswith(SECRET_HEADERS)]
+        if at and 'input' not in kw and 'stdin' not in kw and not any(c in str(cmd[i + 1]) for i in at for c in '\r\n'):
+            kw['input'] = ''.join(str(cmd[i + 1]) + '\n' for i in at).encode()
+            cmd[at[0] + 1] = '@-'                   # curl reads all of them at the place of the first one
+            for i in reversed(at[1:]):
+                del cmd[i:i + 2]
+    return subprocess.run(cmd, **kw)
+
+
+class GarlicRuns:
+    """Mac and Linux: stands in for the subprocess module inside garlic.py, so that its curl calls go through curl_run.
+    garlic.py itself is not changed, and everything but run() is subprocess itself."""
+    run = staticmethod(curl_run)
+
+    def __getattr__(self, name):
+        return getattr(subprocess, name)
+
+
+if os.name == 'posix':
+    garlic.subprocess = GarlicRuns()
 
 STATE = {'console': None, 'paired': False, 'session': None, 'user': None, 'entryId': None, 'title': None, 'accounts': [],
          'slots': [], 'readyToUpload': False, 'network': None, 'exportDir': None,
@@ -383,11 +443,15 @@ KEY_BUSY = 'A task is still running with the key you have now. Wait until it is 
 
 
 def _garlic_post(path, body):
-    """POST JSON to GarlicSaves with curl (Cloudflare refuses Python's own HTTP client)."""
+    """POST JSON to GarlicSaves with curl (Cloudflare refuses Python's own HTTP client). Mac and Linux: the body goes to
+    curl through its input, not on its command line (the login's device code is in it; see curl_run)."""
+    data, more = json.dumps(body), {}
+    if os.name == 'posix':
+        data, more = '@-', {'input': data.encode()}
     cmd = [G.curl, '-sS', '-m', '30'] + (['-x', G.proxy] if G.proxy else []) + [
         '-X', 'POST', '-H', 'Content-Type: application/json', '-H', 'Accept: application/json',
-        '--data-binary', json.dumps(body), '-w', '\n%{http_code}', G.server + path]
-    r = subprocess.run(cmd, capture_output=True, timeout=40, creationflags=NOWIN)
+        '--data-binary', data, '-w', '\n%{http_code}', G.server + path]
+    r = curl_run(cmd, capture_output=True, timeout=40, creationflags=NOWIN, **more)
     out, _, code = r.stdout.decode('utf-8', 'replace').rpartition('\n')
     try:
         ans = json.loads(out or '{}')
@@ -398,11 +462,30 @@ def _garlic_post(path, body):
     return int(code or 0), ans if isinstance(ans, dict) else {'error': 'GarlicSaves answered HTTP %s' % (code or '?')}
 
 
+def keep_private(path, mode):
+    """Mac and Linux: `path` is for this user only (mode 0o700 for a folder, 0o600 for a file). The data folder holds the
+    GarlicSaves key, the pairing and the saves, and a folder made the usual way can be read by every user of the
+    computer. Only what this user owns is touched, and a file system without such rights is left as it is. Windows:
+    nothing to do (the data folder is in the user's own home folder)."""
+    if os.name == 'nt':
+        return
+    try:
+        st = os.stat(path)
+        if st.st_uid == os.getuid() and st.st_mode & 0o777 & ~mode:
+            os.chmod(path, st.st_mode & mode)
+    except OSError:
+        pass
+
+
 def _write_config(cfg):
     """config.json in one step: a write that fails (disk full, the editor closed meanwhile) leaves the old file as it was."""
     DATA.mkdir(parents=True, exist_ok=True)
+    keep_private(DATA, 0o700)                   # Mac and Linux: the key, the pairing and the saves are this user's only
     tmp = DATA / 'config.json.new'
     try:
+        if os.name != 'nt':     # Mac and Linux: the new file is 0600 before the key goes in, so no other user of the
+            tmp.unlink(missing_ok=True)         # computer can read config.json, not even for a moment (a file that a
+            os.close(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))     # power cut left keeps its rights)
         tmp.write_text(json.dumps(cfg, indent=2), 'utf-8')
         with open(tmp, 'r+b') as fh:
             os.fsync(fh.fileno())                   # on the disk before it takes the old file's place (a power cut)
@@ -462,7 +545,7 @@ def garlic_set_key(text):
         '-H', 'X-Worker-Key: ' + key, '-H', 'Accept: application/json', '-o', os.devnull, '-w', '%{http_code}',
         G.server + '/api/v1/jobs/00000000-0000-0000-0000-000000000000']
     try:
-        code = int(subprocess.run(cmd, capture_output=True, timeout=30, creationflags=NOWIN).stdout.decode().strip() or 0)
+        code = int(curl_run(cmd, capture_output=True, timeout=30, creationflags=NOWIN).stdout.decode().strip() or 0)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         code = 0
     if code == 401 or code == 403:
@@ -845,6 +928,8 @@ def clear_ps5_ports(mod):
     listens on the PS5 ports checks for up to 3 s that nothing else holds them. Raises Fail('port_in_use') naming the
     holder. Any other problem is noted and ignored: this check never stops a transfer by itself, and the helper's own
     bind still refuses to share a port."""
+    if LINUX and mod in PORT_HELPERS and not linux_ports_ok():
+        raise Fail('port_denied', LINUX_PORTS)
     if os.name != 'nt':
         return
     try:
@@ -884,12 +969,120 @@ def clear_ps5_ports(mod):
         note('port check skipped: %r' % e)
 
 
+# ---- Linux (2026-12-10). A normal user may not listen on ports below 1024 there, and the PS5 connects to this PC on
+# 1004-1006 for pairing and for an upload (a download needs no such port: this PC connects to the PS5). ----
+LINUX_PORTS = ('Linux does not let this app listen on ports 1004-1006, and the PS5 sends to them. Allow it once: run   '
+               'sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1004   in a terminal, then try again. '
+               './start.sh can set it for good. More in docs/LINUX.md.')
+# A refused bind (errno 13), exactly as the two helpers say it: dt_pair's error message, the last line of dt_source's
+# traceback (TCP 1004/1005), and dt_source's own line for UDP 1006 (its "[dt] " prompt can share that line, as in
+# power_reply_line). A file that may not be written has its name after the text (": '/home/...'"), and any other line
+# that ends with these words ("[cmd] session ended: ...") is not a bind.
+PORT_DENIED = re.compile(r"^(?:\[dt\] )?(?:PermissionError|Pairing stopped \(PermissionError\)|\[ddp\] UDP \d+ is in use): \[Errno 13\] [^:']*$")
+LINUX_NO_DIALOG = ('No folder dialog could be opened on this PC. Install one (sudo apt install zenity), or type the folder '
+                   'path into the box.')
+# What zenity and kdialog say when they have no screen to open on (the editor was started outside the desktop session):
+# they then end with 1, as they do when the user closes the dialog.
+NO_DISPLAY = re.compile(r'\b(?:cannot|could not|unable to|failed to) (?:open|connect to|init)\w*(?: the)? (?:display|x server|server)\b', re.I)
+
+
+def linux_ports_ok(proc='/proc'):
+    """Linux: may this user listen on the PS5 ports? Yes for root, when the system's first port for normal users is 1004
+    or lower (sysctl net.ipv4.ip_unprivileged_port_start), or when this Python may bind low ports (CAP_NET_BIND_SERVICE).
+    Unknown counts as yes: the helper's own bind decides then, and its "Permission denied" becomes port_denied too."""
+    try:
+        if os.geteuid() == 0:
+            return True
+    except AttributeError:
+        pass
+    try:
+        if int((Path(proc) / 'sys' / 'net' / 'ipv4' / 'ip_unprivileged_port_start').read_text().strip()) <= min(PS5_TCP + PS5_UDP):
+            return True
+    except (OSError, ValueError):
+        return True
+    try:
+        for line in (Path(proc) / 'self' / 'status').read_text().splitlines():
+            if line.startswith('CapEff:'):
+                return bool(int(line.split()[1], 16) >> 10 & 1)     # bit 10: CAP_NET_BIND_SERVICE
+    except (OSError, ValueError, IndexError):
+        pass
+    return False
+
+
+def linux_ipv4s(addrs=None):
+    """Linux: (IP, broadcast address) of every network card with an IPv4 address. The host name is no help there: on
+    Debian and Ubuntu it resolves to 127.0.1.1 only. `addrs`: psutil.net_if_addrs()'s answer (tests pass their own)."""
+    import ipaddress, socket
+    if addrs is None:
+        import psutil
+        addrs = psutil.net_if_addrs()
+    out = []
+    for rows in addrs.values():
+        for a in rows:
+            if a.family != socket.AF_INET or not a.address:
+                continue
+            bc = a.broadcast
+            if not bc:
+                try:
+                    bc = str(ipaddress.IPv4Network('%s/%s' % (a.address, a.netmask or '255.255.255.0'), strict=False).broadcast_address)
+                except ValueError:
+                    bc = a.address.rsplit('.', 1)[0] + '.255'
+            if (a.address, bc) not in out:
+                out.append((a.address, bc))
+    return out
+
+
+def linux_pick_folder(which=None, run=None):
+    """Linux: the desktop's own folder dialog (zenity on GNOME and most desktops, kdialog on KDE); '' when the user closes
+    it. Fail('no_folder_dialog') when neither is installed or none can open (no screen for it, or it crashed): the page
+    shows the text and its path box still works."""
+    which, run = which or shutil.which, run or subprocess.run
+    title = 'Choose the folder with the saves'
+    tools = [('zenity', ['--file-selection', '--directory', '--title=' + title]),
+             ('kdialog', ['--title', title, '--getexistingdirectory', str(Path.home())])]
+    if 'KDE' in (os.environ.get('XDG_CURRENT_DESKTOP') or '').upper():
+        tools.reverse()
+    for name, args in tools:
+        exe = which(name)
+        if not exe:
+            continue
+        try:
+            r = run([exe] + args, capture_output=True, text=True, timeout=600)
+        except subprocess.TimeoutExpired:       # left open for ten minutes: the same as closing it (no second dialog)
+            return ''
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if r.returncode == 0:
+            return r.stdout.strip()
+        if r.returncode == 1 and not NO_DISPLAY.search(getattr(r, 'stderr', '') or ''):
+            return ''                               # closed without a choice
+        # anything else: it could not open, or it crashed. The other dialog is tried, then the page is told.
+    raise Fail('no_folder_dialog', LINUX_NO_DIALOG)
+
+
+def linux_documents(run=None):
+    """Linux: the Documents folder under the name the desktop gave it ("Dokumente", "Documentos" ...), or None."""
+    try:
+        r = (run or subprocess.run)(['xdg-user-dir', 'DOCUMENTS'], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    d = Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
+    return d if d and d.is_absolute() and d != Path.home() and d.is_dir() else None     # not set up: it answers the home folder
+
+
 # ---------------- 各步骤 ----------------
 def local_ipv4s():
     """本机各网卡的 (IP, 广播地址)。macOS 上 gethostbyname_ex 常只解析出 127.0.0.1，改读 ifconfig。"""
     if MAC:
         txt = subprocess.run(['/sbin/ifconfig'], capture_output=True, text=True, timeout=5).stdout
         return re.findall(r'inet (\d+\.\d+\.\d+\.\d+) netmask \S+ broadcast (\d+\.\d+\.\d+\.\d+)', txt)
+    if LINUX:
+        try:
+            got = linux_ipv4s()
+        except Exception as e:                  # no psutil, or it could not read the cards: the host name, as below
+            note('linux: network cards not read (%s)' % type(e).__name__); got = []
+        if got:
+            return got
     import socket
     return [(ip, ip.rsplit('.', 1)[0] + '.255') for ip in set(socket.gethostbyname_ex(socket.gethostname())[2])]
 
@@ -1027,6 +1220,8 @@ def job_pair():
         if ev.get('type') == 'error':
             if PORT_BUSY.search(ev.get('message') or ''):      # another program (or helper) holds 1004 / 1006
                 raise Fail('port_in_use', ev.get('message'))
+            if LINUX and PORT_DENIED.search(ev.get('message') or ''):
+                raise Fail('port_denied', LINUX_PORTS)
             raise Fail('pair_failed', ev.get('message'))
     p.wait()
     if not ok:
@@ -1769,6 +1964,10 @@ def documents_dir():
                 return d
         except OSError:
             pass
+    if LINUX:
+        d = linux_documents()
+        if d:
+            return d
     return Path.home() / 'Documents'
 
 
@@ -4494,11 +4693,28 @@ SWAP_LIB = DATA / 'swaplib'
 FOLDER_FILES, FOLDER_BYTES, FOLDER_KEEP = 4000, 1 << 30, 40
 
 
+def _file_url_path(t, windows):
+    """The path a file:// address names (a folder dragged into the box from the file manager, or copied from a browser).
+    Windows: file:///C:/Users/u/My%20Saves -> C:/Users/u/My Saves. A network share, written file://nas/share/x or (Firefox)
+    file://///nas/share/x -> //nas/share/x.
+    Mac and Linux: file:///home/u/My%20Saves -> /home/u/My Saves (the first / belongs to the path). An address that names
+    another computer (file://nas/share/x) is left as it is: no such path is on this one."""
+    from urllib.parse import unquote
+    rest = unquote(t[7:])
+    if windows:
+        if rest[:10].lower() == 'localhost/':       # file://localhost/C:/Users/u/x
+            rest = rest[10:]
+        rest = rest.lstrip('/')
+        return rest if not rest or re.match(r'[A-Za-z]:', rest) else '//' + rest
+    host, slash, path = rest.partition('/')
+    return '/' + path if slash and host.lower() in ('', 'localhost') else t
+
+
 def _clean_path(text):
-    """A typed or pasted path (quotes of "Copy as path", file:///, %VARS%, ~), or None when it is empty."""
+    """A typed or pasted path (quotes of "Copy as path", file://, %VARS%, ~), or None when it is empty."""
     t = str(text or '').strip().strip('"\'').strip()
-    if t.lower().startswith('file:///'):
-        t = t[8:]
+    if t.lower().startswith('file://'):
+        t = _file_url_path(t, os.name == 'nt')
     return Path(os.path.expandvars(os.path.expanduser(t))) if t else None
 
 
@@ -4898,6 +5114,8 @@ def pick_folder():
         r = subprocess.run(['osascript', '-e', 'POSIX path of (choose folder with prompt "Choose the folder with the saves")'],
                            capture_output=True, text=True, timeout=600)
         return r.stdout.strip() if r.returncode == 0 else ''
+    if LINUX:
+        return linux_pick_folder()
     import ctypes
     from ctypes import wintypes
 
@@ -5391,7 +5609,9 @@ def _send_upload(c, lib, up):
            'DT_UPLOAD_KIND': 'save', 'DT_LOG': str(up / 'dt-source.log'), 'DT_PAIRING_PREFIX': str(prefix_path()), 'DT_EXPECTED_HOST_ID': c['hostId'],
            'DT_AUTO_POWER': '1', 'DT_PORT': '1004', 'DT_DATA_PORT': '1005', 'DT_DISCOVERY_PORT': '1006', "DT_HOST_NAME": "AstraXO",
            'DT_ORACLE_HOST': '127.0.0.1', 'DT_ORACLE_PORT': str(relay().port), 'DT_SYSTEM_VERSION': c['firmware']}
-    if MAC:     # Mac 走 Wi-Fi 时常收不到主机的搜索广播：让传回程序主动向主机报到
+    # GSE_ADVERTISE=1 (2026-12-10) switches the Mac way on for Linux or Windows too: something to try when the PS5 does
+    # not list this PC on Wi-Fi (docs/LINUX.md). Without it nothing changes.
+    if MAC or os.environ.get('GSE_ADVERTISE') == '1':     # Mac 走 Wi-Fi 时常收不到主机的搜索广播：让传回程序主动向主机报到
         env['DT_CONSOLE_IP'] = c['host']
     # 0.3.2: no DT_PS5_PRO. dt_source picks each reply from the PS5's own power request; a saved ps5Pro is ignored.
     expect, UPLOAD_CHECK['expect'] = UPLOAD_CHECK['expect'], None     # 0.3.2: hold_save found a free upload (paid-by-content)
@@ -5404,6 +5624,7 @@ def _send_upload(c, lib, up):
     p = spawn(['poc.dt_source'], env=env)
     stage('waiting_console')
     files = 0; finished = False
+    met = False                 # the PS5 has connected: the helper's ports were opened, so no later line is a refused port
     way, ways, tried = None, set(), set()       # 0.9.2: the way this PS5 was told, all this PC has, those that failed
     asked_ipv6 = False                  # this PS5 asks for IPv6, got its reply, and no data connection came yet
     # 2026-12-05: when GarlicSaves cannot give the transfer key, the PS5 stops ("data failed to transfer") but dt_source
@@ -5426,6 +5647,7 @@ def _send_upload(c, lib, up):
         if 'srch' in low or not line:
             continue
         if '[tcp] connection from' in low:
+            met = True
             stage('console_connected', hint=None)
         elif 'gfp5 id=' in low and files == 0:
             stage('transferring')
@@ -5471,6 +5693,8 @@ def _send_upload(c, lib, up):
             raise Fail('upload_changed', guard_detail(line))
         elif 'address already in use' in low or 'winerror 10048' in low or 'winerror 10013' in low:
             raise Fail('port_in_use', line)
+        elif LINUX and not met and PORT_DENIED.search(line):
+            raise Fail('port_denied', LINUX_PORTS)
         elif 'traceback' in low or 'error' in low:
             log(line)
     if not (finished and files) and key_gone['v']:
@@ -6456,6 +6680,7 @@ def public_state():
 
 class H(BaseHTTPRequestHandler):
     server_version = "GTA6SaveEditor"
+    timeout = 30            # 2026-12-12: a connection that sends nothing for 30 s is closed (none is kept open forever)
 
     def log_message(self, *a):
         pass
@@ -6547,11 +6772,24 @@ class H(BaseHTTPRequestHandler):
         if host not in ('127.0.0.1', 'localhost'):
             return False
         o = self.headers.get('Origin')
-        return not o or re.fullmatch(r'https?://(127\.0\.0\.1|localhost)(:\d+)?', o) is not None
+        if o and re.fullmatch(r'https?://(127\.0\.0\.1|localhost)(:\d+)?', o) is None:
+            return False
+        # 2026-12-12: without Astra XO's token (the free edition, a source run) only programs of the user who runs the
+        # editor get in, not those of another user account of this PC (same_user.py). Astra XO's copy has its token.
+        self.other_user = not AXO_TOKEN and not same_user.allowed(getattr(self, 'connection', None), self.client_address)
+        return not self.other_user
+
+    def _refuse(self):
+        """The 403 for a request _local_only() turned away; a program of another user account is told why."""
+        if not getattr(self, 'other_user', False):
+            return self._send(403, {'error': 'forbidden'})
+        if self.path.split('?')[0].startswith('/api/'):
+            return self._send(403, {'error': 'other_user', 'detail': OTHER_USER})
+        return self._send(403, raw=OTHER_USER_PAGE, ctype='text/html; charset=utf-8')
 
     def do_GET(self):
         if not self._local_only():
-            return self._send(403, {'error': 'forbidden'})
+            return self._refuse()
         path = self.path.split('?')[0]
         if path == '/api/ping':                  # no key needed: says what runs here (Astra XO, update_app.ps1)
             return self._send(200, ping_info())
@@ -6628,7 +6866,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self._local_only():
-            return self._send(403, {'error': 'forbidden'})
+            return self._refuse()
         if not self._authorized():
             return self._send(401, {'error': 'astraxo_required'})
         try:
@@ -6969,6 +7207,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.0.4': [   # 2026-12-12, the owner: "Yes, put it in" (the safety lock) and "Yes, publish" (Mac and Linux with the next update)
+        ('Improved', 'Safer on shared PCs: the editor now answers only programs of your own user account, and no other program can take its port.'),
+        ('New', 'Mac and Linux (Trial): ready-made apps on the GitHub release page, and guides to run the editor from source.')],
     '1.0.3': [   # 2026-12-12, the owner: "we need to make something so people are able to add there saves back", "incase they
         # got curropted or whatever", and "restore my saves have to work and yes build it!" (no Trial: it only guides through
         # Download, Save Swap and Upload)
@@ -7309,7 +7550,7 @@ def phone_start():
             srv = None
             for port in PHONE_PORTS:
                 try:
-                    srv = ThreadingHTTPServer((ip, port), PH)
+                    srv = same_user.Server((ip, port), PH)      # 2026-12-12: no other program shares it
                     break
                 except OSError:
                     continue
@@ -7477,13 +7718,49 @@ class PH(H):
 
 
 def already_running():
-    import urllib.request
+    import http.client
+    c = http.client.HTTPConnection('127.0.0.1', PORT, timeout=2)
     try:
-        op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with op.open('http://127.0.0.1:%d/api/ping' % PORT, timeout=2) as r:
-            return json.loads(r.read().decode('utf-8')).get('app') == 'gta6-save-editor'
+        c.connect()
+        # 2026-12-12: is the program on this port this user's (same_user.py)? A program of another user account may
+        # listen here before the editor starts, and answer like it: its page is never opened; this copy says why, ends.
+        if not same_user.server_ok(c.sock):
+            port_of_other_user()
+        c.request('GET', '/api/ping')
+        r = c.getresponse()
+        j = json.loads(r.read().decode('utf-8'))
+        if r.status == 200:
+            return j.get('app') == 'gta6-save-editor'
+        # 2026-12-12: the editor of another user account of this PC holds the port (with GSE_ANY_USER=1 here, nothing
+        # above could tell). This copy cannot take it anyway: the page opened next says why, and a terminal too.
+        if r.status == 403 and j.get('error') == 'other_user':
+            try:
+                sys.stderr.write(OTHER_USER + '\n')
+            except Exception:
+                pass
+            return True
+        return False
     except Exception:
         return False
+    finally:
+        c.close()
+
+
+def port_of_other_user():
+    """2026-12-12: a program of another user account of this PC has the editor's port (already_running): say why (in a
+    window too: the built editor has no console; none when a script started it) and end this copy."""
+    text = OTHER_PORT % {'port': PORT, 'next': PORT + 1}
+    try:
+        sys.stderr.write(text + '\n')
+    except Exception:
+        pass
+    if FROZEN and os.name == 'nt' and not os.environ.get('GSE_NO_OPEN'):
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, text, 'GTA VI Save Editor', 0x30)     # MB_ICONWARNING
+        except Exception:
+            pass
+    raise SystemExit(1)
 
 
 def ping_info():
@@ -7576,7 +7853,9 @@ def main():
         return
     _whats_new_start()                          # before anything writes to DATA: tells a new install from an update
     DATA.mkdir(parents=True, exist_ok=True)
-    srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
+    keep_private(DATA, 0o700)                   # Mac and Linux: the key, the pairing and the saves are this user's only
+    keep_private(DATA / 'config.json', 0o600)
+    srv = same_user.Server(('127.0.0.1', PORT), H)      # 2026-12-12: on Windows the port is the editor's alone
     if FROZEN and not FREE_BUILD:               # tells Astra XO where this copy lives (0.7.7b: not the GTA app's free copy,
                                                 # or Astra XO starts that one: the owner got the free sign-in and old Browse)
         try:

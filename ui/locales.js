@@ -934,6 +934,20 @@ for (const [id, errors] of Object.entries({
   fr:{save_explore_locked:'Les scans WAiNK sont verrouillés pour cette sauvegarde : terminez d’abord l’histoire et récupérez les 5 voitures de Wyman. Rien n’a été modifié.',save_explore_layout:'Cette sauvegarde est organisée d’une façon que cette fonction d’essai ne connaît pas. Rien n’a été modifié.',save_explore_verify_failed:'Une fonction d’essai n’a pas passé sa propre vérification, donc rien n’a été modifié. Désactivez cette carte et réessayez.',save_explore_failed:'Une fonction d’essai n’a pas pu être appliquée à cette sauvegarde. Rien n’a été modifié.'},
   ru:{save_explore_locked:'Сканы WAiNK в этом сохранении заблокированы: сначала пройдите сюжет и соберите 5 машин Уаймана. Ничего не изменено.',save_explore_layout:'Это сохранение устроено так, как эта пробная функция не знает. Ничего не изменено.',save_explore_verify_failed:'Пробная функция не прошла свою проверку, поэтому ничего не изменено. Выключите эту карточку и попробуйте снова.',save_explore_failed:'Пробную функцию не удалось применить к этому сохранению. Ничего не изменено.'}
 })) Object.assign(window.UI_COPY[id].errors, errors);
+// 2026-12-10 Linux: a normal user may not listen on ports below 1024 there, so pairing and Upload stop with port_denied
+// until the user allows the PS5 ports once. The engine's detail (shown under this text) carries the command.
+for (const [id, port_denied] of Object.entries({
+  en:'Linux is blocking the ports the PS5 needs (1004–1006). Allow them once, then try again. The command is below.',
+  zh:'Linux 不允许使用 PS5 需要的端口（1004–1006）。请先允许一次，然后重试。命令见下方。',
+  'zh-TW':'Linux 不允許使用 PS5 需要的連接埠（1004–1006）。請先允許一次，然後重試。指令見下方。',
+  ja:'Linux が PS5 に必要なポート（1004〜1006）をブロックしています。一度許可してから、もう一度お試しください。コマンドは下にあります。',
+  ko:'Linux가 PS5에 필요한 포트(1004–1006)를 막고 있어요. 한 번 허용한 뒤 다시 시도하세요. 명령어는 아래에 있어요.',
+  es:'Linux bloquea los puertos que necesita la PS5 (1004–1006). Permítelos una vez y vuelve a intentarlo. El comando está abajo.',
+  'pt-BR':'O Linux está bloqueando as portas que o PS5 precisa (1004–1006). Libere uma vez e tente de novo. O comando está abaixo.',
+  de:'Linux blockiert die Ports, die die PS5 braucht (1004–1006). Gib sie einmal frei und versuch es dann erneut. Der Befehl steht unten.',
+  fr:'Linux bloque les ports dont la PS5 a besoin (1004–1006). Autorisez-les une fois, puis réessayez. La commande est ci-dessous.',
+  ru:'Linux блокирует порты, которые нужны PS5 (1004–1006). Разрешите их один раз и попробуйте снова. Команда ниже.',
+})) window.UI_COPY[id].errors.port_denied = port_denied;
 // 2026-12-10 / 12-11 Characters (Trial, engine characters.py): what its change is called in History, and the codes the
 // engine sends when it refuses a look (they keep the name of the first one, play_as). The words of the category itself
 // are in ui/characters.js, which only the owner's build has

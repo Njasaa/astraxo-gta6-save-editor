@@ -151,6 +151,9 @@ NEW_MODULES = {
     # engine/test_characters.py
     'characters.py': 'bd1df089a1424b8bf42060e5e4d20cfea3d685bf8848449e9189ab181cd0117c',
     'own_looks.py': 'd7fb8643e7162176d78932d6446fc7ec43711c3d5ba5996d9d46d2719d52c903',
+    # 2026-12-12: without Astra XO's token only programs of the user who runs the editor may use its page (another user
+    # account's programs get 403 other_user), and its GarlicSaves relay. Its own tests: engine/test_same_user.py
+    'same_user.py': '271b06f5d73abccfce5b92810d2c442eb36c8d052d96062011fb53358e05b4ae',
 }
 # module-level names an update changes on purpose every time (test_api040 and test_whats_new pin their values)
 RELEASE_NAMES = {'VERSION', 'WHATS_NEW'}

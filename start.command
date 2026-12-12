@@ -1,5 +1,5 @@
 #!/bin/bash
 # macOS：双击从源码运行
-cd "$(dirname "$0")"
-[ -x .venv/bin/python ] || { python3 -m venv .venv && .venv/bin/pip install -r requirements.txt; }
-exec .venv/bin/python engine/main.py --open
+# macOS: double-click to run from source. The work is in start.sh, which Linux uses too (updates, Python check, .venv).
+cd "$(dirname "$0")" || exit 1
+exec /bin/sh ./start.sh "$@"

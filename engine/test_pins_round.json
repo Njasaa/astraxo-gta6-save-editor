@@ -4,7 +4,10 @@
   "app.py": {
    "H": [
     [
+     "return not o or re.fullmatch(r'https?://(127\\.0\\.0\\.1|localhost)(:\\d+)?', o) is not None",
+     "return self._send(403, {'error': 'forbidden'})",
      "self._send(200, raw=f.read_bytes(), ctype=(mimetypes.guess_type(str(f))[0] or 'application/octet-stream') + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))",
+     "return self._send(403, {'error': 'forbidden'})",
      "STATE['network'] = {'ok': ok, 'proxy': bool(G.proxy)}",
      "if path == '/api/studio':            # Car Studio: the rims (families, labels) and the source label",
      "'rims': [{'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}",
@@ -14,6 +17,7 @@
      "return self._send(200, outfit_editor_check(body.get('slot'), body.get('edit')))"
     ],
     [
+     "timeout = 30            # 2026-12-12: a connection that sends nothing for 30 s is closed (none is kept open forever)",
      "def _send_share(self, stem):",
      "\"\"\"GET /pic/share/<stem>.webp (0.8.9 Trial): a shared build's picture, only when its sha256 is the one",
      "engine/rims/shared_builds.json names (sharecodes.pic_bytes); else 404.\"\"\"",
@@ -29,6 +33,21 @@
      "self.send_header(k, v)",
      "self.end_headers(); self.wfile.write(data)",
      "",
+     "if o and re.fullmatch(r'https?://(127\\.0\\.0\\.1|localhost)(:\\d+)?', o) is None:",
+     "return False",
+     "# 2026-12-12: without Astra XO's token (the free edition, a source run) only programs of the user who runs the",
+     "# editor get in, not those of another user account of this PC (same_user.py). Astra XO's copy has its token.",
+     "self.other_user = not AXO_TOKEN and not same_user.allowed(getattr(self, 'connection', None), self.client_address)",
+     "return not self.other_user",
+     "",
+     "def _refuse(self):",
+     "\"\"\"The 403 for a request _local_only() turned away; a program of another user account is told why.\"\"\"",
+     "if not getattr(self, 'other_user', False):",
+     "return self._send(403, {'error': 'forbidden'})",
+     "if self.path.split('?')[0].startswith('/api/'):",
+     "return self._send(403, {'error': 'other_user', 'detail': OTHER_USER})",
+     "return self._send(403, raw=OTHER_USER_PAGE, ctype='text/html; charset=utf-8')",
+     "return self._refuse()",
      "if path.startswith('/api/stage3d/') and stage3d is not None:    # 2026-12-10 Trial: Save Garage's 3D models, read only",
      "code, raw, ctype = stage3d.answer(path, self.client_address[0], self.headers)",
      "return self._send(code, raw=raw, ctype=ctype)",
@@ -55,6 +74,7 @@
      "return self._send(404, {'error': 'not_found'})",
      "ctype = PAGE_TYPES.get(f.suffix.lower()) or UI_TYPES.get(f.suffix.lower()) or mimetypes.guess_type(str(f))[0] or 'application/octet-stream'   # by ending first: see PAGE_TYPES",
      "self._send(200, raw=f.read_bytes(), ctype=ctype + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))",
+     "return self._refuse()",
      "if path == '/api/garlic_login_cancel':  # 0.8.9: \"Keep my old key\"",
      "garlic_login_cancel()",
      "return self._send(200, public_state())",
@@ -112,11 +132,26 @@
      "return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})"
     ]
    ],
+   "H._local_only": [
+    [
+     "return not o or re.fullmatch(r'https?://(127\\.0\\.0\\.1|localhost)(:\\d+)?', o) is not None"
+    ],
+    [
+     "if o and re.fullmatch(r'https?://(127\\.0\\.0\\.1|localhost)(:\\d+)?', o) is None:",
+     "return False",
+     "# 2026-12-12: without Astra XO's token (the free edition, a source run) only programs of the user who runs the",
+     "# editor get in, not those of another user account of this PC (same_user.py). Astra XO's copy has its token.",
+     "self.other_user = not AXO_TOKEN and not same_user.allowed(getattr(self, 'connection', None), self.client_address)",
+     "return not self.other_user"
+    ]
+   ],
    "H.do_GET": [
     [
+     "return self._send(403, {'error': 'forbidden'})",
      "self._send(200, raw=f.read_bytes(), ctype=(mimetypes.guess_type(str(f))[0] or 'application/octet-stream') + ('; charset=utf-8' if f.suffix in ('.html', '.js', '.css') else ''))"
     ],
     [
+     "return self._refuse()",
      "if path.startswith('/api/stage3d/') and stage3d is not None:    # 2026-12-10 Trial: Save Garage's 3D models, read only",
      "code, raw, ctype = stage3d.answer(path, self.client_address[0], self.headers)",
      "return self._send(code, raw=raw, ctype=ctype)",
@@ -147,6 +182,7 @@
    ],
    "H.do_POST": [
     [
+     "return self._send(403, {'error': 'forbidden'})",
      "STATE['network'] = {'ok': ok, 'proxy': bool(G.proxy)}",
      "if path == '/api/studio':            # Car Studio: the rims (families, labels) and the source label",
      "'rims': [{'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}",
@@ -156,6 +192,7 @@
      "return self._send(200, outfit_editor_check(body.get('slot'), body.get('edit')))"
     ],
     [
+     "return self._refuse()",
      "if path == '/api/garlic_login_cancel':  # 0.8.9: \"Keep my old key\"",
      "garlic_login_cancel()",
      "return self._send(200, public_state())",
@@ -211,6 +248,18 @@
      "if path == '/api/backup_restore':    # 0.8.8 Trial: put a kept save back into the slot on the page, then Upload",
      "bid, slot = str(body['id']), str(body['slot'])",
      "return self._send(200, {'job': start_job('patch', lambda: job_backup_restore(bid, slot))})"
+    ]
+   ],
+   "_clean_path": [
+    [
+     "\"\"\"A typed or pasted path (quotes of \"Copy as path\", file:///, %VARS%, ~), or None when it is empty.\"\"\"",
+     "if t.lower().startswith('file:///'):",
+     "t = t[8:]"
+    ],
+    [
+     "\"\"\"A typed or pasted path (quotes of \"Copy as path\", file://, %VARS%, ~), or None when it is empty.\"\"\"",
+     "if t.lower().startswith('file://'):",
+     "t = _file_url_path(t, os.name == 'nt')"
     ]
    ],
    "_doctor_src": [
@@ -249,10 +298,20 @@
    ],
    "_garlic_post": [
     [
+     "\"\"\"POST JSON to GarlicSaves with curl (Cloudflare refuses Python's own HTTP client).\"\"\"",
+     "'--data-binary', json.dumps(body), '-w', '\\n%{http_code}', G.server + path]",
+     "r = subprocess.run(cmd, capture_output=True, timeout=40, creationflags=NOWIN)",
      "return int(code or 0), json.loads(out or '{}')",
      "return int(code or 0), {'error': out[:200]}"
     ],
     [
+     "\"\"\"POST JSON to GarlicSaves with curl (Cloudflare refuses Python's own HTTP client). Mac and Linux: the body goes to",
+     "curl through its input, not on its command line (the login's device code is in it; see curl_run).\"\"\"",
+     "data, more = json.dumps(body), {}",
+     "if os.name == 'posix':",
+     "data, more = '@-', {'input': data.encode()}",
+     "'--data-binary', data, '-w', '\\n%{http_code}', G.server + path]",
+     "r = curl_run(cmd, capture_output=True, timeout=40, creationflags=NOWIN, **more)",
      "ans = json.loads(out or '{}')",
      "ans = None",
      "# 2026-12-11 review: an answer that is no JSON object is named by its number only. Its text went into the key card, the",
@@ -484,13 +543,20 @@
     ]
    ],
    "_send_upload": [
-    [],
     [
+     "if MAC:     # Mac 走 Wi-Fi 时常收不到主机的搜索广播：让传回程序主动向主机报到"
+    ],
+    [
+     "# GSE_ADVERTISE=1 (2026-12-10) switches the Mac way on for Linux or Windows too: something to try when the PS5 does",
+     "# not list this PC on Wi-Fi (docs/LINUX.md). Without it nothing changes.",
+     "if MAC or os.environ.get('GSE_ADVERTISE') == '1':     # Mac 走 Wi-Fi 时常收不到主机的搜索广播：让传回程序主动向主机报到",
      "way = console_settings(c['hostId']).get('dataWay')",
      "if way:                         # 0.9.2: how this PS5 came for its saves the last time, tried first",
      "env['DT_DATA_WAY'] = way",
+     "met = False                 # the PS5 has connected: the helper's ports were opened, so no later line is a refused port",
      "way, ways, tried = None, set(), set()       # 0.9.2: the way this PS5 was told, all this PC has, those that failed",
      "asked_ipv6 = False                  # this PS5 asks for IPv6, got its reply, and no data connection came yet",
+     "met = True",
      "asked_ipv6 = 'data over ipv6' in low or 'asked for ipv6' in low",
      "elif '[compat] way ' in low:",
      "m = re.search(r'\\[compat\\] way ([\\w-]+) \\(this pc has ([\\w, -]+)\\)', low)",
@@ -512,7 +578,9 @@
      "# on); when every way failed once: hint ipv6_router (the VPN, the router or a phone hotspot)",
      "asked_ipv6 = False",
      "tried.add(way)",
-     "stage('waiting_console', hint='no_ipv6' if ways == {'ipv4'} else 'ipv6_router' if ways <= tried else 'ipv6_no_data')"
+     "stage('waiting_console', hint='no_ipv6' if ways == {'ipv4'} else 'ipv6_router' if ways <= tried else 'ipv6_no_data')",
+     "elif LINUX and not met and PORT_DENIED.search(line):",
+     "raise Fail('port_denied', LINUX_PORTS)"
     ]
    ],
    "_trial_picks": [
@@ -561,6 +629,39 @@
      "'studio': neon_vehicles.pack_studio(items), 'alias': c.get('alias') or {},"
     ]
    ],
+   "already_running": [
+    [
+     "import urllib.request",
+     "op = urllib.request.build_opener(urllib.request.ProxyHandler({}))",
+     "with op.open('http://127.0.0.1:%d/api/ping' % PORT, timeout=2) as r:",
+     "return json.loads(r.read().decode('utf-8')).get('app') == 'gta6-save-editor'"
+    ],
+    [
+     "import http.client",
+     "c = http.client.HTTPConnection('127.0.0.1', PORT, timeout=2)",
+     "c.connect()",
+     "# 2026-12-12: is the program on this port this user's (same_user.py)? A program of another user account may",
+     "# listen here before the editor starts, and answer like it: its page is never opened; this copy says why, ends.",
+     "if not same_user.server_ok(c.sock):",
+     "port_of_other_user()",
+     "c.request('GET', '/api/ping')",
+     "r = c.getresponse()",
+     "j = json.loads(r.read().decode('utf-8'))",
+     "if r.status == 200:",
+     "return j.get('app') == 'gta6-save-editor'",
+     "# 2026-12-12: the editor of another user account of this PC holds the port (with GSE_ANY_USER=1 here, nothing",
+     "# above could tell). This copy cannot take it anyway: the page opened next says why, and a terminal too.",
+     "if r.status == 403 and j.get('error') == 'other_user':",
+     "try:",
+     "sys.stderr.write(OTHER_USER + '\\n')",
+     "except Exception:",
+     "pass",
+     "return True",
+     "return False",
+     "finally:",
+     "c.close()"
+    ]
+   ],
    "catalog_answer": [
     [
      "return json.loads(hit)",
@@ -582,6 +683,13 @@
      "if any(_playas_change(c) and not money_policy(pol).get(c['src']) for c in changes):",
      "raise Fail('trial_not_allowed', 'play as look')      # 2026-12-11: no card in this policy (a users' build, the",
      "if not pol['trials']:                                    # library editor): refused by name, before anything is made"
+    ]
+   ],
+   "clear_ps5_ports": [
+    [],
+    [
+     "if LINUX and mod in PORT_HELPERS and not linux_ports_ok():",
+     "raise Fail('port_denied', LINUX_PORTS)"
     ]
    ],
    "credit_url": [
@@ -612,6 +720,15 @@
      "",
      "for f in [pool.submit(fn) for fn in (internet, console, network, over_ipv6, other_apps)]:",
      "order = ['internet', 'key', 'console', 'paired', 'network', 'ipv6', 'apps', 'disk', 'app']"
+    ]
+   ],
+   "documents_dir": [
+    [],
+    [
+     "if LINUX:",
+     "d = linux_documents()",
+     "if d:",
+     "return d"
     ]
    ],
    "garlic_login": [
@@ -648,10 +765,13 @@
     ]
    ],
    "garlic_set_key": [
-    [],
+    [
+     "code = int(subprocess.run(cmd, capture_output=True, timeout=30, creationflags=NOWIN).stdout.decode().strip() or 0)"
+    ],
     [
      "if G.key and JOB['status'] == 'running':",
      "raise Fail('busy', KEY_BUSY)",
+     "code = int(curl_run(cmd, capture_output=True, timeout=30, creationflags=NOWIN).stdout.decode().strip() or 0)",
      "if code >= 500:     # 1.0.1: GarlicSaves' own server fails",
      "raise Fail('garlic_down', GARLIC_DOWN_MSG)"
     ]
@@ -690,6 +810,13 @@
     [],
     [
      "need_fresh()"
+    ]
+   ],
+   "job_pair": [
+    [],
+    [
+     "if LINUX and PORT_DENIED.search(ev.get('message') or ''):",
+     "raise Fail('port_denied', LINUX_PORTS)"
     ]
    ],
    "job_patch": [
@@ -774,11 +901,27 @@
      "if (gone or QUIT_WHEN_IDLE['on']) and JOB['status'] != 'running' and not _key_waits():   # an approved key is written first"
     ]
    ],
+   "local_ipv4s": [
+    [],
+    [
+     "if LINUX:",
+     "try:",
+     "got = linux_ipv4s()",
+     "except Exception as e:                  # no psutil, or it could not read the cards: the host name, as below",
+     "note('linux: network cards not read (%s)' % type(e).__name__); got = []",
+     "if got:",
+     "return got"
+    ]
+   ],
    "main": [
     [
+     "srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)",
      "STATE['network'] = {'ok': ok, 'proxy': bool(G.proxy)}"
     ],
     [
+     "keep_private(DATA, 0o700)                   # Mac and Linux: the key, the pairing and the saves are this user's only",
+     "keep_private(DATA / 'config.json', 0o600)",
+     "srv = same_user.Server(('127.0.0.1', PORT), H)      # 2026-12-12: on Windows the port is the editor's alone",
      "STATE['network'] = net_state(ok)"
     ]
    ],
@@ -828,6 +971,21 @@
     ],
     [
      "if _patch_policy(changes, mp):"
+    ]
+   ],
+   "phone_start": [
+    [
+     "srv = ThreadingHTTPServer((ip, port), PH)"
+    ],
+    [
+     "srv = same_user.Server((ip, port), PH)      # 2026-12-12: no other program shares it"
+    ]
+   ],
+   "pick_folder": [
+    [],
+    [
+     "if LINUX:",
+     "return linux_pick_folder()"
     ]
    ],
    "pocket_read": [
@@ -1058,6 +1216,53 @@
      "return False",
      "finally:",
      "self.server_down = down"
+    ]
+   ],
+   "OracleRelay": [
+    [],
+    [
+     "# 2026-12-12: a key made with this user's GarlicSaves key only for this user's programs (the editor's own PS5",
+     "# transfer helpers); another user account's program is closed on at once, and that is no failed key request",
+     "# (it must not stop an upload). same_user.owner_ok: GSE_ANY_USER, which only opens the page, plays no part.",
+     "try:",
+     "peer = c.getpeername()",
+     "except OSError:",
+     "return",
+     "if not same_user.owner_ok(c, peer):",
+     "self.log('refused a key request from a program of another user account')",
+     "return"
+    ]
+   ],
+   "OracleRelay._handle": [
+    [],
+    [
+     "# 2026-12-12: a key made with this user's GarlicSaves key only for this user's programs (the editor's own PS5",
+     "# transfer helpers); another user account's program is closed on at once, and that is no failed key request",
+     "# (it must not stop an upload). same_user.owner_ok: GSE_ANY_USER, which only opens the page, plays no part.",
+     "try:",
+     "peer = c.getpeername()",
+     "except OSError:",
+     "return",
+     "if not same_user.owner_ok(c, peer):",
+     "self.log('refused a key request from a program of another user account')",
+     "return"
+    ]
+   ]
+  },
+  "main.py": {
+   "_engine": [
+    [],
+    [
+     "except KeyboardInterrupt:",
+     "# Ctrl+C in the terminal of a source run (start.sh, start.command, start.bat) is the normal way to stop it there:",
+     "# no traceback and no engine-crash.log entry (2026-12-10). os._exit, as below: a thread of a running job must",
+     "# not keep the process alive.",
+     "try:",
+     "sys.stderr.write('\\nGTA6 Save Editor stopped.\\n')",
+     "sys.stderr.flush()",
+     "except Exception:",
+     "pass",
+     "os._exit(0)"
     ]
    ]
   },
@@ -2336,6 +2541,9 @@
  },
  "new": {
   "app.py": {
+   "GarlicRuns": "88f7cc55ca4c0ba749d0a345e15f57917290b5cc978dc6b4a244d4322a4c2735",
+   "GarlicRuns.__getattr__": "1dbc76e323cfa934c9a805e6dce01256abac0a5fbb59fc4d3f6eb2f0fbd3a04f",
+   "H._refuse": "fbfa3cf4791d8f17ab619618e9542775f71c18486f9f5b63b2d6293ceacf0a2e",
    "H._send_share": "0c56098d7a572e11164355a7ec8dccec7433efa411f2712ce3f5e52ac4c540b2",
    "_after_completion": "29039db0ccc146831ba7603159ac0a5fd034de0b6da3013ddceb83f046dd9b70",
    "_asav_time": "e3732a0ec970903603f3192f436815c4acd69a9a391797ba4ef7102ba5260642",
@@ -2348,6 +2556,7 @@
    "_editor_first_try": "22a8ebef7583e95f3d0524c7063355678431fca0e9cc1806a595c032753a579f",
    "_explore_change": "c920e09adf2e540fef02f5d8fbc14e75fa8b29b9bab8a0bf56e8cd12f4271d4e",
    "_file_sha": "961e3ae6358c65a601baf7ee92f56395b6f499bb234f7603a2249a0c939353ed",
+   "_file_url_path": "62b577a99cfb5ff40145ff50086396a874bbbfc74334ced64e57450cb6cd294e",
    "_holds": "c944ecb2206c79a503b429970018a508bf7366be540dc84d9456a6525b1a7a61",
    "_items_note": "d8e00e0ceb0ba5558a7964758bedae0ef080383f813062c4a8937d0c01e20467",
    "_key_waits": "dc8f10406c87d3e54643cd016727282da48b73601f703467ec250d280b139704",
@@ -2388,7 +2597,8 @@
    "_tz_from": "0bf802c95f349ce04d6c4289adb30cf46b94ba3fe986a223a2bc702d87c4c1d8",
    "_tz_sessions": "8cd66154865181231e00d112cf3e7b32f16124298ff9464197b1d114d332621a",
    "_whose": "0c448d7a06c7d2b83ccbcaad3a0de920d0a021a30021f1d1f50cb96f2699a084",
-   "_write_config": "017b679d616bc70e84eeb1ac3a5835d5307377a8056ca6bd5f3375fc2946afc1",
+   "_write_config": "ae4bec3a721e605779a724e90c5b852ec3400d20b566a50e5cb9cdd3c4720b18",
+   "curl_run": "3ac64b0211ca1f2340ef37a0ae289c0da5491665239c1628088f6956eaef6917",
    "download_old": "e1bdea91e7f7835b1e4b416b5a46dfcd7082e7fe2a2e33a132fc7afb433f2512",
    "garlic_down_now": "33ef3c1a9a760a38d282e7428adb9d39344232f93bd2e5fe24f3c03a83bd41af",
    "garlic_fail": "6f4395b09c3dae89c55f85ae25722b808321c73efd1ae8dfc00c5aef2cab5947",
@@ -2398,6 +2608,11 @@
    "ipv6_on": "15d3294ed236db25386ec34f173c84c097872ffcf8f831518b1152fc8826e47b",
    "ipv6_view": "50cc6ce7e4aaf993836ba599664a216059992e910cce0a98efde7752bda8b0fb",
    "job_backup_restore": "527096ebc71e65004f7142759de76c2db94965ee2f0866229002bb8a7556a041",
+   "keep_private": "41c116f6fbf1cae66f9ea929b4c63c530395b21ce521f388e1a9ce54b9820881",
+   "linux_documents": "ed85541ee46dc37303cea2b463d4f14aa64c70d1bf12f983b1190e2ab8562a7c",
+   "linux_ipv4s": "4bee90bba1f3818d7ef8e4a31d805d338fa0e5371f38ea16137b846fb0150872",
+   "linux_pick_folder": "6a2ec6a88d9f89450e6fdbdcec0b4246f0698555a820baea589f249537f70c81",
+   "linux_ports_ok": "487c68072e81d785329cc15289e04ddd11db38e1978023644d956acac61d4d70",
    "mark_took": "a6fbaef294dc7ce1adf4f6306c444c44aebf6b606c88508d4a34044d0cdaa311",
    "menu_info": "63ccb55e82589086ddef832c406639ef6e182cb082ba7da8457736540bd56c5c",
    "menu_time": "cda331901d84228d98646add334fe915c9431532bbf093dc34430c1c7cc34cc4",
@@ -2407,6 +2622,7 @@
    "note_ipv6_need": "8e8c6e763e2b3faf23277d503dcd699ce7f382ae665891ebba5afbb7a4f617ac",
    "note_took": "60c08e03d2baa805ef7e351cc2b314f7dbfc52650a449218867f6524a8b70640",
    "outfit_studio_read": "a5c83db57d7f85321ab0c23353684e10fe86900aae12af2c889620406764f21d",
+   "port_of_other_user": "728615b4edba3f82c3e929c26c451ae7c5fd9b103a8a47656a015da0122bae5e",
    "ps5_tz_guess": "912a2980f89b09f1caae304262994e660aafac6d58d01d6fc65f1ca74bc0b628",
    "safe_backup": "f0e92659aed9ca80ed22067c8fb3f4100a31e865ff02151dd881eb64b8c3024c",
    "safe_backups": "c6750c7ef07f10df715de7769374b4d71b2b0db377076c858285386496ee8bbe",
@@ -2527,6 +2743,7 @@
    ],
    [
     "import json, os, sys, zlib, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac",
+    "import same_user",
     "import completion as completion_tab",
     "try:",
     "import sgpics                         # 2026-12-10: pictures of clothes shown from savegarage.dev (engine/sgpics.py; the switch is there)",
@@ -2548,10 +2765,38 @@
     "import stage3d                        # 2026-12-10 Trial: Outfit studio's 3D stage, Save Garage's models (engine/stage3d.py)",
     "except ImportError:",
     "stage3d = None",
+    "LINUX = sys.platform.startswith('linux')",
+    "if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS",
+    "_xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)",
+    "GT_DIR = (Path(_xdg) if os.path.isabs(_xdg) else Path.home() / '.config') / 'garlic-transfer'",
+    "OTHER_USER = ('This GTA VI Save Editor is running for another user account of this computer, and it answers only the '",
+    "'programs of that user. Close it in that account first, then start your own copy (or start yours on another '",
+    "'port: GSE_PORT=46607). If no other account uses this computer, a security program may be passing the page '",
+    "'on: then start the editor with GSE_ANY_USER=1.')",
+    "OTHER_USER_PAGE = ('<!doctype html><meta charset=\"utf-8\"><title>GTA VI Save Editor</title><body style=\"margin:0;display:grid;'",
+    "'place-items:center;min-height:100vh;background:#07060d;color:#f2f0fb;font:15px/1.6 Segoe UI,system-ui,sans-serif\">'",
+    "'<div style=\"max-width:440px;text-align:center;padding:24px\"><h1 style=\"font-size:22px;margin:0 0 8px\">'",
+    "'This editor belongs to another user</h1><p style=\"color:#a29fbd;margin:0\">' + OTHER_USER +",
+    "'</p></div></body>').encode('utf-8')",
+    "OTHER_PORT = ('Another user account of this computer has a program on port %(port)d (maybe their own GTA VI Save Editor). '",
+    "'For your safety this editor does not open it. Close it in that account first, or start this editor on '",
+    "'another port: GSE_PORT=%(next)d. If no other account uses this computer, a security program may be in '",
+    "'between: then start the editor with GSE_ANY_USER=1.')",
+    "SECRET_HEADERS = ('x-worker-key:', 'x-job-token:')",
+    "PROXY_ENV = ('http_proxy', 'https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY')",
+    "if os.name == 'posix':",
+    "garlic.subprocess = GarlicRuns()",
     "LOGIN = {'status': None, 'code': None, 'url': None, 'error': None, 'replaced': None, 'approved': False}",
     "LOGIN_RUN = {'n': 0}",
     "KEY_NOT_KEPT = 'The key could not be saved on this PC. Check the free disk space, then try again.'",
     "KEY_BUSY = 'A task is still running with the key you have now. Wait until it is done, then change the key.'",
+    "LINUX_PORTS = ('Linux does not let this app listen on ports 1004-1006, and the PS5 sends to them. Allow it once: run   '",
+    "'sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1004   in a terminal, then try again. '",
+    "'./start.sh can set it for good. More in docs/LINUX.md.')",
+    "PORT_DENIED = re.compile(r\"^(?:\\[dt\\] )?(?:PermissionError|Pairing stopped \\(PermissionError\\)|\\[ddp\\] UDP \\d+ is in use): \\[Errno 13\\] [^:']*$\")",
+    "LINUX_NO_DIALOG = ('No folder dialog could be opened on this PC. Install one (sudo apt install zenity), or type the folder '",
+    "'path into the box.')",
+    "NO_DISPLAY = re.compile(r'\\b(?:cannot|could not|unable to|failed to) (?:open|connect to|init)\\w*(?: the)? (?:display|x server|server)\\b', re.I)",
     "GARLIC_DOWN_MSG = ('GarlicSaves (the service that makes the key for every PS5 transfer) is down right now: its server answers with '",
     "'an error. This is not your PC or Astra XO. Wait a few minutes, then try again.')",
     "KEY_NONE = re.compile(r'connection closed after 0/40 bytes')",
@@ -2597,6 +2842,27 @@
     "'.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.wasm': 'application/wasm'}",
     "PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/garlic_login_cancel', '/api/open_credit',",
     "'/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info', '/api/ipv6_on'}"
+   ]
+  ],
+  "garlic.py": [
+   [],
+   [
+    "import same_user"
+   ]
+  ],
+  "main.py": [
+   [],
+   [
+    "if FROZEN and sys.platform.startswith('linux'):",
+    "# 2026-12-12, the built Linux app: PyInstaller's starter points LD_LIBRARY_PATH at the app's own libraries, and every",
+    "# program the app starts would get that too: the system's curl (GarlicSaves), the browser, the folder dialog. They",
+    "# need the system's libraries, so the value from before the start (LD_LIBRARY_PATH_ORIG) comes back. This app itself",
+    "# keeps its libraries (they are found already), and a helper (this app again, --mod) sets its own when it starts.",
+    "_orig = os.environ.get('LD_LIBRARY_PATH_ORIG')",
+    "if _orig is not None:",
+    "os.environ['LD_LIBRARY_PATH'] = _orig",
+    "else:",
+    "os.environ.pop('LD_LIBRARY_PATH', None)"
    ]
   ],
   "money.py": [

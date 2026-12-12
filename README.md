@@ -10,13 +10,13 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-1.0.3-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-1.0.4-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
 
 [![PS5](https://img.shields.io/badge/PS5-no%20jailbreak-1f1530?style=flat-square)](#how-it-works)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-1f1530?style=flat-square)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-1f1530?style=flat-square)](#requirements)
 [![Languages](https://img.shields.io/badge/languages-10-1f1530?style=flat-square)](#faq)
 [![Auto update](https://img.shields.io/badge/updates-automatic-1f1530?style=flat-square)](#how-to-use)
 [![License](https://img.shields.io/badge/license-GPL--3.0-1f1530?style=flat-square)](LICENSE)
@@ -39,7 +39,7 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 <td align="center" width="25%">🛡️<br><b>Your save is backed up</b><br><sub>every time, one button puts it back</sub></td>
 <td align="center" width="25%">🎮<br><b>Nothing on the PS5</b><br><sub>no jailbreak, uses the PS5's own Data Transfer</sub></td>
 <td align="center" width="25%">✅<br><b>Checked before upload</b><br><sub>every edited save is read back and tested</sub></td>
-<td align="center" width="25%">🌐<br><b>10 languages</b><br><sub>Windows and macOS, auto updates</sub></td>
+<td align="center" width="25%">🌐<br><b>10 languages</b><br><sub>Windows, macOS and Linux, auto updates</sub></td>
 </tr>
 </table>
 
@@ -198,7 +198,7 @@ gold plating + camo, all 62 cheats, criminal profile **Professional**, locked re
 
 ## Requirements
 
-- Windows 10 or 11, or macOS
+- Windows 10 or 11, macOS ([guide](docs/MACOS.md)) or Linux ([guide](docs/LINUX.md))
 - PS5 with GTA VI (PPSA01547 or PPSA38500), current firmware, no jailbreak
 - PC and PS5 on the same router, and an internet connection
 - A free GarlicSaves account: log in once from the editor (your own login; no shared key)

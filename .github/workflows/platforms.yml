@@ -1,0 +1,207 @@
+# Runs the editor on GitHub's own Linux and macOS machines (free for a public repository): the launcher start.sh, the
+# page server, the tests that need no PS5, and a build of the Mac and Linux apps that is then started once.
+# On a push or a pull request nothing is published: the built apps stay with the run (Artifacts) for the owner to look at.
+# When a release is published (the owner's release script), and only when every check here passed, the three apps
+# (Linux, Mac with an Apple chip, Mac with an Intel chip) are added to that release as Trial downloads. The Windows app
+# of the release is not touched (the job only adds files named GTA6SaveEditor-<version>-...). A run that failed can be
+# started again from the Actions page ("Re-run all jobs"): it replaces those three files.
+# What it can not check: a real PS5. Pairing, download and upload need a person with a console.
+# To try a change before it reaches main (start.sh updates users from main): push it to a branch named test/...
+name: Mac and Linux
+
+on:
+  push:
+    branches: [main, 'test/**']
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: "Run from source: ${{ matrix.os }}, Python ${{ matrix.python }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: system }     # the Python Ubuntu installs itself, as in docs/LINUX.md
+          - { os: ubuntu-24.04, python: '3.11' }      # the oldest Python the guides allow
+          - { os: ubuntu-latest, python: '3.13' }
+          # On a Mac start.sh takes the newest Python it finds (GitHub's machines have Homebrew's), so the entry for the
+          # oldest Python makes .venv itself; start.sh then keeps it. The 3.14 entry lets start.sh make .venv (with 3.14,
+          # or with a newer Python when the machine has one).
+          - { os: macos-latest, python: '3.11', venv: premade }
+          - { os: macos-latest, python: '3.14' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.python != 'system'
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: "Ubuntu: install what docs/LINUX.md names"
+        if: matrix.python == 'system'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3 python3-venv curl git
+      - name: "Linux: allow the PS5 ports, the way docs/LINUX.md says"
+        if: runner.os == 'Linux'
+        run: |
+          echo "first port for normal users before: $(cat /proc/sys/net/ipv4/ip_unprivileged_port_start)"
+          echo 'net.ipv4.ip_unprivileged_port_start=1004' | sudo tee /etc/sysctl.d/90-astraxo.conf
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=1004
+          python3 -c "import socket; s = socket.socket(); s.bind(('127.0.0.1', 1004)); print('a normal user may listen on port 1004 now')"
+      - name: "Started with sudo: the launcher refuses, and makes nothing as root"
+        run: |
+          if sudo ./start.sh --no-update > sudo.log 2>&1; then cat sudo.log; echo "start.sh ran with sudo"; exit 1; fi
+          cat sudo.log
+          grep -q 'without sudo' sudo.log
+          [ ! -e .venv ]
+          [ ! -e data ]
+          [ -z "$(find . -user root -print -quit)" ]
+      - name: "macOS, the oldest Python: .venv made with it before the launcher runs"
+        if: matrix.venv == 'premade'
+        run: python${{ matrix.python }} -m venv .venv
+      # The editor asks garlicsaves.com once at its start whether it can be reached (one plain request per job, no account).
+      - name: "Start with the launcher (it makes .venv and installs requirements.txt)"
+        run: |
+          python3 --version
+          GSE_PORT=18606 GSE_NO_OPEN=1 ./start.sh --no-update > start.log 2>&1 &
+          echo $! > editor.pid
+          ok=0
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:18606/api/ping > ping.json 2>/dev/null; then ok=1; break; fi
+            sleep 2
+          done
+          cat start.log
+          cat ping.json || true
+          [ "$ok" = "1" ]
+          grep -q 'gta6-save-editor' ping.json
+          curl -fsS http://127.0.0.1:18606/ | grep -q 'app.js'
+          curl -fsS http://127.0.0.1:18606/api/state > state.json
+          python3 -c "import json; s = json.load(open('state.json')); print('GarlicSaves reachable from here:', s.get('network'))"
+          kill "$(cat editor.pid)" || true
+      - name: "The .venv of this entry runs the Python the entry names"
+        if: ${{ matrix.python != 'system' && (runner.os != 'macOS' || matrix.venv == 'premade') }}
+        run: |
+          .venv/bin/python -c "import sys; v = '%d.%d' % sys.version_info[:2]; print('.venv runs Python', v); sys.exit(0 if v == '${{ matrix.python }}' else 'this entry is for Python ${{ matrix.python }}')"
+      - name: "macOS, .venv made by start.sh: it runs the Python the entry names, or a newer one of the machine"
+        if: ${{ runner.os == 'macOS' && matrix.venv != 'premade' }}
+        run: |
+          .venv/bin/python -c "import sys; want = tuple(int(n) for n in '${{ matrix.python }}'.split('.')); print('.venv runs Python %d.%d' % sys.version_info[:2]); sys.exit(0 if sys.version_info[:2] >= want else 'this entry is for Python ${{ matrix.python }} or newer')"
+      - name: "Linux: the editor sees that the ports are allowed, and reads the network cards"
+        if: runner.os == 'Linux'
+        run: |
+          .venv/bin/python -c "import sys; sys.path.insert(0, 'engine'); import app; assert app.LINUX and app.linux_ports_ok(), 'ports not allowed'; cards = [c for c in app.local_ipv4s() if not c[0].startswith('127.')]; print('cards:', cards); assert cards, 'no network card read'"
+      - name: "Tests that need no PS5 (the Linux and Mac parts, the launcher in a sandbox, the page server)"
+        shell: bash
+        run: .venv/bin/python -I engine/test_platforms.py | tee platforms.log
+      # Ports 1001-1003 are still closed for a normal user (start.sh opens 1004 and up): the upload helper, started as the
+      # editor starts it, is refused by Linux itself there, and the editor must name that. The check must not be skipped here.
+      - name: "Linux: the refused-port check ran against the real system"
+        if: runner.os == 'Linux'
+        run: grep '^PASS Linux, a port the system really refuses' platforms.log
+      - name: "Page self-test"
+        run: node ui/selftest.cjs
+
+  build:
+    name: "Build the app: ${{ matrix.file }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ubuntu-24.04, not 22.04: GitHub is taking its 22.04 machines away (gone in April 2027). An app built on 24.04
+          # starts on Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40 and newer (glibc 2.39). Older systems run from
+          # source with ./start.sh.
+          - { os: ubuntu-24.04, file: linux-x86_64, cpu: x86_64 }
+          - { os: macos-15, file: mac-apple-chip, cpu: arm64 }       # Macs with an M1 chip or newer
+          # GitHub's last Intel Mac machines (until about autumn 2027). After that, Intel Macs run from source.
+          - { os: macos-15-intel, file: mac-intel, cpu: x86_64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: "Build"
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then ./build_mac.sh; else ./build_linux.sh; fi
+      - name: "The built app is for the CPU of this entry"
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            got=$(lipo -archs build_out/dist/GTA6SaveEditor.app/Contents/MacOS/GTA6SaveEditor)
+          else
+            got=$(uname -m)
+            file build_out/dist/GTA6SaveEditor/GTA6SaveEditor | grep -q 'x86-64'
+          fi
+          echo "built for: $got"
+          case " $got " in *" ${{ matrix.cpu }} "*) ;; *) echo "this entry is for ${{ matrix.cpu }}"; exit 1 ;; esac
+      - name: "The built app starts and answers"
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            APP=build_out/dist/GTA6SaveEditor.app/Contents/MacOS/GTA6SaveEditor
+          else
+            APP=build_out/dist/GTA6SaveEditor/GTA6SaveEditor
+          fi
+          GSE_PORT=18607 GSE_NO_OPEN=1 "$APP" > app.log 2>&1 &
+          echo $! > app.pid
+          ok=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18607/api/ping > ping.json 2>/dev/null; then ok=1; break; fi
+            sleep 2
+          done
+          cat app.log || true
+          cat ping.json || true
+          [ "$ok" = "1" ]
+          grep -q 'gta6-save-editor' ping.json
+          curl -fsS http://127.0.0.1:18607/ | grep -q 'app.js'
+          kill "$(cat app.pid)" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: GTA6SaveEditor-${{ matrix.file }}
+          path: |
+            build_out/dist/GTA6SaveEditor-mac.zip
+            build_out/dist/GTA6SaveEditor-linux-*.tar.gz
+          if-no-files-found: error
+          overwrite: true               # "Re-run all jobs" makes the same artifact again
+
+  release:
+    name: "Add the Mac and Linux apps to the release (Trial)"
+    if: github.event_name == 'release'
+    needs: [run, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write                   # this job only: it adds files to the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false    # the token that may add files is not left in .git
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          path: dl
+      - name: "Name the files by the editor's version and add them to the release"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          v=$(sed -n "s/^VERSION = '\([0-9][0-9.]*\)'.*/\1/p" engine/app.py | head -n 1)
+          [ -n "$v" ] || { echo "engine/app.py has no VERSION line"; exit 1; }
+          mkdir up
+          cp dl/GTA6SaveEditor-linux-x86_64/GTA6SaveEditor-linux-x86_64.tar.gz "up/GTA6SaveEditor-$v-linux-x86_64.tar.gz"
+          cp dl/GTA6SaveEditor-mac-apple-chip/GTA6SaveEditor-mac.zip "up/GTA6SaveEditor-$v-mac-apple-chip.zip"
+          cp dl/GTA6SaveEditor-mac-intel/GTA6SaveEditor-mac.zip "up/GTA6SaveEditor-$v-mac-intel.zip"
+          ls -l up
+          gh release upload "$TAG" up/* --clobber --repo "$GITHUB_REPOSITORY"

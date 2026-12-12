@@ -661,10 +661,21 @@ def t_no_adapters(old, new, oracle, app):
           'V2 dt_source\'s main() catches ValueError around serve_command: the helper lives on')
     # V3 psutil where the helper runs: requirements.txt (a run from source) and every build script's hidden imports
     req = (ROOT / 'requirements.txt').read_text('utf-8')
-    scripts = {n: (ROOT / n).read_text('utf-8') for n in ('build_mac.sh', 'build.bat', 'update_app.ps1')}
+
+    def build_text(name):
+        # 2026-12-10 (Linux support): build_mac.sh and build_linux.sh run tools/build_unix.sh, which holds the one list
+        # for both (HIDDEN='...') and gives every name in it to --hidden-import. For them: that list, written out.
+        t = (ROOT / name).read_text('utf-8') if (ROOT / name).is_file() else ''
+        if re.search(r'(?m)^exec /bin/sh tools/build_unix\.sh "\$@"$', t):
+            u = (ROOT / 'tools' / 'build_unix.sh').read_text('utf-8')
+            m = re.search(r"(?m)^HIDDEN='([^']*)'$", u)
+            loop = re.search(r'for m in \$HIDDEN; do\s+set -- "\$@" --hidden-import "\$m"\s+done', u)
+            t = ' '.join('--hidden-import ' + x for x in m.group(1).split()) if m and loop else ''
+        return t
+    scripts = {n: build_text(n) for n in ('build_mac.sh', 'build_linux.sh', 'build.bat', 'update_app.ps1')}
     missing = [n for n, t in scripts.items() if not re.search(r"--hidden-import['\"]?,?\s*['\"]?psutil\b", t)]
     check(re.search(r'(?m)^psutil\b', req) and not missing, 'V3 psutil: in requirements.txt and hidden-imported by build_mac.sh, '
-          'build.bat and update_app.ps1', missing)
+          'build_linux.sh, build.bat and update_app.ps1', missing)
     # V4 app.py: such a PS5 that does not come over IPv4 either: the upload waits on, with hint no_ipv6 (IPv6 has to be on)
     seen = []
 
