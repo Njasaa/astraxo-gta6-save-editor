@@ -6440,7 +6440,10 @@
     // Choose shows every download of the user (swap.older), not Favorites or Pick several, and keeps a swap made in it.
     // Review 2: every way the guide ends goes through restoreEnd (Save Swap shows only the newest download again)
     if (action === 'restoreOpen') { localError = null; dismissedError = errorKey(); view = 'restore'; openDd = ''; pickConsole = false; render(); if (state?.console) void loadAux('swap'); return; }
-    if (action === 'restoreDownload') { restoreOn = 'on'; restoreSwap = restoreFail = null; view = ''; editAgain = false; void perform('download').then(()=>{ if (restoreOn && localError?.action === 'download') { restoreEnd(); restoreFail = localError; render(); } }); return; }
+    // The last check of 1.0.3 (2026-12-12): its Download drops changes not uploaded yet (prepared, or typed and not prepared), so
+    // with any it asks first, the question of Download from my PS5 (cmDownload). Cancel sends nothing: the guide and the
+    // changes stay as they were. No changes: no question. Its lines (Save Swap, the Upload page) have no Download
+    if (action === 'restoreDownload') { if ((state?.readyToUpload || changeCount() > 0) && !window.confirm('Download from your PS5 now? Changes you have not uploaded yet are dropped.')) return; restoreOn = 'on'; restoreSwap = restoreFail = null; view = ''; editAgain = false; void perform('download').then(()=>{ if (restoreOn && localError?.action === 'download') { restoreEnd(); restoreFail = localError; render(); } }); return; }
     if (action === 'restorePick') { if (restoreOn !== 'swapped') restoreOn = 'on'; restoreFail = null; view = ''; editAgain = !!state?.readyToUpload; swapOpen = true; swap.pick = ''; swap.older = 'restore'; swap.tab = ''; swap.multi = false; render(); void loadAux('swap').then(()=>document.querySelector?.('#swap-box')?.scrollIntoView?.({block:'start',behavior:'smooth'})); return; }
     if (action === 'restoreHide') { restoreEnd(); render(); return; }
     if (action === 'swapUser') { swap.older = false; swap.clean = false; swap.user = el.dataset.user || ''; swap.showAll = false; swap.tab = swap.delAll = ''; render(); return; }   // picking a source hides the others again

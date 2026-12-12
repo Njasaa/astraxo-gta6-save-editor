@@ -5707,10 +5707,10 @@ async function restoreRealChecks() {
 
   // review 2: after the guide's Download, "Into" is the newest save of that download (the new save of step 1), not a save the
   // page had picked before (syncDraft keeps a pick while its file is still there); the swap goes into the new save
-  { const withNew = () => { const s = S('edit'), n = clone(s.slots[0]);
-      Object.assign(n, {file:'sdimg_SAVEDATASARC0003', subtitle:'Prologue', revision:'200', gameSaved:1796999000, menuSaved:1796999500, modified:false, changes:[]});
-      s.slots = [...s.slots, n]; s.slots.forEach(x=>{ delete x.swappedFrom; x.modified = false; x.changes = []; }); return s; };
-    const r = await page(S('edit'), engineOf(()=>[NEW, OLD], (url, body, r) => url === '/api/swap' ? running(r, 3, 'patch', 'patching') : undefined));
+  const withNew = () => { const s = S('edit'), n = clone(s.slots[0]);   // the state after the guide's Download: step 1's new save (Prologue) is the newest
+    Object.assign(n, {file:'sdimg_SAVEDATASARC0003', subtitle:'Prologue', revision:'200', gameSaved:1796999000, menuSaved:1796999500, modified:false, changes:[]});
+    s.slots = [...s.slots, n]; s.slots.forEach(x=>{ delete x.swappedFrom; x.modified = false; x.changes = []; }); return s; };
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD], (url, body, r) => url === '/api/swap' ? running(r, 3, 'patch', 'patching') : undefined));
     await r.act('pickSlot', {value:'sdimg_SAVEDATASARC0002'});
     check(said(r.box()).includes('“Back to the Coast”'), 'Restore my saves (real transport): before the guide the page has “Back to the Coast” picked');
     await guideDownload(r, withNew());
@@ -5718,6 +5718,59 @@ async function restoreRealChecks() {
     check(into.includes('Prologue') && !into.includes('Back to the Coast'), 'Restore my saves (real transport): after its Download, “Into” is the newest save (step 1’s new save), not the save picked before');
     await r.pick('old-1'); await r.tap('[data-action="swap"]');
     check(r.posted('/api/swap').at(-1)?.body.slot === 'sdimg_SAVEDATASARC0003', 'Restore my saves (real transport): the save picked goes into the new save'); }
+  // The last check of 1.0.3 (2026-12-12): "Into" changed at the top after the guide's Download (step 3: "if not, choose it at the
+  // top of the page") stays when the guide is opened again and Choose pressed: the swap goes into the save the user picked
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD], (url, body, r) => url === '/api/swap' ? running(r, 3, 'patch', 'patching') : undefined));
+    const into = () => said(r.root.querySelector('#swap-box .swap-end.into')), fresh = () => into().includes('Fresh Start') && !/Autosave|Prologue/.test(into());
+    await guideDownload(r, withNew());
+    check(into().includes('Prologue') && !into().includes('Fresh Start'), 'Restore my saves (real transport): after its Download “Into” is the new save (Prologue)');
+    await r.tap('[data-action="ddToggle"][data-dd="save"]'); await r.tap('[data-action="pickSlot"][data-value="sdimg_SAVEDATASARC0001"]');
+    check(fresh(), 'Restore my saves (real transport): the user picks another save at the top (Fresh Start): “Into” names it');
+    await r.tap('#nav-restore'); await r.tap('[data-action="restorePick"]');
+    check(fresh(), 'Restore my saves (real transport): the guide opened again, Choose keeps the save the user picked as “Into” (Fresh Start), not the newest');
+    await r.pick('old-1'); await r.tap('[data-action="swap"]');
+    check(r.posted('/api/swap').at(-1)?.body.slot === 'sdimg_SAVEDATASARC0001', 'Restore my saves (real transport): the save picked goes into the save the user picked (sdimg_SAVEDATASARC0001)'); }
+
+  // The last check of 1.0.3 (2026-12-12): its Download drops changes not uploaded yet, so with any (prepared, or typed and not
+  // prepared) it asks first, with the question of Download from my PS5 (cmDownload). Cancel: no download asked for, the guide
+  // stays as it was (its Download, nothing under way) and so do the changes; OK: the download runs and the guide goes on. No
+  // changes: no question. window.confirm is a stub here: it counts the questions and gives the answer the check chooses
+  const DROP_ASK = 'Download from your PS5 now? Changes you have not uploaded yet are dropped.';
+  const askStub = (r, answer) => { const q = []; r.sandbox.confirm = m => { q.push(m); return answer(); }; return q; };
+  const guideAsIs = r => r.head().includes(EN.restoreTitle) && r.has('[data-action="restoreDownload"]') && !r.has('[data-action="restorePick"]') && !r.has('.mission-steps .done');
+  // the page draws a state only when it changed (acceptState): one more log line makes it draw what it holds now, not a drawing left over
+  const redraw = async r => { const c = clone(r.cur()); c.job = {...c.job, log:[...(c.job?.log || []), {t:1795400000, m:'Still here'}]}; r.set(c); await r.poll(); };
+  { let yes = false;
+    const r = await page(prepared(), engineOf(()=>[NEW, OLD])), q = askStub(r, () => yes);
+    await r.tap('[data-action="editAgain"]');   // Back to edit: the edit page, its changes prepared (Go to upload is on it)
+    const kept = () => r.head().includes(EN.editTitle) && r.has('.prepared-note') && r.has('[data-action="toUpload"]');
+    check(kept(), 'Restore my saves (real transport): changes prepared, not uploaded: the edit page notes them');
+    await r.tap('#nav-restore'); await r.tap('[data-action="restoreDownload"]');
+    check(q.length === 1 && q[0] === DROP_ASK, 'Restore my saves (real transport): changes prepared, not uploaded: the guide’s Download asks first, with the question of Download from my PS5');
+    await redraw(r);
+    check(!r.posted('/api/download').length && guideAsIs(r), 'Restore my saves (real transport): Cancel: no download asked for; the guide stays as it was (its Download, nothing under way), also when the page draws again');
+    await r.tap('[data-action="closeView"]');
+    check(kept(), 'Restore my saves (real transport): Cancel, then Back: the edit page, the changes still prepared');
+    await r.act('cmDownload');
+    check(q.length === 2 && q[1] === q[0] && !r.posted('/api/download').length, 'Restore my saves (real transport): Download from my PS5 asks the very same question');
+    yes = true; await r.tap('#nav-restore'); await r.tap('[data-action="restoreDownload"]');
+    check(q.length === 3 && r.posted('/api/download').length === 1 && r.cur().job?.kind === 'download', 'Restore my saves (real transport): OK: the guide’s Download runs');
+    const d = S('edit'); d.job = job(r.cur().job.id, 'download', 'done', 'ready'); r.set(d); await r.poll();
+    check(r.box() && said(r.box()).includes(EN.restoreBanner), 'Restore my saves (real transport): that download done: Save Swap with the restore line, as with no changes'); }
+  { let yes = false;
+    const r = await page(S('edit'), engineOf(()=>[NEW, OLD])), q = askStub(r, () => yes);
+    const typed = r.root.querySelector('[data-money="inv:0:329"]'); typed.value = '25,000,000'; r.dispatch('input', typed);
+    const kept = () => r.root.querySelector('[data-money="inv:0:329"]')?.value === '25,000,000' && said(r.doc.getElementById('change-count')).includes('1 change ready');
+    check(kept(), 'Restore my saves (real transport): an amount typed, not prepared yet (1 change ready)');
+    await r.tap('#nav-restore'); await r.tap('[data-action="restoreDownload"]'); await redraw(r);
+    check(q.length === 1 && q[0] === DROP_ASK && !r.posted('/api/download').length && guideAsIs(r), 'Restore my saves (real transport): changes typed, not prepared: the guide’s Download asks too; Cancel: nothing sent, the guide as it was');
+    await r.tap('[data-action="closeView"]');
+    check(kept(), 'Restore my saves (real transport): Cancel, then Back: the amount typed is still there (1 change ready)');
+    yes = true; await r.tap('#nav-restore'); await r.tap('[data-action="restoreDownload"]');
+    check(q.length === 2 && r.posted('/api/download').length === 1, 'Restore my saves (real transport): OK: the guide’s Download runs'); }
+  { const r = await page(S('edit'), engineOf(()=>[NEW, OLD])), q = askStub(r, () => false);
+    await r.tap('#nav-restore'); await r.tap('[data-action="restoreDownload"]');
+    check(!q.length && r.posted('/api/download').length === 1, 'Restore my saves (real transport): no changes waiting: the guide’s Download asks nothing and downloads'); }
 
   // review 2: its swap made with Pick several (swap_many) is its swap too: the Upload page's last step
   { const r = await page(S('edit'), engineOf(()=>[NEW, OLD], (url, body, r) => url === '/api/swap_many' ? running(r, 64, 'patch', 'patching') : undefined));
@@ -5738,7 +5791,7 @@ async function restoreRealChecks() {
     const rows = r.root.querySelectorAll('.restore-list li').map(said);
     check(said(r.root.querySelector('.restore-found')).includes(EN.restoreFound.replace('{n}', 2)) && rows.length === 2, 'Restore my saves (real transport): the guide counts a save kept in two downloads once');
     check(rows[0].includes('Prologue') && rows[1].includes('My best run') && !rows.some(x=>x.includes('Good Save 80%')), 'Restore my saves (real transport): the guide lists the newest first (a ★ on an older save does not put it first), with the user’s own name for a save'); }
-  console.log('PASS: 1.0.3 Restore my saves (real transport): Download, Save Swap with every download, the swap, the last step, the upload; after an upload or an old download a Download first; Close, Back, a failed Download and another PS5 end it; no PS5, not paired; no story save; Add a folder. Review 2: steps 1-2 done only after its own Download; “Into” the new save; Pick several; Save Swap back to the newest download; its list.');
+  console.log('PASS: 1.0.3 Restore my saves (real transport): Download, Save Swap with every download, the swap, the last step, the upload; after an upload or an old download a Download first; Close, Back, a failed Download and another PS5 end it; no PS5, not paired; no story save; Add a folder. Review 2: steps 1-2 done only after its own Download; “Into” the new save; Pick several; Save Swap back to the newest download; its list. The last check of 1.0.3: its Download asks first when changes wait (Cancel: nothing changes; none: no question); Choose keeps the save the user picked as “Into”.');
 }
 
 // 0.4.0 catalog (notes\contract-0.4.0.md): the Vehicles tab (phone list beside the Garage copies), Weapons with parts and
