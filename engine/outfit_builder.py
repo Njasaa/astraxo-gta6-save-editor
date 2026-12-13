@@ -22,6 +22,13 @@ POST /api/outfit_studio {slot, who} (app.outfit_studio_read) keeps everything en
                      pic    the stem of OUR picture (GET /pic/g/<stem>.webp): this colour's, else its style's
                      sg     this build may ask savegarage.dev for a picture (GET /pic/sg/<who>/<id>.webp; it can still be missing)
                      allow  why is unverified_garment or unowned_garment, and the Outfit editor's allowUnwritten lets it through
+                            (2026-12-13, Trial: a costume or mission piece, the page marks it "Costume · Trial"): Save
+                            Garage's check gives only 'unwritten_garment' with it, and our own check (app._oe_guard) lets
+                            it in with it too. A piece that check keeps out gets its reason instead, never allow: one made
+                            for the other body 'not_compatible' (so no colour), one only an owner can wear and the
+                            character does not own 'hides_outfit'
+                     name   (2026-12-13, with allow only) the piece's own name where it says more than its style's ("Police duty belt",
+                            a colour of "Operation Savage Glory military belt"): the page finds it by that name and shows it
           never a colour made for the other character's body, nor (2026-12-11) one no console has shown on the character
           (neon_outfits.not_shown: the Outfit editor refuses it, not_shown)
   outfits all 11 outfit places in the save's order: slot, pos, name, label, flag, kits [[id, state]], listed (false: the game's
@@ -254,6 +261,14 @@ def _name(label):
     return ST._model_name(re.sub(r',\s*(style|colour|variant) \d+.*$', '', label or ''), '')
 
 
+def _own_name(h, label, style):
+    """A colour's own name when it has a word its style's name has not (a model number and an open bracket left out), else
+    None: 'Police duty belt' in the style 'Operation Savage Glory military belt'."""
+    n = _NAME.get(h) or re.sub(r', model \d+$', '', re.sub(r'\s*\([^()]*$', '', _name(label) or '')).strip()
+    words = lambda x: set(re.findall(r'\w+', x.lower()))
+    return n if n and not re.search(r'costume piece$|^piece\b', n, re.I) and words(n) - words(style) else None
+
+
 def _not_clothes(h, label):
     if h in items.TRY_ON:
         return False
@@ -266,7 +281,9 @@ _STATIC = {}
 
 def static(nth):
     """Character nth's styles, worked out once: {'tiles': [{k, name, cat, sub, words, npc, by, find, ids, slot (guessed from
-    its kind, hex or None)}], 'look': {id: _look}, 'own': {id: our catalogue's row}}."""
+    its kind, hex or None)}], 'look': {id: _look}, 'own': {id: our catalogue's row}, 'other': ids of the tiles made for the
+    other character's body, 'only': ids of the tiles only an owner can wear, 'names': {id: its own name, where that says
+    more than its style's} (the three 2026-12-13: build's colour)}."""
     if nth in _STATIC:
         return _STATIC[nth]
     who = WHO[nth]
@@ -344,7 +361,17 @@ def static(nth):
                 t['slot'] = ST._hex(max(n, key=n.get))
                 break
     tiles.sort(key=lambda t: (re.sub(r'\W+', ' ', t['name']).strip().lower(), t['k']))
-    _STATIC[nth] = {'tiles': tiles, 'look': look, 'own': own}
+    # 2026-12-13 (Trial, costume pieces): the pieces the Outfit editor's own check (app._oe_guard) keeps out of a place with
+    # Allow, whatever Save Garage's check says there: one made for the other character's body (lookcodes.body_of, the game's
+    # own name of it: Lucia's nine piercings of Jason's model, piercinginv..._mr1_) and one only an owner can wear
+    # (neon_outfits.owner_only: body armour). build() never offers one of them with Allow (colour). lookcodes costs about
+    # 0.3 s once (its sharecodes): here, with the rest of what is worked out once
+    import lookcodes
+    every = [h for t in tiles for h in t['ids']]
+    other = frozenset(h for h in every if lookcodes.body_of(int(h, 16)) not in (None, who))
+    only = frozenset(h for h in every if N.owner_only(int(h, 16), nth))
+    names = {h: n for t in tiles for h in t['ids'] for n in [_own_name(h, look[h]['label'], t['name'])] if n}
+    _STATIC[nth] = {'tiles': tiles, 'look': look, 'own': own, 'other': other, 'only': only, 'names': names}
     return _STATIC[nth]
 
 
@@ -454,11 +481,17 @@ def build(b, nth, d=None, r=None):
                 why = 'garment_dropped'
         e = {'id': h, 'state': st, 'tone': L['tone'], 'rgb': L['rgb'], 'why': why}
         row = S['own'].get(h) or {}
+        allow = why in ('unverified_garment', 'unowned_garment') and h not in DROPPED and ev.garment(g, int(st, 16), allow=True) == ['unwritten_garment']
+        # 2026-12-13 (Trial, costume pieces): allow only where the Outfit editor's own check lets it in with Allow too
+        # (app._oe_guard, lookcodes.stays_out): else that check's reason, as it would refuse it on saving
+        if allow and h in S['other'] and g not in ev.states and g not in ev.story_states:
+            e['why'], allow = 'not_compatible', False          # made for the other body (the game never put it on this one)
+        elif allow and h in S['only'] and h not in owned:
+            e['why'], allow = 'hides_outfit', False            # only an owner can wear it: shown with that reason
         flags = {'code': row.get('code'), 'pic': L['pic'], 'guess': L['guess'], 'owned': h in owned, 'worn': h in worn,
                  'story': bool(row.get('story')) or g in M.STORY_GARMENTS, 'watch': g in M.LUXURY_WATCHES,
-                 'trial': bool(row.get('trial')) or h in items.TRY_ON, 'sg': h in sg,
-                 'allow': why in ('unverified_garment', 'unowned_garment') and h not in DROPPED
-                 and ev.garment(g, int(st, 16), allow=True) == ['unwritten_garment']}
+                 'trial': bool(row.get('trial')) or h in items.TRY_ON, 'sg': h in sg, 'allow': allow,
+                 'name': allow and S['names'].get(h)}
         e.update((k, x) for k, x in flags.items() if x)
         return e
 

@@ -23,7 +23,7 @@
   // what belongs to one save: another save (reset) starts it again
   const blank = () => ({data:[null, null], idx:[null, null], sel:['now', 'now'], hist:[[], []], pick:[new Map(), new Map()], checks:new Map(), run:null, hide:[new Set(), new Set()],
     paste:{text:'', busy:false, res:null}, msg:null, place:null, pop:null, menu:'', cols:'', peek:'', lit3d:''});
-  const S = {n:0, cat:'all', sub:'', q:'', owned:false, page:1, adv:false, how:false, want:null, wish:'', then:'', forSave:null, h:null, root:null,
+  const S = {n:0, cat:'all', sub:'', q:'', owned:false, costume:false, page:1, adv:false, how:false, want:null, wish:'', then:'', forSave:null, h:null, root:null,
     stage:null, stage3d:null, el3d:null, failed3d:false, key3d:'', hid3d:'', names3d:new Map(), miss3d:[], sim3d:[], thumbs:new Map(), seen3d:null,
     box:new Map(), bare:new Set(), lit:null, bar:null, barSize:null, ...blank()};
   // the page's line icons by category and kind; by body place for the flat board
@@ -127,13 +127,13 @@
     const map = new Map(), pos = new Map(), key = new Map(), tiles = d.tiles || [];
     tiles.forEach((t, i)=>{ pos.set(t, i); for (const v of t.v) map.set(v.id, {t, v}); key.set(t, [t.v.every(v=>v.why) ? 1 : 0, t.v.some(v=>hasPic(h, n, v)) ? 0 : 1]); });
     const order = [...tiles].sort((a, b)=>{ const x = key.get(a), y = key.get(b); return x[0] - y[0] || x[1] - y[1] || a.name.localeCompare(b.name); });
-    S.idx[n] = {d, map, pos, order, hay:null};
+    S.idx[n] = {d, map, pos, order, hay:null, cos:tiles.some(t=>t.v.some(v=>v.allow))};   // cos: the save has costume pieces (the chip)
     return map;
   }
   const cardId = (n, t) => `ost-c${n}-${S.idx[n].pos.get(t)}`, vOf = (h, n, id) => index(h, n).get(id)?.v || null;
   function info(h, n, id) {
     const x = index(h, n).get(id), d = S.data[n]?.d;
-    if (x) return {id, name:x.t.name, tone:x.v.tone || null, slot:x.t.slot || null, place:x.t.place || 'extras', cat:x.t.cat, sub:x.t.sub, pic:x.v.pic || null, sg:!!x.v.sg, code:x.v.code || null, v:x.v, t:x.t};
+    if (x) return {id, name:x.t.name, own:x.v.name || null, tone:x.v.tone || null, slot:x.t.slot || null, place:x.t.place || 'extras', cat:x.t.cat, sub:x.t.sub, pic:x.v.pic || null, sg:!!x.v.sg, code:x.v.code || null, v:x.v, t:x.t};
     const p = d?.pieces?.[id] || d?.others?.[id];
     return {id, name:p?.name || `Piece ${id}`, tone:p?.tone || null, slot:p?.slot || null, place:p?.place || 'extras', cat:p?.cat || 'other', sub:p?.sub || 'more', pic:p?.pic || null, sg:!!p?.sg, code:null, v:null, t:null};
   }
@@ -371,6 +371,7 @@
     if (v.why === 'stall_locked') return `<span class="tag warn">${h.icon('lock')}${h.esc(h.t('ostLocked'))}</span>`;
     if (k === 'story') return `<span class="tag story">${h.esc(h.t('ostStory'))}</span>`;
     if (k === 'watch') return `<span class="tag">${h.esc(h.t('ostWatch'))}</span>`;
+    if (v.allow) return `<span class="tag trial costume">${h.esc(costumeTag(h))}</span>`;   // 2026-12-13 (Trial): the card's own words
     return v.why === 'unknown_state' || v.why === 'untested_state' ? `<span class="tag">${h.esc(h.t('ostNotTested'))}</span>` : '';
   }
   // 2026-12-11 review (save-safety-3): "Wear it now" goes on top of what the character wears now (the single-piece path keeps
@@ -680,21 +681,24 @@
     if (X.hay?.lang !== lang) X.hay = {lang, map:new Map()};
     let y = X.hay.map.get(t);
     if (!y) X.hay.map.set(t, y = {t:norm([t.name, X.d.cats?.find(c=>c.id === t.cat)?.n, X.d.subs?.[t.cat]?.find(s=>s.id === t.sub)?.n, catName(h, t.cat), t.sub === 'more' ? '' : subName(h, t.sub), ...(t.words || []), ...(t.find || []), ...(t.by || [])].join(' ')),
-      v:new Map(t.v.map(v=>[v.id, norm(`${v.id} ${v.tone || ''} ${(String(v.tone || '').toLowerCase().match(/[a-z]+/g) || []).map(w=>TONE_WORDS[w] || '').join(' ')}`)]))});
+      v:new Map(t.v.map(v=>[v.id, norm(`${v.id} ${v.tone || ''} ${(String(v.tone || '').toLowerCase().match(/[a-z]+/g) || []).map(w=>TONE_WORDS[w] || '').join(' ')}`)])), own:new Map(t.v.filter(v=>v.name).map(v=>[v.id, norm(v.name)]))});
     return y;
   }
   // every word must fit: its style, or one of its colours (that colour is then the one the card shows). A word starts a word of
-  // the name ("tan" is not in "standard"); when that finds nothing at all, anywhere in it
+  // the name ("tan" is not in "standard"); when that finds nothing at all, anywhere in it. A costume colour's own name (own)
+  // counts only by a word its style has not: "gloves" still shows the style's normal colour, "police duty belt" the belt
   const fits = (text, w, loose) => loose || /[^\x00-\x7f]/.test(w) ? text.includes(w) : ` ${text}`.includes(` ${w}`);
   function view(h, n, d) {
     index(h, n);
-    const X = S.idx[n], words = norm(S.q).split(' ').filter(Boolean).map(w=>w.replace(/^0x(?=[0-9a-f]{4,8}$)/, '')), key = [words.join(' '), S.owned, h.t('oec_tops'), h.t('oes_jackets')].join('|');
+    const X = S.idx[n]; if (!X.cos) S.costume = false;   // no costume piece in this save: no chip, so no filter either
+    const words = norm(S.q).split(' ').filter(Boolean).map(w=>w.replace(/^0x(?=[0-9a-f]{4,8}$)/, '')), key = [words.join(' '), S.owned, S.costume, h.t('oec_tops'), h.t('oes_jackets')].join('|');
     if (X.view?.key !== key) {
       const tone = new Map(), pass = loose => X.order.filter(t=>{
         if (S.owned && !t.v.some(v=>v.owned)) return false;
+        if (S.costume && !t.v.some(v=>v.allow)) return false;   // 2026-12-13 (Trial): "Costume pieces", styles with one
         if (!words.length) return true;
-        const H = hay(h, n, t), hits = x => words.filter(w=>fits(H.v.get(x.id), w, loose)), rest = words.filter(w=>!fits(H.t, w, loose));
-        const of = rest.length ? t.v.filter(x=>rest.every(w=>hits(x).includes(w))) : t.v; if (!of.length) return false;
+        const H = hay(h, n, t), hits = x => words.filter(w=>fits(H.v.get(x.id), w, loose) || (H.own.has(x.id) && !fits(H.t, w, loose) && fits(H.own.get(x.id), w, loose))), rest = words.filter(w=>!fits(H.t, w, loose));
+        const vs = S.costume ? t.v.filter(v=>v.allow) : t.v, of = rest.length ? vs.filter(x=>rest.every(w=>hits(x).includes(w))) : vs; if (!of.length) return false;
         const v = of.reduce((a, b)=>hits(b).length > hits(a).length ? b : a); if (hits(v).length) tone.set(t, v.id);   // the colour asked for
         return true; });
       let list = pass(false); if (!list.length && words.length) list = pass(true);
@@ -747,21 +751,24 @@
       + h.button(P.busy ? h.t('ostChecking') : where, 'ostApply', 'primary small-btn ost-apply', off || P.busy || !to)
       + `<span class="ost-code-b">${b(h.t('shcCopy'), 'ostCopy', glyph('copy'), !c.t.kits.length)}${free ? (freePlace(h, n) && c.t.kits.length ? b(h.t('ostCopyFree'), 'ostCopyNow', h.icon('plus')) : '') : b(h.t('ostEmpty'), 'ostEmpty', h.icon('trash'), !busy(c.t))}</span>${res}</div>`;
   }
-  // the small words on a card's picture, never over its name
+  // the small words on a card's picture, never over its name. 2026-12-13 (Trial; the owner: "add the missing pieces to the
+  // studio outfit"): a costume or mission piece (the engine's allow: nobody can own it, the place's "Allow it" lets it in)
+  // says so, "Costume · Trial", where it said "Trial" only; every other card as before
+  const costumeTag = h => `${h.t('ostCostumeTag')} · ${h.t('trialTag')}`, costumeHow = (h, n) => h.tv('ostCostumeHow', {who:h.who[n], button:h.t('ostAllow')});
   function marks(h, v) {
     const tag = (cls, text) => `<span class="bx-tag ${cls}">${text}</span>`;
     return tag('wearing', h.icon('check') + h.esc(h.t('ostWorn')))   // always there, shown while it is on: a click adds no element
       + (v.why === 'stall_locked' ? tag('warn', h.icon('lock') + h.esc(h.t('ostLocked'))) : v.story && !v.owned ? tag('story', h.esc(h.t('ostStory')))
         : v.watch && !v.owned ? tag('', h.esc(h.t('ostWatch'))) : '')   // 2026-12-11 review (save-safety-2): the Clothing tab's Hideout watch tag
       + (v.why === 'unknown_state' || v.why === 'untested_state' ? tag('', h.esc(h.t('ostNotTested'))) : '')
-      + (v.trial || v.allow ? tag('trial', h.esc(h.t('trialTag'))) : '');
+      + (v.allow ? tag('trial costume', h.esc(costumeTag(h))) : v.trial ? tag('trial', h.esc(h.t('trialTag'))) : '');
   }
   // the colours of a style: round dots under the name; "+8" opens all of them over the card
   function dots(h, n, t, cur, on, dis) {
     if (t.v.length < 2) return '';
     const open = S.cols === t.v[0].id, few = open || t.v.length <= DOTS + 1, list = few ? t.v : t.v.slice(0, DOTS);
     if (!list.includes(cur)) list[DOTS - 1] = cur;   // the shown colour always has its dot
-    const dot = v => `<button type="button" class="ost-swatch${v.id === cur.id ? ' on' : ''}${v.why && !v.allow ? ' off' : ''}${on.has(v.id) ? ' worn' : ''}" style="--sw:${toneColour(v)}" data-action="ostPut" data-id="${h.esc(v.id)}" title="${h.esc(v.tone || t.name)}" aria-label="${h.esc([t.name, v.tone].filter(Boolean).join(', '))}" aria-pressed="${on.has(v.id)}" ${dis}></button>`;
+    const dot = v => `<button type="button" class="ost-swatch${v.id === cur.id ? ' on' : ''}${v.why && !v.allow ? ' off' : ''}${on.has(v.id) ? ' worn' : ''}" style="--sw:${toneColour(v)}" data-action="ostPut" data-id="${h.esc(v.id)}" title="${h.esc(v.allow ? [v.name, v.tone, costumeTag(h)].filter(Boolean).join(' · ') : v.tone || t.name)}" aria-label="${h.esc([t.name, v.name, v.tone, v.allow && costumeTag(h)].filter(Boolean).join(', '))}" aria-pressed="${on.has(v.id)}" ${dis}></button>`;
     const n_ = h.esc(h.tv('ostColours', {n:t.v.length}));
     const more = few && !open ? '' : `<button type="button" class="ost-sw-more" data-action="ostCols" data-id="${h.esc(t.v[0].id)}" aria-expanded="${open}" aria-label="${n_}">${open ? h.icon('x') : '+' + (t.v.length - DOTS)}</button>`;
     return `<div class="ost-sw${open ? ' open' : ''}" role="group" aria-label="${n_}">${open ? more : ''}${list.map(dot).join('')}${open ? '' : more}</div>`;
@@ -769,12 +776,14 @@
   // one style: the whole card is the button (bx-hit), its dots stand above it. It shows the colour that is on, the one pointed
   // at, picked last or searched for, else the first that can be saved
   function card(h, n, t, on) {
-    const worn = t.v.find(v=>on.has(v.id)), cur = worn || t.v.find(v=>v.id === S.pick[n].get(t.k)) || t.v.find(v=>v.id === S.idx[n].view?.tone.get(t)) || t.v.find(v=>!v.why) || t.v[0];
+    const worn = t.v.find(v=>on.has(v.id)), vs = S.costume ? t.v.filter(v=>v.allow) : t.v;   // the filter: the card never goes to a normal colour, but to the one that is on
+    const cur = worn || vs.find(v=>v.id === S.pick[n].get(t.k)) || vs.find(v=>v.id === S.idx[n].view?.tone.get(t)) || (S.costume && vs[0]) || t.v.find(v=>!v.why) || t.v[0];
     const v = t.v.find(x=>x.id === S.peek) || cur, off = t.v.every(x=>x.why && !x.allow), dis = h.blocked() ? 'disabled' : '', x = {...v, cat:t.cat, sub:t.sub, place:t.place};
-    const label = [t.name, v.tone, worn ? h.t('ostWorn') : v.owned ? h.t('ostOwned') : ''].filter(Boolean).join(', '), tip = v.why && !v.allow ? why(h, n, v.why) : t.by?.length ? h.tv('ostByWho', {list:t.by.join(', ')}) : '';
+    const by = t.by?.length ? h.tv('ostByWho', {list:t.by.join(', ')}) : '';   // a costume piece: how it is saved, then who wears it
+    const label = [t.name, v.name, v.tone, worn ? h.t('ostWorn') : v.owned ? h.t('ostOwned') : ''].filter(Boolean).join(', '), tip = v.why && !v.allow ? why(h, n, v.why) : v.allow ? [costumeHow(h, n), by].filter(Boolean).join(' ') : by;
     return `<div class="ost-card bx-card${worn ? ' on' : ''}${off ? ' off' : ''}${worn && popped(worn.id) ? ' pop' : ''}" id="${cardId(n, t)}"><button type="button" class="ost-card-main bx-hit" data-action="ostPut" data-id="${h.esc(cur.id)}" aria-pressed="${!!worn}" aria-label="${h.esc(label)}" ${dis}${tip ? ` title="${h.esc(tip)}"` : ''}></button>`
       + `<span class="ost-card-pic bx-pic">${pict(h, n, x, true)}<span class="ost-card-marks">${marks(h, v)}</span>${v.owned ? `<span class="bx-mark ok" title="${h.esc(h.t('ostOwned'))}" aria-hidden="true">${h.icon('check')}</span>` : ''}<span class="ost-off" aria-hidden="true">${h.esc(h.t('ostTapOff'))}</span></span>`
-      + `<b class="bx-name">${h.esc(t.name)}</b><small class="bx-note"><span>${h.esc(v.tone || kindText(h, t))}</span>${t.v.length > 1 ? `<i>${h.esc(h.tv('ostColours', {n:t.v.length}))}</i>` : ''}</small>${dots(h, n, t, cur, on, dis)}</div>`;
+      + `<b class="bx-name">${h.esc(t.name)}</b><small class="bx-note${v.name ? ' own' : ''}"><span>${h.esc([v.name, v.tone].filter(Boolean).join(' · ') || kindText(h, t))}</span>${t.v.length > 1 ? `<i>${h.esc(h.tv('ostColours', {n:t.v.length}))}</i>` : ''}</small>${dots(h, n, t, cur, on, dis)}</div>`;
   }
   const lookId = (n, l) => `ost-l${n}-${S.data[n].d.looks.indexOf(l)}`;
   const lookOn = (h, n, l) => kitsEq(cur(h, n).t.kits, l.kits);
@@ -798,13 +807,17 @@
     if (S.sub && !subs.includes(S.sub)) S.sub = '';
     const chip = (id, name, c) => `<button type="button" class="bx-chip${S.sub === id ? ' on' : ''}${c ? '' : ' none'}" data-action="ostSub" data-sub="${id}" aria-pressed="${S.sub === id}">${h.esc(name)} <small>${c}</small></button>`;
     const subRow = subs.length > 1 && (here.length || S.sub) ? `<div class="ost-subs" role="group" aria-label="${h.esc(h.t('ostLayers'))}">${chip('', h.t('ostAll'), here.length)}${subs.map(s=>chip(s, subName(h, s), here.filter(t=>t.sub === s).length)).join('')}</div>` : '';
+    // 2026-12-13 (Trial): "Costume pieces", beside "Owned only" when the save has one: only the styles with a costume or
+    // mission piece, each card on it, and a line that says how such an outfit is saved
+    const cos = !looks && S.idx[n].cos ? `<button type="button" class="bx-chip ost-cos${S.costume ? ' on' : ''}" data-action="ostCostume" aria-pressed="${S.costume}">${h.esc(h.t('ostAllowAll'))}<em class="trial-chip">${h.esc(h.t('trialTag'))}</em></button>` : '';
     const top = `<div class="bx-top ost-top" id="ost-top"><label class="bx-search">${h.icon('search')}<input class="ost-q" id="ost-q" type="search" placeholder="${h.esc(find)}" aria-label="${h.esc(find)}" autocomplete="off" spellcheck="false" value="${h.esc(S.q)}"></label>`
-      + (looks ? '' : `<button type="button" class="bx-chip ost-own${S.owned ? ' on' : ''}" data-action="ostOwned" aria-pressed="${S.owned}"><i class="ost-ok" aria-hidden="true">${h.icon('check')}</i>${h.esc(h.t('ostOwnedOnly'))}</button>`) + subRow + `</div>`;
-    const wrap = html => `<div class="ost-main" id="ost-main">${top}${html}</div>`, more = left => left > 0 ? h.moreBtn(h.tv('ostShowMore', {n:left}), 'ostMore') : '';
+      + (looks ? '' : `<button type="button" class="bx-chip ost-own${S.owned ? ' on' : ''}" data-action="ostOwned" aria-pressed="${S.owned}"><i class="ost-ok" aria-hidden="true">${h.icon('check')}</i>${h.esc(h.t('ostOwnedOnly'))}</button>`) + cos + subRow + `</div>`;
+    const how = !looks && S.costume ? `<p class="muted small ost-hint ost-cos-how" id="ost-cos-how">${h.esc(costumeHow(h, n))}</p>` : '';
+    const wrap = html => `<div class="ost-main" id="ost-main">${top}${how}${html}</div>`, more = left => left > 0 ? h.moreBtn(h.tv('ostShowMore', {n:left}), 'ostMore') : '';
     const other = V.cats.filter(id=>id !== S.cat && id !== 'all' && id !== 'npc' && V.count[id]);
     const none = () => `<div class="ost-none bx-none">${h.icon('search')}<b>${h.esc(h.t('ostNoneTitle'))}</b><span>${h.esc(h.t('ostNone'))}</span>`
       + (V.words.length && other.length ? `<p class="ost-else"><span>${h.esc(h.t('ostElse'))}</span>${other.map(id=>`<button type="button" class="bx-chip" data-action="ostCat" data-cat="${id}">${h.icon(CAT_ICON[id])}${h.esc(catName(h, id))} <small>${V.count[id]}</small></button>`).join('')}</p>` : '')
-      + (V.words.length || S.owned || S.sub ? h.button(h.t('ostReset'), 'ostReset', 'row-btn') : '') + `</div>`;
+      + (V.words.length || S.owned || S.costume || S.sub ? h.button(h.t('ostReset'), 'ostReset', 'row-btn') : '') + `</div>`;
     const grid = html => `<div class="ost-grid bx-grid">${html}</div>`;
     if (looks) return wrap(V.looks.length ? `<p class="muted small ost-hint">${h.esc(h.t('ostLooksHint'))}</p>${head(catName(h, 'looks'), String(V.looks.length))}${grid(V.looks.slice(0, shown).map(l=>lookCard(h, n, l)).join(''))}${more(V.looks.length - shown)}` : none());
     // a search looks in every category: the open one first, what the others hold under it
@@ -823,10 +836,10 @@
     const c = cur(h, n), who = h.who[n], off = h.blocked() || isHid(c), eye = use3d(h), had = c.x || c.gone ? new Map(c.o.kits) : null;   // the hidden place: no piece off or back
     const rows = c.t.kits.map(([id])=>info(h, n, id)).sort((a, b)=>ORDER.indexOf(a.cat) - ORDER.indexOf(b.cat)), bare = rows.filter(noName), named = rows.filter(x=>!noName(x));
     const isNew = x => !!had && had.size > 0 && !had.has(x.id), inNow = new Set(rows.map(x=>x.id)), gone = had ? [...had.keys()].filter(id=>!inNow.has(id)).map(id=>info(h, n, id)) : [];
-    const text = x => [x.tone, kindText(h, x)].filter(Boolean).join(' · '), nameOf = x => noName(x) ? `${kindText(h, x)} ${x.id}` : x.name;
+    const text = x => [x.own, x.tone, kindText(h, x)].filter(Boolean).join(' · '), nameOf = x => noName(x) ? `${kindText(h, x)} ${x.id}` : x.name;
     const b = (action, x, label, ic, cls = '', more = '') => `<button type="button" class="ost-x ${cls}" data-action="${action}" data-id="${h.esc(x.id)}" aria-label="${h.esc(label)}" title="${h.esc(label)}" ${more}>${ic}</button>`;
     const row = x => { const no = noName(x), hid = S.hide[n].has(x.id), open = S.menu === x.id;
-      return `<li class="ost-look-row${no ? ' bare' : ''}${popped(x.id) ? ' pop' : ''}${hid ? ' hid' : ''}" data-id="${h.esc(x.id)}"><span class="ost-look-pic">${pict(h, n, x)}</span><span class="ost-look-t"><b>${h.esc(no ? kindText(h, x) : x.name)}</b><small>${isNew(x) ? `<em class="ost-new">${h.esc(h.t('ostNew'))}</em>` : ''}${h.esc(no ? h.tv('ostBareId', {id:x.id}) : text(x))}</small>${leftTag(h, x.v)}</span>`   // 2026-12-12: its tag under the name, so the buttons keep their line
+      return `<li class="ost-look-row${no ? ' bare' : ''}${popped(x.id) ? ' pop' : ''}${hid ? ' hid' : ''}" data-id="${h.esc(x.id)}"><span class="ost-look-pic">${pict(h, n, x)}</span><span class="ost-look-t"><b>${h.esc(no ? kindText(h, x) : x.name)}</b><small${x.own ? ' class="own"' : ''}>${isNew(x) ? `<em class="ost-new">${h.esc(h.t('ostNew'))}</em>` : ''}${h.esc(no ? h.tv('ostBareId', {id:x.id}) : text(x))}</small>${leftTag(h, x.v)}</span>`   // 2026-12-12: its tag under the name, so the buttons keep their line
         + (eye ? b('ostEye', x, h.tv(hid ? 'ostEyeShow' : 'ostEyeHide', {name:nameOf(x)}), hid ? h.icon('eyeoff') : glyph('eye'), hid ? 'lit' : '', `aria-pressed="${hid}"`) : '')
         + b('ostMenu', x, h.tv('ostMoreFor', {name:nameOf(x)}), glyph('more'), open ? 'lit' : '', `aria-expanded="${open}"`)
         + b('ostDel', x, h.tv('ostRemove', {name:nameOf(x)}), h.icon('x'), 'del', off ? 'disabled' : '')
@@ -869,7 +882,7 @@
     const c = cur(h, n), off = h.blocked(), x = c.x, f = x && faults(h, n, c.o.slot), bad = f?.bad || [], busy = !!f?.busy, total = h.oedit[0].size + h.oedit[1].size + (h.outs?.() || 0), others = blockedOutfits(h).filter(o=>o.who !== n || o.slot !== c.o?.slot), wait = checking(h);
     const state = busy ? ['busy', '', h.t('ostChecking')] : bad.length ? ['bad', 'alert', h.t('ostNotReady')] : x || c.gone ? ['ok', 'check', h.t('ostReady')] : total ? (others.length ? ['bad', 'alert', h.t('ostNotReady')] : ['ok', 'check', h.tv('ostInChanges', {n:total})]) : ['none', '', h.t('ostNothing')];
     const press = state[0] === 'ok' && !off && !wait && !others.length && (h.canPatch ? h.canPatch() : true);   // the bar's Prepare changes is on
-    const fix = p => { const i = p.id ? info(h, n, p.id) : null, v = i?.v, name = i ? (noName(i) ? `${kindText(h, i)} ${i.id}` : [i.name, i.tone].filter(Boolean).join(', ')) : '';
+    const fix = p => { const i = p.id ? info(h, n, p.id) : null, v = i?.v, name = i ? (noName(i) ? `${kindText(h, i)} ${i.id}` : [i.name, i.own, i.tone].filter(Boolean).join(', ')) : '';
       // 2026-12-12 (Trial): look_garment, a piece of another character's look the character has on (engine app._oe_look): the
       // engine says it only when "Allow" lets it in; such a piece mostly has no tile, and set() keeps allow for one without
       const can = !c.t.allow && (p.code === 'look_garment' ? !v || !!v.allow : p.id ? v?.allow && (!p.code || p.code === 'unowned_garment' || p.code === 'unverified_garment') : ALLOWED.includes(p.code) && c.t.kits.some(([id])=>vOf(h, n, id)?.allow)), line = p.text && (!p.code || !h.t('ostWhy_' + p.code)) ? p.text : p.code ? why(h, n, p.code) : h.t('ostNoAnswer');
@@ -1003,9 +1016,10 @@
       case 'ostCat': cat(CATS.includes(el.dataset.cat) ? el.dataset.cat : 'all'); return true;
       case 'ostPlace': cat(PLACE_CAT[el.dataset.place] || 'all'); return true;
       case 'ostSub': { const s = el.dataset.sub || ''; go({sub:s}); try { if (SUB_VIEW[s]) S.stage3d?.view?.(SUB_VIEW[s]); } catch { /* the stage's own problem */ } return true; }
-      case 'ostOwned': go({owned:!S.owned}); return true;
+      case 'ostOwned': go({owned:!S.owned, costume:false}); return true;
+      case 'ostCostume': go({costume:!S.costume, owned:false}); return true;   // nobody owns a costume piece: one filter or the other
       case 'ostMore': stopThumbs(); S.page++; draw(h, d ? pickParts(h) : null); return true;
-      case 'ostReset': go({q:'', owned:false, sub:''}); return true;
+      case 'ostReset': go({q:'', owned:false, costume:false, sub:''}); return true;
       case 'ostCols': {   // all colours of one card, over the card; a second press closes them
         const was = S.cols, ix = d ? index(h, n) : null, on = d && new Set(ids(h, n));
         if (!ix?.has(id)) return true;
@@ -1048,7 +1062,7 @@
       case 'ostPieceCode': if (HEX8.test(id || '')) void copyCode(h, '0x' + id.toUpperCase(), h.t('shcCopied')); return true;
       case 'ostShowIn': {   // the piece's own card, with all its colours
         const t = d && index(h, n).get(id)?.t; if (!t) return true;
-        S.menu = ''; stopThumbs(); Object.assign(S, {cat:t.cat, sub:'', q:'', owned:false, cols:'', peek:''});
+        S.menu = ''; stopThumbs(); Object.assign(S, {cat:t.cat, sub:'', q:'', owned:false, costume:false, cols:'', peek:''});
         const at = inCat(view(h, n, d).list, t.cat).indexOf(t); S.page = Math.max(1, Math.ceil((at + 1) / PAGE)); S.then = '#' + cardId(n, t);
         draw(h, [['#ost-look', lookPanel(h, n, d)], ...pickParts(h)]); return true;
       }

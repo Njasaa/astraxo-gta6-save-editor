@@ -82,14 +82,14 @@ sample = good[:4] + early[:2]
 check(len(sample) >= 3 and early, 'saves on this PC to test with (one before Thrillbillies among them)', (len(good), len(early)))
 
 KEYS = {'cats', 'subs', 'tiles', 'outfits', 'now', 'pieces', 'bare', 'tips', 'space', 'states', 'ways'}
-FLAGS = {'code', 'pic', 'guess', 'owned', 'worn', 'story', 'watch', 'trial', 'sg', 'allow'}
+FLAGS = {'code', 'pic', 'guess', 'owned', 'worn', 'story', 'watch', 'trial', 'sg', 'allow', 'name'}
 CODES = {None, 'unknown_state', 'unverified_garment', 'unowned_garment', 'hides_outfit', 'garment_dropped', 'story_garment', 'stall_locked', 'hideout_watch'}
 DROPPED = {'%08x' % g for g in garmentdrops.DROPPED}
 OUTFIT = 'cbe62f7c'
 rnd = random.Random(1157)
 tmp = tempfile.mkdtemp(prefix='osb-test-')
 real_find, real_log = app._find_slot, app.log
-fresh, cached, size, checked, allowed, added, reasons = [], [], 0, 0, 0, {}, collections.Counter()
+fresh, cached, size, checked, allowed, guarded, added, reasons = [], [], 0, 0, 0, 0, {}, collections.Counter()
 B.static(0), B.static(1)                          # once for the app's whole run; the save's own part is timed below
 try:
     app.log = lambda m: None
@@ -135,6 +135,10 @@ try:
             check(not bad, 'B. %s: every colour has id, state, tone, rgb and why, its flags only when they say something' % at, bad[:5])
             bad = [t['k'] for t in d['tiles'] if t.get('pic') and any('pic' in v for v in t['v']) or not t.get('pic') and t['v'][0].get('pic') and len({v.get('pic') for v in t['v']}) == 1]
             check(not bad and any(t.get('pic') for t in d['tiles']) and any('pic' in v for t in d['tiles'] for v in t['v']), 'B. %s: a picture all colours of a style share stands on the style once, others on their colour' % at, bad[:5])
+            words = lambda x: set(re.findall(r'\w+', x.lower()))      # 2026-12-13: a costume colour's own name, only where it says more
+            bad = [(t['name'], v['id'], v['name']) for t in d['tiles'] for v in t['v'] if 'name' in v
+                   and (not v.get('allow') or not words(v['name']) - words(t['name']) or re.search(r'[0-9a-f]{8}', v['name']) or v['name'].count('(') != v['name'].count(')'))]
+            check(not bad, 'B. %s: only a costume colour has a name of its own, one that says more than its style\'s' % at, bad[:5])
             names = {v['id']: B._name(v['name']) for m in old['models'] for v in m['v']}     # each piece's own name of today, less its colour
             same = sum(names[h] == vs[h][0]['name'] for h in names if h in vs)
             check(same >= 0.98 * len(names), 'B. %s: the tiles have the names the pieces have today (%d of %d)' % (at, same, len(names)),
@@ -158,6 +162,19 @@ try:
                     ok = int(h, 16) in money.LUXURY_WATCHES and h not in c['owned']
                 elif v['why'] == 'garment_dropped':
                     ok = h in DROPPED
+                elif v['why'] == 'hides_outfit' and own != ['hides_outfit']:
+                    # 2026-12-13 (Trial, costume pieces): Save Garage's check would let it in with allowUnwritten, our own
+                    # (app._oe_guard) does not: only an owner can wear it, and the character does not own it
+                    one = {who: {'slots': {slot: {'kits': [[h, v['state']]], 'label': OUTFIT, 'allowUnwritten': True}}}}
+                    try:
+                        app._oe_guard(OE, b, one)
+                        says = None
+                    except app._oe()[1] as e:        # SaveError
+                        says = str(e)
+                    ok = own[:1] in (['unowned_garment'], ['unverified_garment']) and h not in c['owned'] \
+                        and neon_outfits.owner_only(int(h, 16), nth) and says == 'hides_outfit' \
+                        and ev.garment(int(h, 16), int(v['state'], 16), allow=True) == ['unwritten_garment']
+                    guarded += 1
                 else:
                     ok = v['why'] == (own[0] if own else None)
                 if not ok or not v['why'] and (h in DROPPED or h not in c['owned'] and int(h, 16) in money.STORY_GARMENTS | set(money.LUXURY_WATCHES)):
@@ -230,6 +247,7 @@ finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
 check(checked >= 200 and allowed >= 20, 'C. pieces asked one by one: %d, %d of them with allow' % (checked, allowed))
+check(guarded, 'C. costume pieces only an owner can wear, shown with our own check\'s reason (hides_outfit): %d' % guarded)
 check(all(reasons[k] for k in (None, 'unknown_state', 'unverified_garment', 'unowned_garment', 'hides_outfit', 'story_garment', 'stall_locked', 'hideout_watch')),
       'C. every reason was seen in these saves', dict(reasons))
 check(added and all(n >= 400 and total > 2700 for n, total in added.values()), 'B. more clothes than today: (added, all) %s' % added)

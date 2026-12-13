@@ -1778,3 +1778,18 @@ for (const [id, c] of Object.entries({
     restoreNonePhone:'На этом ПК нет ваших сохранений. Есть копия в папке или ZIP? Добавьте её кнопкой «Добавить папку» в редакторе на ПК. С PS Plus копия может быть и в облачном хранилище PS Plus.',
     scenarios:{restore_saves:'Вернуть мои сохранения · Инструкция',restore_saves_none:'Вернуть мои сохранения · На ПК ничего нет',restore_saves_edit:'Вернуть мои сохранения · Выбор сохранения',restore_saves_upload:'Вернуть мои сохранения · Передача'}}
 })) { const {scenarios, ...rest} = c; Object.assign(window.UI_COPY[id], rest); Object.assign(window.UI_COPY[id].scenarios, scenarios); }
+// 2026-12-13 (Trial; the owner: "add the missing pieces to the studio outfit"): the Outfit editor's costume and mission pieces
+// (ui/outfit-studio.js: a card's tag and its row in the outfit, the "Costume pieces" filter, which is ostAllowAll's words).
+// ostCostumeTag: the card's word before " · Trial"; ostCostumeHow: {who} the character, {button} the words of its "Allow it" button
+for (const [id, c] of Object.entries({
+  en:{ostCostumeTag:'Costume',ostCostumeHow:'Costume and mission pieces: {who} can’t own them. To save an outfit with one, press “{button}” (Trial). The game may hide them.'},
+  zh:{ostCostumeTag:'戏服',ostCostumeHow:'戏服和任务单品：{who} 无法拥有。要保存带这类单品的服装，请按“{button}”（试用）。游戏可能不显示它们。'},
+  'zh-TW':{ostCostumeTag:'戲服',ostCostumeHow:'戲服和任務單品：{who} 無法擁有。要儲存帶有這類單品的服裝，請按「{button}」（試用）。遊戲可能不顯示它們。'},
+  ja:{ostCostumeTag:'衣装用',ostCostumeHow:'衣装用・ミッション用アイテム：{who} は持てません。これを含む衣装を保存するには「{button}」（お試し）を押してください。ゲームで表示されないことがあります。'},
+  ko:{ostCostumeTag:'코스튬',ostCostumeHow:'코스튬·미션 아이템은 {who}에게 줄 수 없어요. 이런 아이템이 있는 의상을 저장하려면 “{button}”(시험판)을 누르세요. 게임에서 안 보일 수 있어요.'},
+  es:{ostCostumeTag:'Disfraz',ostCostumeHow:'Piezas de disfraz y de misión: {who} no puede tenerlas. Para guardar un atuendo con una, pulsa «{button}» (Prueba). Puede que el juego las oculte.'},
+  'pt-BR':{ostCostumeTag:'Fantasia',ostCostumeHow:'Peças de fantasia e de missão: {who} não pode tê-las. Para salvar uma roupa com uma delas, aperte “{button}” (Teste). O jogo pode escondê-las.'},
+  de:{ostCostumeTag:'Kostüm',ostCostumeHow:'Kostüm- und Missionsteile: {who} kann sie nicht besitzen. Um ein Outfit damit zu speichern, drücke „{button}“ (Test). Das Spiel kann sie verstecken.'},
+  fr:{ostCostumeTag:'Costume',ostCostumeHow:'Pièces de costume et de mission : {who} ne peut pas les avoir. Pour enregistrer une tenue avec l’une d’elles, appuie sur « {button} » (Essai). Le jeu peut les masquer.'},
+  ru:{ostCostumeTag:'Костюм',ostCostumeHow:'Костюмные вещи и вещи из миссий: у {who} их быть не может. Чтобы сохранить наряд с такой вещью, нажмите «{button}» (Проба). Игра может их скрыть.'}
+})) Object.assign(window.UI_COPY[id], c);

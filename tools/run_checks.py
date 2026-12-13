@@ -47,6 +47,12 @@ def tail(text, lines=40):
     return '\n'.join(('    ' + r) for r in rows[-lines:])
 
 
+def fail_lines(text, below=40, most=30):
+    """The FAIL lines of a failed test above its last `below` lines (tail shows those): the checks that failed, by name."""
+    rows = [r for r in (text or '').rstrip().splitlines()[:-below] if re.match(r'\s*FAIL\b', r)]
+    return ''.join('    ' + r[:400] + '\n' for r in rows[:most]) + ('    ...\n' if rows else '')
+
+
 def empty_home(folder):
     """The environment for a run with an empty home folder, as on GitHub: Windows programs find the user's Documents
     and the editor's data through these variables. Astra XO's own variables (AXO_*) are left out too."""
@@ -136,7 +142,7 @@ def check_tests(names, jobs, timeout):
                 say('  ok    %-28s %4ds  %s' % (name, secs, summary[:90]))
             else:
                 say('  FAIL  %-28s %4ds  exit %s' % (name, secs, code))
-                failed.append('%s (exit %s):\n%s' % (name, code, tail(out, 40)))
+                failed.append('%s (exit %s):\n%s%s' % (name, code, fail_lines(out, 40), tail(out, 40)))
     if failed:
         return False, 'engine tests: %d of %d failed:\n\n%s' % (len(failed), len(names), '\n\n'.join(failed))
     return True, 'engine tests: all %d passed' % len(names)

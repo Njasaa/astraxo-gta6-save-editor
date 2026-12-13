@@ -99,7 +99,10 @@ NEW_MODULES = {
     # 2026-12-12: a colour a save keeps at another wardrobe slot (the armour vest in a locker) is a tile of its own at that
     # slot (_by_slot; test_outfit_builder B and H); faster first answer: the ways check only where there is a choice, and
     # the save's outfits read once for outfit_studio's part and ours (test_outfit_builder F)
-    'outfit_builder.py':'468a492afaec5e5783f572f09df228aabed287aed6e82eb36122fdb0443ca454',
+    # 2026-12-13 (Trial, costume pieces): allow only where the Outfit editor's own check lets the piece in with Allow too
+    # (static's 'other' and 'only'; no writer change), and a costume colour's own name (_own_name). Its own test:
+    # engine/test_studio_costume.py
+    'outfit_builder.py':'7e0dfa2954c6a8e12aad9ecc8f07195485f9de9f07a8927c637f7fd682b75930',
     # 2026-12-11 (Trial): outfit_studio.py also lists the story looks, the modded ones and the costumes of the Outfits page
     # (kinds 'story', 'modded', 'costume', the group of a story look); 'also' on a look: the numbers with the same clothes
     # 2026-12-11 (Trial, 1.57.0): a ready look leaves out the owner-only pieces the character does not own ('leftOut')

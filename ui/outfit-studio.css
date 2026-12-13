@@ -112,12 +112,14 @@
 .ost-look-t{flex:1 1 60px;min-width:0;display:flex;flex-direction:column;gap:1px}   /* 2026-12-12: 60 px (was 90): a row of the list beside the figure keeps its buttons on its line */
 .ost-look-t b{font:650 13.5px/1.25 var(--font-ui);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .ost-look-t small{color:var(--muted);font-size:12px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ost-look-t small.own{white-space:normal}   /* 2026-12-13: a costume piece's own name is never cut */
 .ost-look-row.bare .ost-look-t b{font-weight:500;color:var(--ink-2)}
 .ost-look-row.hid>.ost-look-pic,.ost-look-row.hid>.ost-look-t{opacity:.42}
 .ost-look-row.over{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)}
 .ost-new{margin-right:5px;padding:1.5px 5px;border-radius:5px;font:750 10px/1.2 var(--font-ui);font-style:normal;color:#06281c;background:var(--good)}
 .ost-look-row>.ost-x+.ost-x{margin-left:-2px}
 .ost-look-t>.tag{align-self:flex-start;min-height:19px;margin-top:3px;padding:0 5px;font-size:10px}   /* 2026-12-11 review: a piece Wear it now leaves out (Story, Locked, Hideout watch) */
+.ost-look-t>.tag.costume{color:#ffb3dc;background:rgba(255,120,190,.1);box-shadow:inset 0 0 0 1px rgba(255,120,190,.4)}   /* 2026-12-13 (Trial): a costume or mission piece, "Costume - Trial" */
 .ost-look-sub{display:flex;align-items:center;gap:7px;margin:12px 2px 6px;font:700 13.5px/1.2 var(--font-ui);color:var(--ink-2)}
 .ost-look-sub small{color:var(--muted);font-size:12px}
 .ost-look-row.gone{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
@@ -236,6 +238,7 @@
 .ost .ost-top{margin-bottom:12px;gap:8px}
 .ost .bx-search{flex-basis:200px}
 .ost .ost-own{padding:0 13px 0 11px}
+.ost .ost-cos .trial-chip{margin-left:7px}   /* 2026-12-13 (Trial): the "Costume pieces" filter */
 .ost-ok{flex:none;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;color:#04291b;background:var(--good)}
 .ost .ost-ok .ico{width:12px;height:12px;stroke-width:3.4}
 .ost-subs{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:5px}
@@ -265,6 +268,7 @@
 .ost .ost-card-marks .bx-tag.wearing{color:#06281c;background:var(--good)}
 .ost .bx-card:not(.on) .bx-tag.wearing{display:none}   /* always in the card, so a click adds no element */
 .ost .ost-card-marks .bx-tag:is(.story,.warn){color:#ffd58a}
+.ost .ost-card-marks .bx-tag.costume{color:#ffb3dc}   /* 2026-12-13 (Trial): "Costume - Trial" */
 .ost .ost-card-marks .bx-tag .ico{flex:none;width:10px;height:10px;stroke-width:3}
 .ost .bx-mark.ok{top:auto;right:7px;bottom:7px;width:20px;height:20px}
 .ost .bx-mark.ok .ico{width:12px;height:12px;stroke-width:3.4}
@@ -275,6 +279,7 @@
 .ost .bx-note{display:flex;align-items:baseline;gap:6px;margin:3px 9px 8px;font-size:12px}
 .ost .bx-note span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ost .bx-note i{flex:none;margin-left:auto;font-style:normal;color:var(--faint)}
+.ost .bx-note.own{flex-wrap:wrap;gap:2px 6px;white-space:normal}   /* 2026-12-13: a costume piece's own name ("Police duty belt") is never cut */
 .ost-sw{--dot:16px;position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:5px 4px;margin:auto 0 0;padding:0 9px 10px;pointer-events:none}   /* between the dots the card itself is clicked */
 .ost-sw>*,.ost-sw>:is(.ost-swatch,.ost-sw-more){pointer-events:auto}   /* 0.9.6: stronger than the all:unset of .ost-swatch and .ost-sw-more below, which gave them the pointer-events:none of .ost-sw, so every click on a colour fell through to the card (the owner, 2026-12-12: "i cant click colors") */
 .ost-swatch{all:unset;position:relative;flex:none;box-sizing:border-box;width:var(--dot);height:var(--dot);border-radius:50%;background:var(--sw);cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3),0 0 0 1px rgba(255,255,255,.42);transition:transform .16s var(--ease-spring),box-shadow .16s}

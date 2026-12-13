@@ -4,14 +4,17 @@ answers curl, scenario by scenario, and records every request.
 
   python engine/test_derive.py
 
-Not part of the build (nothing imports it). JOB_GAP, HEDGE_AFTER, the deadline and the pauses are shrunk so the whole
-run takes about two and a half minutes; the real values and the real curl command lines are checked at the end.
+Not part of the build (nothing imports it). JOB_GAP, HEDGE_AFTER, the deadline and the pauses are shrunk; the real values
+and the real curl command lines are checked at the end. The scenarios run on a clock of the test's own (Clock): the real
+curl, sockets and threads, but the time they take to start on a busy PC counts for nothing, so the result is the same on
+any PC. The whole run takes under a minute. Section 10 runs the same code once more on the real clock.
 Also covered: a second job only when a GarlicSaves helper took the first and is slow (statuses queued / running), asked
 about again right before it goes out; no job but the first while GarlicSaves recently turned a new job down, and an
 end at once when that lasts past the deadline; a refused read held 5 s at most and never into the last LAST_READ s;
 and the line each derive writes to keys.log (through app.py too, into a temp folder).
 """
-import hashlib, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time, types, uuid
+import contextlib, faulthandler, hashlib, itertools, json, math, os, re, select, shutil, socket, subprocess, sys, tempfile
+import threading, time, types, uuid
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 os.environ['NO_PROXY'] = '*'                # curl talks to the fake GarlicSaves directly, never through a proxy
@@ -28,8 +31,9 @@ REAL = {k: getattr(garlic, k) for k in NAMES}
 FAST = dict(REAL, JOB_GAP=0.8, HEDGE_AFTER=60, DERIVE_TIMEOUT=12, READ_CONNECT=1, READ_LIMIT=1.5, READ_LIMIT_MAX=3.5,
             RETRY_FIRST=0.3, RETRY_MAX=0.8, POLL_FIRST=0.2, POLL_MAX=0.4, LATE_JOB=0.5, GONE_SPAN=1.0, CALM_FIRST=0.8,
             CALM_STEP=0.4, CALM_MAX=1.6, LAST_READ=0.4, RATE_WINDOW=1, WAIT_MAX=5)
-EPS = 0.15                                      # s: timing slack (thread wake-ups, starting curl)
-SENT = 0.25                                     # s: a request may still arrive this long after a refusal: sent before it
+CURL_UP, CURL_DOWN = 0.03, 0.01                 # s of the test's clock: starting a curl, and reading its answer (a quick PC)
+EPS = 0.05                                      # s: timing slack (0.15 while the clock was the real one)
+SENT = 0.05                                     # s: a request may still arrive this long after a refusal: sent before it
 CLIENT, SERVER = os.urandom(16), os.urandom(16)
 FIELDS = {'operation': 'ppr_derive', 'client_value': CLIENT.hex(), 'server_value': SERVER.hex()}
 STALL_LINE = 'still waiting on the same key job'
@@ -52,6 +56,208 @@ def check(ok, name):
     (PASSED if ok else FAILED).append(name)
     if not ok:
         print('    FAIL', name, flush=True)
+
+
+# ---------------- the clock ----------------
+class Like:
+    """A module with some names of its own; every other name is the module's."""
+    def __init__(self, real, **own):
+        self.real = real
+        self.__dict__.update(own)
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+
+class Clock:
+    """The one clock of garlic.py (wear) and of the fake GarlicSaves. It stands still while anything works: a thread of
+    garlic.py, a curl, the fake GarlicSaves answering one. Once all of them wait, it goes on at once to the first moment
+    one of them waits for. So nothing here depends on how fast this PC is, and no time is spent waiting.
+
+    Why (2026-12-13): this test failed on GitHub's Windows PC now and then, 1 check of 1770 (its log cut off which one). On
+    the real clock every time measured here also held how long Windows took to start each curl: 0.03 s on a quiet PC, 0.2
+    to 0.5 s on one with all its cores busy (GitHub runs four tests at once on four). One curl 0.2 s late was enough: a
+    job sent JOB_GAP s after the one before, as it should be, arrived only 0.6 s after it when that one had been late; or
+    three "Job not found" spanned GONE_SPAN s where the plan has them closer together, and the job was dropped.
+
+    busy: how many work now. A thread of garlic.py counts from its start to its end, except while it waits (wait); the
+    thread of the fake GarlicSaves that answers a curl works in place of the garlic.py thread that waits for that curl."""
+    EPOCH = 1_795_400_000.0                         # time() = EPOCH + monotonic()
+    HANG = 120                                      # s, real: nothing moved that long: something hangs for good
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.t, self.busy, self.waits = 1000.0, 1, []       # busy: the test's own thread
+        self.threads, self.moves, self.taken = set(), 0, 0  # threads: garlic.py's, still running
+        self.calls, self.ids = {}, itertools.count(1)       # curl calls: when curl's own limit is, and whether it passed
+
+    def monotonic(self):
+        return self.t
+
+    def time(self):
+        return self.EPOCH + self.t
+
+    def sleep(self, seconds):
+        self.wait(seconds)
+
+    def wait(self, seconds=None, event=None):
+        """Waits until `event` is set (True) or `seconds` are over (False)."""
+        w = types.SimpleNamespace(event=event, set=None, go=threading.Event())
+        with self.lock:
+            if event is not None and event.on:
+                return True
+            if seconds is not None and seconds <= 0:
+                return False
+            w.due = math.inf if seconds is None else self.t + seconds
+            self.waits.append(w)
+            self._works(-1)
+        moves = -1
+        while not w.go.wait(self.HANG):
+            if moves == self.moves:
+                self.hangs()
+            moves = self.moves
+        return w.set
+
+    def _works(self, n):
+        """n more (or fewer) work now. None left: on to the next moment something waits for (call under lock)."""
+        self.busy += n
+        self.moves += 1
+        due = min((w.due for w in self.waits), default=math.inf)
+        if self.busy == 0 and due < math.inf:
+            self.t = max(self.t, math.ceil(due * 2 ** 20) / 2 ** 20)    # whole steps of 1 us: t + 30 - t is 30 exactly
+            for w in [w for w in self.waits if w.due <= self.t]:
+                self._wake(w, False)
+
+    def _wake(self, w, is_set):
+        """w goes on. It works from now on, not only once its thread really runs again (call under lock)."""
+        self.waits.remove(w)
+        self.busy += 1
+        self.moves += 1
+        w.set = is_set
+        w.go.set()
+
+    def works(self, n):
+        with self.lock:
+            self._works(n)
+
+    @contextlib.contextmanager
+    def aside(self):
+        """Around a call that waits outside this clock (a socket): the clock may go on meanwhile."""
+        self.works(-1)
+        try:
+            yield
+        finally:
+            self.works(1)
+
+    def hangs(self):
+        print('    FAIL the clock stands still: something waits for good (%d at work, %d waiting)' % (self.busy, len(self.waits)), flush=True)
+        faulthandler.dump_traceback(file=sys.stdout, all_threads=True)
+        sys.stdout.flush()
+        os._exit(1)
+
+    def wear(self, mod):
+        """garlic.py, the module `mod`, goes by this clock: its time, its threads and their events, its curl calls, and
+        the relay's wait for a connection. Other ways to wait are refused: the clock would not see the time they take."""
+        mod.time = Like(time, time=self.time, monotonic=self.monotonic, sleep=self.sleep)
+        def unknown(name):
+            def refuse(*a, **kw):
+                raise AssertionError('garlic.py waits with %s, which this clock does not know' % name)
+            return refuse
+        mod.threading = Like(threading, Event=ClockEvent, Thread=ClockThread,
+                             **{n: unknown('threading.' + n) for n in ('Condition', 'Semaphore', 'BoundedSemaphore', 'Barrier', 'Timer')})
+        mod.select = Like(select, select=lambda r, w, x, t=None: select.select(r, w, x, 0) if t == 0 else unknown('select.select')())
+        mod.socket = Like(socket, socket=Listener)
+        if not isinstance(mod.subprocess, Like):
+            run = mod.subprocess.run
+            mod.subprocess = Like(mod.subprocess, run=lambda cmd, **kw: self.curl(run, cmd, **kw))
+
+    def off(self, mod):
+        """`mod` goes by the real clock again, with nothing of this one in between."""
+        for name in ('time', 'threading', 'socket', 'select', 'subprocess'):
+            if isinstance(getattr(mod, name), Like):
+                setattr(mod, name, getattr(mod, name).real)
+
+    def curl(self, run, cmd, **kw):
+        """subprocess.run for one curl. On this clock it takes CURL_UP s to reach GarlicSaves and CURL_DOWN s to read the
+        answer, and its -m runs on this clock too: Handler.stall ends it (28) when the answer comes later than that. The
+        real curl gets a minute, so that a busy PC does not end it."""
+        cmd = list(cmd)
+        limit, n = float(cmd[cmd.index('-m') + 1]), next(self.ids)
+        call = self.calls[n] = types.SimpleNamespace(end=self.t + limit, late=False)
+        for flag in ('-m', '--connect-timeout'):
+            if flag in cmd:
+                cmd[cmd.index(flag) + 1] = '60'
+        self.sleep(CURL_UP)
+        r = run(cmd + ['-H', 'X-Test-Call: %d' % n], **dict(kw, timeout=90))
+        if call.late:
+            r = subprocess.CompletedProcess(r.args, 28, b'', b'curl: (28) Operation timed out after %d milliseconds with 0 bytes received'
+                                            % (limit * 1000))
+        self.sleep(CURL_DOWN)
+        return r
+
+    def until_taken(self, n):
+        """Until the relay has taken n connections in all (a real wait)."""
+        end = time.monotonic() + self.HANG
+        with self.aside():
+            while self.taken < n:
+                if time.monotonic() > end:
+                    self.hangs()
+                time.sleep(0.002)
+
+
+clock = Clock()
+faulthandler.dump_traceback_later(1200, exit=True, file=sys.stdout)     # whatever hangs, also where no one waits on the clock
+
+
+class ClockEvent:
+    """threading.Event on the test's clock."""
+    def __init__(self):
+        self.on = False
+
+    def is_set(self):
+        return self.on
+
+    def set(self):
+        with clock.lock:
+            self.on = True
+            for w in [w for w in clock.waits if w.event is self]:
+                clock._wake(w, True)
+
+    def clear(self):
+        with clock.lock:
+            self.on = False
+
+    def wait(self, timeout=None):
+        return clock.wait(timeout, self)
+
+
+class ClockThread(threading.Thread):
+    """threading.Thread on the test's clock: it works from start() until its function returns."""
+    def start(self):
+        with clock.lock:
+            clock.threads.add(self)
+            clock._works(1)
+        super().start()
+
+    def run(self):
+        try:
+            super().run()
+        finally:
+            with clock.lock:
+                clock.threads.discard(self)
+                clock._works(-1)
+
+
+class Listener(socket.socket):
+    """The relay's listening socket: the clock may go on while it waits for a connection."""
+    def accept(self):
+        with clock.aside():
+            got = super().accept()
+        clock.taken += 1                            # only the relay's own thread counts here
+        return got
+
+
+clock.wear(garlic)
 
 
 def key_of(jid):
@@ -81,7 +287,8 @@ class Fake:
     {'status': [...], 'result': [...]}. In every list the last entry repeats. Actions: 'ok' (POST: a new job, said to
     be queued), 'bare' (POST: a new job, no status in the answer); 'queued', 'running', 'done', ('failed', why) (status);
     'key', 'short' (result: the key, or 39 bytes of it); 'drop' (close without an answer); ('stall', s, then) (answer
-    `then` after s); ('when', event, then) (`then` once a threading.Event is set, 'running' until then); ('html',
+    `then` after s); ('when', event, then) (`then` once a threading.Event is set, 'running' until then); ('hold', event)
+    (real clock only: no answer before a threading.Event is set); ('html',
     code); ('json', code, obj); ('text', code, body) (text/plain); ('429', retry_after or None); ('html429', retry_after).
     Each request is recorded: arrival time t, kind, job, headers, form fields, and the answer's code, time
     (answered), Retry-After (ra) and, for a status, the status it said (said)."""
@@ -89,6 +296,7 @@ class Fake:
     def __init__(self, creates=('ok',), plans=({},)):
         self.creates, self.plans = list(creates), list(plans)
         self.reqs, self.jobs, self.posts, self.n429, self.lock = [], {}, 0, 0, threading.Lock()
+        self.closed = ClockEvent()
         self.srv = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.srv.daemon_threads = True
         self.srv.handle_error = lambda *a: None         # a stalled answer that curl stopped waiting for
@@ -97,6 +305,7 @@ class Fake:
         threading.Thread(target=self.srv.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True).start()   # quick to close
 
     def close(self):
+        self.closed.set()                               # an answer still held back is not given any more
         self.srv.shutdown()
         self.srv.server_close()
 
@@ -122,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def answer(self, code, body, ctype='application/json', headers=()):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
-        self.q.update(code=code, answered=time.monotonic())
+        self.q.update(code=code, answered=clock.monotonic())
         try:
             self.send_response(code)
             self.send_header('Content-Type', ctype)
@@ -135,13 +344,37 @@ class Handler(BaseHTTPRequestHandler):
             pass                                        # curl gave up already
 
     def serve(self, method):
+        self.call = clock.calls.get(int(self.headers.get('X-Test-Call') or 0))      # None: a curl on the real clock
+        self.alone = False                              # its curl gave up: this thread counts for itself (stall)
+        try:
+            self.take(method)
+        finally:
+            if self.alone:
+                clock.works(-1)
+
+    def stall(self, s):
+        """Holds the answer back s s. When curl's own limit (-m) comes first, that curl ends without an answer and this
+        thread goes on by itself, as GarlicSaves would. False: this fake GarlicSaves was closed meanwhile."""
+        F, left = self.server.fake, self.call.end - clock.monotonic()
+        if left <= s:
+            if clock.wait(left, F.closed):
+                return False
+            s, self.alone, self.call.late = s - left, True, True
+            clock.works(1)                              # before its curl can end
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        return not clock.wait(s, F.closed)
+
+    def take(self, method):
         F = self.server.fake
         n = int(self.headers.get('Content-Length') or 0)
         body = self.rfile.read(n) if n else b''
         m = re.fullmatch(r'/api/v1/jobs/([0-9a-f-]+)(/result)?', self.path)
         kind = ('create' if method == 'POST' and self.path == '/api/v1/jobs' else
                 ('result' if m.group(2) else 'status') if m and method == 'GET' else 'other')
-        q = {'t': time.monotonic(), 'kind': kind, 'jid': m.group(1) if m else None, 'wkey': self.headers.get('X-Worker-Key'),
+        q = {'t': clock.monotonic(), 'kind': kind, 'jid': m.group(1) if m else None, 'wkey': self.headers.get('X-Worker-Key'),
              'token': self.headers.get('X-Job-Token'), 'fields': form_fields(self.headers.get('Content-Type'), body)}
         self.q = q
         with F.lock:
@@ -161,20 +394,22 @@ class Handler(BaseHTTPRequestHandler):
     def act(self, F, act, jid):
         act = (act,) if isinstance(act, str) else act
         what = act[0]
-        if what == 'stall':                             # answers only after curl's own limit
-            time.sleep(act[1])
-            return self.act(F, act[2] if len(act) > 2 else 'running', jid)
+        if what == 'stall':                             # answers only after that long
+            return self.act(F, act[2] if len(act) > 2 else 'running', jid) if self.stall(act[1]) else None
+        if what == 'hold':
+            act[1].wait(clock.HANG)
+            return self.act(F, 'running', jid)
         if what == 'when':                              # ('when', event, then): `then` once the event is set, 'running' until
             return self.act(F, act[2] if act[1].is_set() else 'running', jid)
         if what == 'drop':                              # closes without an answer: curl reports an empty reply
-            self.q.update(code=None, answered=time.monotonic())
+            self.q.update(code=None, answered=clock.monotonic())
             self.close_connection = True
             return
         if what in ('ok', 'bare'):
             with F.lock:
                 jid = str(uuid.uuid4())
                 F.jobs[jid] = {'jid': jid, 'n': len(F.jobs), 'token': uuid.uuid4().hex, 'plan': pick(F.plans, len(F.jobs)),
-                               'status': 0, 'result': 0, 'made': time.monotonic()}
+                               'status': 0, 'result': 0, 'made': clock.monotonic()}
             body = {'job_id': jid, 'job_token': F.jobs[jid]['token']}
             if what == 'ok':
                 body['status'] = 'queued'
@@ -216,11 +451,11 @@ def use(**consts):
 
 def settle(limit=6.0):
     """Waits for every derive job thread to end; True when they all did."""
-    t = time.monotonic() + limit
-    while time.monotonic() < t:
-        if not any(th.name == 'garlic-derive' and th.is_alive() for th in threading.enumerate()):
+    t = clock.monotonic() + limit
+    while clock.monotonic() < t:
+        if not any(th.name == 'garlic-derive' for th in list(clock.threads)):
             return True
-        time.sleep(0.05)
+        clock.sleep(0.05)
     return False
 
 
@@ -271,7 +506,7 @@ def refused_before(retry=None, then=0.0):
             pass
         finally:
             f.close()
-        time.sleep(then)
+        clock.sleep(then)
         return f.of('create')
     return go
 
@@ -289,7 +524,7 @@ def waiting_out(event, late=0.0):
             try:
                 real(seconds, cancel)
             finally:
-                time.sleep(late)
+                clock.sleep(late)
         g._wait_out = wait_out
         return []
     return go
@@ -304,15 +539,15 @@ def derive(name, creates=('ok',), plans=({},), before=None, **consts):
     r.g = garlic.Garlic(server=r.fake.url, key='test-key', proxy='')
     r.g.note, r.g.on_wait, r.g.key_log = r.notes.append, r.waits.append, r.keys.append
     r.before = before(r.g) if before else []
-    r.t0 = time.monotonic()
+    r.t0 = clock.monotonic()
     try:
         r.out = r.g.derive(CLIENT.hex(), SERVER.hex())
     except Exception as e:
         r.out = e
-    r.t1 = time.monotonic()
+    r.t1 = clock.monotonic()
     r.dt = r.t1 - r.t0
     r.settled = settle()
-    time.sleep(0.05)                                    # a request still on its way would arrive now
+    clock.sleep(0.05)                                   # a request still on its way would arrive now
     r.fake.close()
     audit(r)
     print('  %-62s %5.1f s  %s' % (name, r.dt, 'key from job %d' % next((n for n in range(len(r.fake.jobs)) if r.key(n) == r.out), -1)
@@ -616,6 +851,7 @@ if os.path.isfile(OLD_GARLIC):
     old_garlic.__file__ = OLD_GARLIC
     with open(OLD_GARLIC, encoding='utf-8') as f:
         exec(compile(f.read(), OLD_GARLIC, 'exec'), old_garlic.__dict__)     # not imported: nothing is written beside it
+    clock.wear(old_garlic)
     garlic, new_garlic = old_garlic, garlic             # derive(), use() and audit() use the module named garlic
     try:
         gate = threading.Event()
@@ -870,18 +1106,22 @@ def relay_for(creates=('ok',), plans=({},), **consts):
 
 def transfer_side(port, data, hang_up_after=None):
     """As vendor/poc/dt_ppr_client.py: connect, send 32 bytes, read the answer (here: until the relay closes)."""
-    with socket.create_connection(('127.0.0.1', port), timeout=5) as s:
-        s.settimeout(30)
+    taken, got, t = clock.taken, b'', clock.monotonic()
+    with socket.create_connection(('127.0.0.1', port), timeout=60) as s:
         s.sendall(data)
-        if hang_up_after is not None:
-            time.sleep(hang_up_after)
-            return None
-        got = b''
-        while True:
-            x = s.recv(64)
-            if not x:
-                return got
-            got += x
+        clock.until_taken(taken + 1)                # the relay is at work from here on
+        if hang_up_after is None:
+            with clock.aside():
+                while True:
+                    x = s.recv(64)
+                    if not x:
+                        break
+                    got += x
+            if clock.monotonic() - t > 30:          # the limit of 30 s the socket had while the clock was the real one
+                raise TimeoutError('the relay took %.0f s' % (clock.monotonic() - t))
+            return got
+        clock.sleep(hang_up_after)
+    time.sleep(0.05)                                # real, the clock stands still: the relay's socket gets to know
 
 
 fake, relay, lines = relay_for(plans=[{'status': ['running', 'done']}])
@@ -897,9 +1137,9 @@ settle(); fake.close()
 print('  relay: key out; keys.log: %s' % ' / '.join(relay.keys), flush=True)
 
 fake, relay, lines = relay_for(creates=[('json', 401, {'error': 'Invalid API key'})])
-t = time.monotonic()
+t = clock.monotonic()
 got = transfer_side(relay.port, CLIENT + SERVER)
-check(got == b'' and time.monotonic() - t < 2, 'relay: closes without a byte when there is no key (%r)' % got)
+check(got == b'' and clock.monotonic() - t < 2, 'relay: closes without a byte when there is no key (%r)' % got)
 check(any('key derive failed' in m and 'Invalid API key' in m for m in lines), 'relay: the refused key is in the log (%s)' % lines)
 check(len(relay.keys) == 1 and relay.keys[0].startswith('key failed: key refused |'), 'relay: keys.log: key refused (%s)' % relay.keys)
 settle(); fake.close()
@@ -907,8 +1147,8 @@ print('  relay: no key -> closed without a byte', flush=True)
 
 fake, relay, lines = relay_for(plans=[{'status': ['running']}], HEDGE_AFTER=1.0)
 transfer_side(relay.port, CLIENT + SERVER, hang_up_after=0.6)
-gone = time.monotonic()
-time.sleep(1.6)                                     # past HEDGE_AFTER: a derive still going would have made a second job
+gone = clock.monotonic()
+clock.sleep(1.6)                                    # past HEDGE_AFTER: a derive still going would have made a second job
 check(len(fake.of('create')) == 1, 'relay: no new job once the transfer side hung up (%d)' % len(fake.of('create')))
 check(not [q for q in fake.reqs if q['t'] > gone + 1.0], 'relay: GarlicSaves no longer asked soon after the hang-up')
 check(any('no longer waits for the key' in m for m in lines), 'relay: the hang-up is in the log (%s)' % lines)
@@ -937,10 +1177,13 @@ class Flaky:
 
 fake, relay, lines = relay_for()
 relay.sock = Flaky(relay.sock)
+taken = clock.taken
 socket.create_connection(('127.0.0.1', relay.port)).close()              # sends nothing
+clock.until_taken(taken + 1)
 with socket.create_connection(('127.0.0.1', relay.port)) as s:          # sends too little
     s.sendall(b'x' * 10)
-time.sleep(0.3)
+clock.until_taken(taken + 2)
+clock.sleep(0.3)
 got = transfer_side(relay.port, CLIENT + SERVER)
 check(len(got) == 40 and relay.sock.left == 0, 'relay: keeps serving after a failed accept() and broken clients')
 check(len(fake.of('create')) == 1, 'relay: broken clients made no job')
@@ -958,6 +1201,7 @@ except Exception as e:                              # app needs its own modules 
     check(False, 'app: imports here (%r)' % e)
 if app:
     from pathlib import Path
+    clock.wear(garlic)                              # Mac and Linux: app.py put its own curl runner into garlic.py
     use()
     tmp = Path(tempfile.mkdtemp(prefix='gse-keys-'))
     saved = (app.DATA, app.LOG_MAX, app.G.server, app.G.key, app.G.proxy)
@@ -1074,21 +1318,19 @@ finally:
 print('  _submit and _wait', flush=True)
 
 # A clock set back (time sync, waking from sleep) between two new jobs: the gap stays JOB_GAP, not an hour.
-real_time, shift, cancel = garlic.time, [0], threading.Event()
+real_time, shift, cancel = garlic.time, [0], ClockEvent()
 garlic.time = types.SimpleNamespace(time=lambda: real_time.time() - shift[0], monotonic=real_time.monotonic, sleep=real_time.sleep)
-timer = threading.Timer(3, cancel.set)              # a pace still waiting by then counts as held
-timer.daemon = True
-timer.start()
+ClockThread(target=lambda: cancel.wait(3) or cancel.set(), daemon=True).start()     # a pace still waiting by then counts as held
 try:
     g = garlic.Garlic(server='http://127.0.0.1:9', key='test-key', proxy='')
     g._pace()
     shift[0] = 3600
-    t = time.monotonic()
+    t = clock.monotonic()
     went = g._pace(cancel)
-    dt = time.monotonic() - t
+    dt = clock.monotonic() - t
 finally:
     garlic.time = real_time
-    timer.cancel()
+    cancel.set()
 check(went is True and garlic.JOB_GAP - EPS <= dt <= garlic.JOB_GAP + 0.5,
       'pacing: a clock set back an hour neither holds the next job nor skips the gap (%r after %.2f s)' % (went, dt))
 print('  pacing: monotonic', flush=True)
@@ -1097,11 +1339,11 @@ print('  pacing: monotonic', flush=True)
 g = garlic.Garlic(server='http://127.0.0.1:9', key='test-key', proxy='')
 check(g.refused_until == 0.0, 'refusal window: none at first')
 g._refused(None)
-w = g.refused_until - time.monotonic()
+w = g.refused_until - clock.monotonic()
 check(garlic.RATE_WINDOW - 0.1 <= w <= garlic.RATE_WINDOW, 'refusal window: RATE_WINDOW s without a Retry-After (%.2f s)' % w)
 g._refused(30)
 g._refused(None)
-w = g.refused_until - time.monotonic()
+w = g.refused_until - clock.monotonic()
 check(29.5 <= w <= 30, 'refusal window: a longer Retry-After counts, and a later shorter refusal does not cut it (%.2f s)' % w)
 real_time = garlic.time
 garlic.time = types.SimpleNamespace(time=lambda: real_time.time() - 3600, monotonic=real_time.monotonic, sleep=real_time.sleep)
@@ -1121,7 +1363,7 @@ except garlic.GarlicError as e:
     out = e
 finally:
     fake.close()
-w = g.refused_until - time.monotonic()
+w = g.refused_until - clock.monotonic()
 check(type(out) is garlic.GarlicError and 'HTTP 429' in str(out) and getattr(g, 'rate_limited_at', None) is None and 4.5 <= w <= 5,
       'refusal window: a 429 page on a decrypt still raises the same GarlicError, and holds derive\'s other jobs (%r, %.2f s)' % (out, w))
 print('  refusal window: monotonic, Retry-After, any new job', flush=True)
@@ -1200,6 +1442,66 @@ try:
     check(opt(s, '-m') == '310' and sk['timeout'] == 320 and '--connect-timeout' not in s and '-F' in s, '_submit: curl -m 310 as before')
 finally:
     garlic.subprocess.run = real_run
+
+# ---------------- 10. the same on the real clock ----------------
+# Time, threads, sockets and curl just as the editor has them, nothing of the test's clock. A busy PC may take as long as
+# it likes here: these checks ask what happened and in which order, never how fast.
+print('on the real clock:', flush=True)
+settle()
+clock.off(garlic)
+check((garlic.time, garlic.threading, garlic.socket) == (time, threading, socket) and not isinstance(garlic.subprocess, Like),
+      'real clock: garlic.py has the real time, threads, sockets and curl again')
+use(DERIVE_TIMEOUT=120, READ_LIMIT=1.0, READ_LIMIT_MAX=30)
+gate = threading.Event()
+fake = Fake(plans=[{'status': [('hold', gate)]}])
+g = garlic.Garlic(server=fake.url, key='test-key', proxy='')
+try:
+    jid = g._json(['-X', 'POST', fake.url + '/api/v1/jobs', '--form-string', 'operation=ppr_derive'], timeout=70)['job_id']
+    t = time.monotonic()
+    kind, why, _ = g._ask(fake.url + '/api/v1/jobs/' + jid, 1.0)
+    dt = time.monotonic() - t
+finally:
+    gate.set()
+    fake.close()
+check(kind == 'slow' and 'curl: (28)' in why and dt >= 0.9,
+      'real clock: a request without an answer is ended by curl itself at its -m 1, told as slow (%s, %s, %.1f s)' % (kind, why, dt))
+print('  curl gives up by itself: %s' % why, flush=True)
+
+gate, notes, keys = threading.Event(), [], []
+fake = Fake(plans=[{'status': ['queued', ('hold', gate), ('html', 502), 'running', 'done'], 'result': ['drop', 'key']}])
+g = garlic.Garlic(server=fake.url, key='test-key', proxy='')
+g.note, g.key_log = notes.append, keys.append
+try:
+    out = g.derive(CLIENT.hex(), SERVER.hex())
+except Exception as e:
+    out = e
+finally:
+    gate.set()
+    fake.close()
+check(fake.job(0) and out == key_of(fake.job(0)['jid']) and len(fake.of('create')) == 1,
+      'real clock: a stall, a 502 page and a dropped answer, then the key of the same job, no second job (%r, %s)' % (out, notes))
+check(len(fake.of('status')) >= 5 and len(fake.of('result')) >= 2 and sum(STALL_LINE in m for m in notes) >= 1,
+      'real clock: that job was asked again after each of them (%d status, %d result, %s)'
+      % (len(fake.of('status')), len(fake.of('result')), notes))
+check(len(keys) == 1 and KEY_LINE.fullmatch(keys[0]) and keys[0].startswith('key ok | '), 'real clock: one keys.log line, key ok (%s)' % keys)
+print('  derive: %s' % ' / '.join(keys), flush=True)
+
+fake, lines, keys = Fake(), [], []
+g = garlic.Garlic(server=fake.url, key='test-key', proxy='')
+g.key_log = keys.append
+relay = garlic.OracleRelay(g, lines.append)
+got = b''
+with socket.create_connection(('127.0.0.1', relay.port), timeout=120) as s:
+    s.sendall(CLIENT + SERVER)
+    while len(got) < 64:
+        x = s.recv(64)
+        if not x:
+            break
+        got += x
+fake.close()
+check(len(got) == 40 and fake.job(0) and got == key_of(fake.job(0)['jid']) and len(fake.of('create')) == 1,
+      'real clock: the relay: 32 bytes in, the 40-byte key out (%d bytes, %s)' % (len(got), lines))
+print('  relay: %s' % ' / '.join(keys), flush=True)
 
 print('%d/%d passed' % (len(PASSED), len(PASSED) + len(FAILED)))
 sys.exit(1 if FAILED else 0)

@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.0.6'
+VERSION = '1.0.7'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -7209,6 +7209,8 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.0.7': [   # 2026-12-13, the owner: "add the missing pieces to the studio outfit" and "do from 1 to 5 start"
+        ('New', 'Outfit editor (Trial): costume pieces, like the police duty belt, are now marked and have their own filter. The game may hide some.')],
     '1.0.6': [   # 2026-12-13, the owner: "Push it now" (the final check of 1.0.3: the guide's Download dropped
         # changes not uploaded yet without the question Download from my PS5 asks)
         ('Fixed', 'Restore my saves: Download now asks first if you have changes that are not uploaded yet.')],
