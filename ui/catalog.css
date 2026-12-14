@@ -548,6 +548,29 @@
 .pk-num{font-variant-numeric:tabular-nums;color:var(--muted)}
 .pk-num b{color:var(--ink)}
 .pk-foot{display:flex;align-items:center;gap:12px;margin-top:10px}
+/* 2026-12-13 Tattoo editor (Trial): what each character wears now, as chips with a take-off button */
+.tt-h{margin:16px 0 8px;font-size:14px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.tt-chips.tt-cards{margin:0;padding:0;list-style:none;max-height:none;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.tt-chip .tt-card-name{align-items:center;cursor:default}
+.tt-chip .tt-worn-name{flex:1}
+.tt-chip small{display:block;font-weight:600;color:var(--muted)}
+.tt-chip.new{border-color:rgba(77,240,174,.7);background:rgba(77,240,174,.08)}
+.tt-chip.gone{opacity:.6;border-style:dashed}
+.tt-chip.gone .tt-worn-name{text-decoration:line-through}
+.tt .gf-search{margin-bottom:10px}
+/* 2026-12-13 the body-part drop-downs: a card per tattoo, its picture and name */
+.tt-zone{margin-top:8px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03)}
+.tt-zone-h{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;border:0;background:none;color:inherit;font:inherit;font-weight:800;letter-spacing:.03em;text-transform:uppercase;cursor:pointer;text-align:left}
+.tt-zone-h small{margin-left:auto;font-weight:600;color:var(--muted);text-transform:none}
+.tt-zone-h svg{width:16px;height:16px;transition:transform .15s}
+.tt-zone.open .tt-zone-h svg{transform:rotate(180deg)}
+.tt-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:0 12px 12px;max-height:560px;overflow:auto}
+.tt-card{display:flex;flex-direction:column;border-radius:10px;overflow:hidden;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.tt-card.on{border-color:rgba(77,240,174,.7);background:rgba(77,240,174,.08)}
+.tt-card .pic-box{margin:0}
+.tt-card-name{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;font-weight:700;font-size:13px;line-height:1.25;cursor:pointer}
+.tt-card-name input{margin-top:2px;flex:none}
+@media (prefers-reduced-motion:reduce){.tt-zone-h svg{transition:none}}
 
 /* ---- My Scooter App Cars (2026-12-08): our own phone, neon sunset edge, the app's cars with Swap, + Add car, picker ---- */
 .sc-phone{position:relative;max-width:680px;margin:8px auto 4px;padding:22px 18px 18px;border-radius:44px;isolation:isolate;

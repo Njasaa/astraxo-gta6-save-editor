@@ -30,7 +30,7 @@ PY = sys.executable
 #   GitHub's Windows machines give another one (its other 68 checks pass there).
 CI_TESTS = [
     'test_share_files', 'test_derive', 'test_neon_catalog', 'test_compare_build', 'test_ipv6', 'test_parts_codes', 'test_lookcodes',
-    'test_clothes_pics', 'test_whats_new', 'test_swap_labels',
+    'test_clothes_pics', 'test_tattoo_pics', 'test_whats_new', 'test_swap_labels',
     'test_garlic_reach', 'test_upload_only', 'test_stamp_saved', 'test_save_doctor', 'test_account_twins',
 ]
 

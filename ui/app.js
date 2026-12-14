@@ -183,7 +183,7 @@
   // changes off again. The engine refuses them now (save_download_old, engine need_new_download); the page shows "Get your
   // newest saves first" with its download button (ssNoSave) and says why Prepare is off. The library editor is no download.
   const upOld = () => !!state?.hasSession && state.uploaded === true && !libMode();
-  function canPatch() { if (upOld() || window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + cxCount() + trCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
+  function canPatch() { if (upOld() || window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + ttCount() + cxCount() + trCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
   function button(label, action, style = '', disabled = false, extra = '') {
     return `<button type="button" class="btn ${style}" data-action="${action}" ${disabled ? 'disabled' : ''} ${extra}>${esc(label)}</button>`;
   }
@@ -1706,13 +1706,14 @@
   const SG_LINE = 'Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage)';
   function aboutView() {
     const sec = (title, lines) => `<section class="about-sec"><h2>${esc(title)}</h2>${lines.filter(Boolean).map(l=>`<p>${l}</p>`).join('')}</section>`;
-    const labels = ['via GTA Wiki','via XenoKing','(c) GTABase.com','via six.mics.dev','DKSus17 via Save Garage'].map(l=>`<span class="pic-label">${esc(l)}</span>`).join('');
+    const labels = ['via GTA Wiki','via XenoKing','(c) GTABase.com','via six.mics.dev','DKSus17 via Save Garage','via Game8'].map(l=>`<span class="pic-label">${esc(l)}</span>`).join('');
     return `<header class="card-head"><h1 id="screen-title" tabindex="-1">${esc(t('aboutTitle'))}</h1><p>${esc(t('aboutIntro'))}</p></header><div class="card-body"><div class="actions toolbar">${button(t('toolBack'),'closeView','ghost back-btn')}</div><div class="about">`
       + sec(t('aboutEditor'), [esc(tv('aboutVersion',{v:state?.version || '—'})), esc(t('aboutGpl')), esc(GPL_SOURCE ? tv('aboutSource',{where:GPL_SOURCE}) : t('aboutSourceAsk')), esc(t('aboutGarlic'))])
       + sec(t('aboutNeonTitle'), [esc(t('aboutNeon')), '<span class="mono">github.com/NeonTideVI/neon-tide</span>'])
       + sec(t('aboutNamesTitle'), [esc(t('aboutNames')), esc(t('aboutClasses')), esc(t('aboutBuilds'))])
       + sec('Unique cars, Car Studio, clothes and weapon pictures', [esc('The game’s one-off cars (names, preset ids and paint jobs), the tuning parts, every Car Studio picture (cars, rims, and each car with a tuning part), the clothes pictures in Clothing and 33 weapon pictures in the Armory come from GTA VI Explorer by Mic Scripts, used with their permission.'), '<span class="mono">via six.mics.dev (Mic Scripts)</span>'])
       + sec('Save Garage', [esc(SG_LINE), esc('Copyright (C) 2026 NotHGM. GPL-3.0 with the additional terms in NOTICE-SaveGarage, which ships with this editor.'), esc('Which save values Randy’s “¡Dale Mamba!” sets (“Remove car trackers”) where the Criminal Profile is stored, the unlock state that makes weapon variants show in the game, how the game stores owned garages, how Turbo, Transmission and Nitrous are stored on parked cars, and which story mission gives each story clothing set (used by Save Doctor) were first found by Save Garage. Also from Save Garage’s data (0.6.5): the license plate layout, the police and emergency configurations, which clothes a PS5 keeps or drops, that owned clothes listed at unlock state 0 stay hidden in the wardrobe, and the named outfits and rules of the game’s Saved Outfits list. Our own code; checked on 269 saves.'), esc('Also from Save Garage’s data (0.8.9, Save Garage 1.56.0): the Car Studio’s mod slots and parts, the stock part lists of 14 more cars, and the part lists of the game’s one-off cars (some of them recipes that DKSus17 put together from the XenoKing car library, SaveRift’s vehicle catalog and Save Garage’s own research). From Save Garage 1.57.0: the steering wheels, shifters, roll cages, plaques, side steps, tyre lettering and more plate designs, and the game’s names of parts and rims. Plate designs that no shop sells have no name in the game: the names here are Save Garage’s own.'), esc('The layout of the Clothing page and of the Game outfit list, the garment families, colour names and colour dots are from Save Garage 1.56.0, modified by Astra XO. So are the ideas of the Garage page and of the Money page (which money shops can spend, and the fix for stuck money).' + (state?.sgPics ? ' The clothes pictures on these two pages load from savegarage.dev when they are shown: they are Save Garage’s, not under the GPL, and not part of this editor.' : '')), esc('The fonts Archivo and Onest are under the SIL Open Font License 1.1 (ui/fonts).'), esc('This editor is a modified version that uses Save Garage material (changed by Astra XO, 2026-11 to 2026-12). It is not the official Save Garage, and NotHGM does not make, check or support it. Official releases: github.com/NotHGM/save-garage/releases'), esc('Support the original: savegarage.dev/support')])
+      + sec('Tattoo editor (Trial)', [esc('Which tattoos each character’s parlours sell, their names, and the way a tattoo is added or taken off in a save come from Save Garage by NotHGM, GPL-3.0 (engine/sgx/tattoos.py and tattoodata.py, unchanged). The tattoo pictures and their places on the body come from Game8’s list of all GTA 6 tattoos, used with their permission: they are not under the GPL and not part of this editor’s source licence.'), '<span class="mono">via Game8 (game8.co)</span>'])
       + sec('Exploration pack (Trial)', [esc('Unique cars, stunts, WAiNK scans, races / ranges / drones, the fishing log and Explore everything were written by Whiteshark (github.com/whiteshark-1975), GPL-3.0, and adapted for this editor (engine/contrib).')])
       + sec('Trophies (Trial)', [esc('The trophy list (names, grades, what to do) and most of the code that sets trophy progress come from Save Garage by NotHGM, GPL-3.0 (engine/sgx, unchanged; the page layout is adapted). All stunts and the race and drone lines use Whiteshark’s modules (engine/contrib).')])
       + sec('Outfit editor (Trial)', [esc('The Outfit editor is Save Garage’s Custom Outfit Editor by NotHGM, with its checks, running inside this editor unchanged (engine/sgx). Found through Sidesave / GTA 6 Unlocks by JTA2K.'), '<span class="mono">github.com/NotHGM/save-garage · github.com/Gabaniasty/sidesave</span>'])
@@ -2950,13 +2951,13 @@
     const out = new Set(); for (const [k, x] of upPick) for (const u of [...x]) if (upTaken(k, u)) { x.delete(u); out.add(u); }
     if (out.size) { upSync(); for (const u of out) toast(tv('upStudioTip',{part:UP_NAME[u]}),'error'); }
   }
-  const basket = {veh:new Set(),guns:[new Map(),new Map()],presets:[new Set(),new Set()],wear:[null,null],made:['',''],wearMain:[false,false],pieces:[new Map(),new Map()],drops:[new Set(),new Set()],named:[new Set(),new Set()],nclear:[new Set(),new Set()],swap:[new Map(),new Map()],out:[new Map(),new Map()],cut:[new Map(),new Map()],worn:[new Map(),new Map()],oedit:[new Map(),new Map()],pocket:[new Set(),new Set()],trophies:new Set()};   // drops: 2026-12-05 outfit replace, safe slots ('%08x') unticked; named / nclear: 0.6.5 the game's outfit list (outfits added, slots emptied); out / cut: ozSnap; worn: studioWear
+  const basket = {veh:new Set(),guns:[new Map(),new Map()],presets:[new Set(),new Set()],wear:[null,null],made:['',''],wearMain:[false,false],pieces:[new Map(),new Map()],drops:[new Set(),new Set()],named:[new Set(),new Set()],nclear:[new Set(),new Set()],swap:[new Map(),new Map()],out:[new Map(),new Map()],cut:[new Map(),new Map()],worn:[new Map(),new Map()],oedit:[new Map(),new Map()],pocket:[new Set(),new Set()],tatAdd:[new Set(),new Set()],tatOff:[new Set(),new Set()],trophies:new Set()};   // drops: 2026-12-05 outfit replace, safe slots ('%08x') unticked; named / nclear: 0.6.5 the game's outfit list (outfits added, slots emptied); out / cut: ozSnap; worn: studioWear
   function resetBasket() {
     propPick.clear(); upPick.clear(); lookKept[0] = lookKept[1] = null;   // kept picks were made under the save and the rules before
     basket.veh.clear(); repl.clear(); rpUi.open = false; gmoves.clear(); gpGone.clear(); scGone.clear(); gpNew.clear(); gpDrag = ''; window.GaragePage?.reset(); if (typeof gpAdd === 'object') gpAdd.open = false;
     studio.clear(); studioUi.id = ''; studioUi.own = ''; studioUi.raw = null; vfUi.open = null; vfUi.sure = '';   // 2026-12-10: a Car Studio build belongs to this save: an owned car's tune and a new car's build (plate too)
-    for (const n of [0, 1]) { basket.guns[n].clear(); basket.presets[n].clear(); basket.wear[n] = null; basket.made[n] = ''; basket.wearMain[n] = false; basket.pieces[n].clear(); basket.drops[n].clear(); basket.named[n].clear(); basket.nclear[n].clear(); basket.swap[n].clear(); basket.out[n].clear(); basket.cut[n].clear(); basket.worn[n].clear(); basket.oedit[n].clear(); basket.pocket[n].clear(); wardUi.sel[n].clear(); wardUi.custom[n].clear(); }
-    aux.oedit = null; aux.pocket = null; basket.trophies.clear(); aux.trophies = null;
+    for (const n of [0, 1]) { basket.guns[n].clear(); basket.presets[n].clear(); basket.wear[n] = null; basket.made[n] = ''; basket.wearMain[n] = false; basket.pieces[n].clear(); basket.drops[n].clear(); basket.named[n].clear(); basket.nclear[n].clear(); basket.swap[n].clear(); basket.out[n].clear(); basket.cut[n].clear(); basket.worn[n].clear(); basket.oedit[n].clear(); basket.pocket[n].clear(); basket.tatAdd[n].clear(); basket.tatOff[n].clear(); wardUi.sel[n].clear(); wardUi.custom[n].clear(); }
+    aux.oedit = null; aux.pocket = null; aux.tattoos = null; tatUi.q = ''; basket.trophies.clear(); aux.trophies = null;
     wardUi.code = {key:'',hex:'',n:0,res:null,loading:false,err:'',slot:''}; wardUi.f = ''; wardUi.pop = null;
     gunUi.kit = null;
     CX?.clear(); CH?.clear();   // 2026-12-10 Completion, 2026-12-11 Characters: their picks go with the others
@@ -2982,7 +2983,7 @@
   // the prepared changes the page knows, and those the next Prepare would replace: all but a Save Swap
   const pwAll = () => { const cur = currentSlot()?.changes; return cur?.length ? cur : JSON.parse(picksGone?.changes || '[]'); };
   const pwLost = () => pwAll().filter(c=>c?.kind !== 'swap');
-  const PW_KIND = {outfit_editor:'kindPresets', pocket:'pwPocket'};   // change kinds kindLabel does not name
+  const PW_KIND = {outfit_editor:'kindPresets', pocket:'pwPocket', tattoos:'ttTitle'};   // change kinds kindLabel does not name
   function picksWarnText() {   // [head, body]; the page's own change names when there are 1 to 3 of them
     const names = [...new Set(pwLost().map(c=>PW_KIND[c?.kind] ? t(PW_KIND[c.kind]) : kindLabel(c?.kind)))];
     return [names.length && names.length <= 3 ? tv('pwHeadList',{list:names.join(', ')}) : t('pwHead'), upOld() ? t('pwBodyUp') : tv('pwBody',{button:t('generate')})];   // pwBodyUp: 2026-12-12, they are on the PS5 now
@@ -3017,18 +3018,18 @@
   // item's own file stem (item.pic, as the engine sends it); no credit, no picture: the item gets its drawn class icon and
   // "No picture yet". The label is a button outside the tile's label (a button may not sit inside a label).
   function picBox(kind, item, forId = '', badges = '', big = false, stage = null) {
-    const v = kind === 'k' || kind === 'd' ? 'c1' : catVersion(), stem = String(item?.pic || '');   // Community photos do not come from the catalog
+    const v = kind === 't' ? 't1' : kind === 'k' || kind === 'd' ? 'c1' : catVersion(), stem = String(item?.pic || '');   // 2026-12-13 tattoos (pic/t): their own version   // Community photos do not come from the catalog
     // a Car Studio car picture carries its own fingerprint (item.pv), so a changed picture is never shown from the cache
     const pv = /^[0-9a-f]{12}$/.test(item?.pv || '') ? `&p=${item.pv}` : '';
     // 2026-12-10: a garment's picture from savegarage.dev (item.sg = 'lucia/1a2b3c4d'), through the engine's pic/sg route, when this
     // build shows them (state.sgPics) and the site has one; else our own picture, else the category's icon
     const sg = kind === 'g' && item?.credit && sgPic(item.sg);
     const href = sg ? `pic/sg/${item.sg}.webp` : stem && item.credit && v && /^[a-z0-9_]{1,48}$/.test(stem) && !(kind === 'g' && picGone('g/' + stem)) ? `pic/${kind === 'v' && item.pk === 's' ? 's' : kind}/${stem}.webp?v=${v}${pv}` : '';   // 0.8.4: a standout's own photo (pic/s)
-    const glyph = kind === 'v' || kind === 'c' || kind === 'm' || (kind === 'share' && item?.cls) ? ICONS[CLASS_ICON[item?.cls] || 'car'] : kind === 'g' ? ICONS[item?.icon] || ICONS.shirt : kind === 'share' ? ICONS.shirt : kind === 'k' || kind === 'd' ? ICONS.save : ICONS.weapon;
+    const glyph = kind === 'v' || kind === 'c' || kind === 'm' || (kind === 'share' && item?.cls) ? ICONS[CLASS_ICON[item?.cls] || 'car'] : kind === 'g' ? ICONS[item?.icon] || ICONS.shirt : kind === 'share' ? ICONS.shirt : kind === 'k' || kind === 'd' ? ICONS.save : kind === 't' ? ICONS.user : ICONS.weapon;
     // 2026-12-06: a big outfit picture (the Outfits page's character stage) shows the whole figure, 360x689 as photographed
     const tall = kind === 'o' && big && !stage;
     const pho = kind === 'share' && (big || !!item?.card);   // 2026-12-11: a community car's photo, 4:3 (they come in any shape)
-    const sqg = kind === 'g' && !stage && (big || !!item?.square);   // 2026-12-10 Outfit studio and the Clothing cards: a clothes picture whole, in a square
+    const sqg = kind === 't' || (kind === 'g' && !stage && (big || !!item?.square));   // 2026-12-13: a tattoo's picture, whole, in a square   // 2026-12-10 Outfit studio and the Clothing cards: a clothes picture whole, in a square
     const fit = pho ? (big ? 'xMidYMid meet' : 'xMidYMid slice') : sqg ? 'xMidYMid meet' : kind === 'v' || kind === 'g' || kind === 'k' || kind === 'd' || tall ? 'xMidYMid slice' : kind === 'o' ? 'xMidYMin slice' : 'xMidYMid meet';   // cars and clothes fill the 16:9 box; weapons show whole; an outfit from the head down
     // Car Studio stage: a square picture, its body tinted by a preview colour (multiply keeps tyres, glass and shading),
     // zoomed with a CSS transform around a point (the front wheel)
@@ -5190,23 +5191,72 @@
       return `<label class="record-pick ${on ? 'on' : ''} ${full ? 'owned' : ''}"><input type="checkbox" data-record="${esc(itemKey(r))}" aria-label="${esc((full ? 'Complete: ' : 'Complete this set: ') + r.name)}" ${full || on ? 'checked' : ''} ${full || blocked() ? 'disabled' : ''}><span class="record-text"><span class="gun-name">${esc(r.name)}</span><span class="record-bar"><i style="width:${pct}%"></i></span></span><span class="record-count">${r.done ?? r.value}${on ? ` → ${r.max}` : ''} / ${r.total || r.max}${(r.total || r.max) > r.max ? ' <small>(best available)</small>' : ''}</span></label>`; };
     return trophyList() + `<section class="group trophy-card"><div class="unlock-row"><h3 class="unlock-sub">${icon('star')}${esc(t('trRecords'))}</h3><span class="unlock-sum"><b>${done}</b> / ${total} records${list.some(recordPicked) ? ' after this' : ''}</span></div><div class="unlock-tools">${button(`Select all — Platinum (${open.length})`,'recordsAll','row-btn',blocked() || !open.length)}${button('Clear','recordsClear','row-btn',blocked() || !list.some(recordPicked))}</div><p class="muted small car-note">Copies each set from the most complete save the editor has (achievements, action awards, cheat unlocks and 8 challenge sets). Trophies are granted by the PS5, not the save: they may or may not pop. Load this save with Load Game, not Continue. Story, money and everything else stay as they are.</p><div class="record-list">${list.map(row).join('')}</div></section>`;
   }
+  // ---- 2026-12-13 Tattoo editor (Trial; replaces the "Tattoo 1..17" list of 0.4.0): each character's tattoos by name,
+  // taken off with ✕, and the ones that character's tattoo parlours sell, added by ticking. Save Garage's tattoos feature
+  // (engine/sgx/tattoos.py, by NotHGM): in the game a tattoo owned is a tattoo worn, so "has" is "wears". Prepare changes
+  // sends basket.tatAdd / basket.tatOff as /api/patch's 'tattoos'.
+  const TT_WHO = ['lucia', 'jason'], tatUi = {q:'', open:new Set()};   // whose list: outfitUi.who, the Tattoos switch since 0.4.0
+  const ttCount = () => [0, 1].reduce((a,n)=>a + basket.tatAdd[n].size + basket.tatOff[n].size, 0);
+  function ttBody() {
+    const add = [], remove = [];
+    [0, 1].forEach(n=>{ basket.tatAdd[n].forEach(item=>add.push({owner:TT_WHO[n],item})); basket.tatOff[n].forEach(item=>remove.push({owner:TT_WHO[n],item})); });
+    return add.length || remove.length ? {...(add.length ? {add} : {}), ...(remove.length ? {remove} : {})} : null;
+  }
+  async function loadTattoos() {
+    if (aux.tattoos?.loading || (aux.tattoos?.for === selected && (aux.tattoos.data || aux.tattoos.error))) return;
+    if (MOCK) { aux.tattoos = {loading:false, error:'', for:selected, data:window.SaveDemo.tattoos()}; return; }
+    aux.tattoos = {loading:true, error:'', data:null, for:selected};
+    await null;
+    try { aux.tattoos = {loading:false, error:'', for:selected, data:await request('tattoos',{slot:selected})}; }
+    catch (error) { aux.tattoos = {loading:false, for:selected, data:null, error:error.detail || error.code || String(error)}; }
+    render();
+  }
+  const ttLabel = (name, style, id) => `${name || tv('ttNoName',{id})}${style ? ` (${style})` : ''}`;
+  function ttNames(data, n) {   // id -> label, for this character's offer and the tattoos it has that are not its to buy
+    const c = data.characters[TT_WHO[n]], out = new Map();
+    for (const o of data.offer) if (o.who === TT_WHO[n]) out.set(o.id, ttLabel(o.name, o.style, o.id));
+    for (const [id, x] of Object.entries(c?.otherHave || {})) out.set(id, ttLabel(x.name, null, id));
+    return out;
+  }
+  const ttHas = c => [...Object.keys(c?.have || {}), ...Object.keys(c?.otherHave || {})];
+  // 2026-12-13: one drop-down per body part (Game8's placement, from the engine's tattoos.json; the game's files store none),
+  // each card the tattoo's picture (via Game8) and name. Only an open drop-down draws its cards; a search opens those with a match.
+  const TT_ZONES = ['head', 'torso', 'back', 'larm', 'rarm', 'lleg', 'rleg', 'legs', ''];
+  function ttAddList(data, n) {
+    const c = data.characters[TT_WHO[n]], has = new Set(ttHas(c)), q = tatUi.q.trim().toLowerCase(), sel = basket.tatAdd[n];
+    const list = data.offer.filter(o=>o.who === TT_WHO[n] && !has.has(o.id) && (!q || ttLabel(o.name, o.style, o.id).toLowerCase().includes(q)));
+    if (!list.length) return `<p class="muted small">${esc(t('ttNoMatch'))}</p>`;
+    const card = o => { const on = sel.has(o.id), name = ttLabel(o.name, o.style, o.id), id = `tt-a-${o.id}`;
+      return `<div class="tt-card${on ? ' on' : ''}">${picBox('t', o, id)}<label class="tt-card-name" for="${id}"><input type="checkbox" id="${id}" data-tat-add="${esc(o.id)}" ${on ? 'checked' : ''} ${blocked() ? 'disabled' : ''} aria-label="${esc(tv('ttAddOne',{name}))}"><span>${esc(name)}</span></label></div>`; };
+    return TT_ZONES.map(z=>{ const mine = list.filter(o=>(TT_ZONES.includes(o.zone) ? o.zone : '') === z); if (!mine.length) return '';
+      const open = !!q || tatUi.open.has(z), picked = mine.filter(o=>sel.has(o.id)).length;
+      return `<div class="tt-zone${open ? ' open' : ''}"><button type="button" class="tt-zone-h" data-action="ttZone" data-zone="${z}" aria-expanded="${open}"><span>${esc(t('ttZ' + (z || 'none')))}</span><small>${picked ? esc(tv('ttZonePicked',{n:picked})) + ' · ' : ''}${mine.length}</small>${icon('chevron')}</button>`
+        + (open ? `<div class="tt-cards">${mine.map(card).join('')}</div>` : '') + `</div>`; }).join('');
+  }
+  const paintTattoos = () => { const box = document.getElementById('tt-add-box'), d = aux.tattoos?.data; if (box && d) box.innerHTML = ttAddList(d, outfitUi.who); else render(); };
   function outfitsTab() {
-    const all = outfitItems(); if (!all.length) return '';
-    const whoList = [0, 1].filter(n=>all.some(i=>i.inv === n));
-    if (!whoList.includes(outfitUi.who)) outfitUi.who = whoList[0];
-    const n = outfitUi.who, mine = outfitItems(n);
-    const ticked = i => !i.value && draft[itemKey(i)] === '1', count = list => list.filter(ticked).length;
-    const segs = whoList.map(w=>{ const g = outfitItems(w); return `<button type="button" class="seg ${w === n ? 'on' : ''}" data-action="outfitWho" data-who="${w}" aria-pressed="${w === n}">${face(w)}${esc(WHO[w])} <small>${g.filter(i=>i.value).length + count(g)}/${g.length}</small></button>`; }).join('');
-    const open = mine.filter(i=>!i.value && !ticked(i));
-    const tile = i => {
-      const key = itemKey(i), on = ticked(i), owned = !!i.value, named = !!(state?.outfitNames || {})[i.item];
-      const label = outfitUi.edit === i.item
-        ? `<input class="text-input outfit-name" id="outfit-name" data-item="${esc(i.item)}" maxlength="40" value="${esc(named ? outfitName(i) : '')}" placeholder="${esc(t('tattooPlaceholder'))}" aria-label="${esc(tv('tattooNameFor',{name:tv('tattooName',{n:Number(i.idx) + 1})}))}">`
-        : `<span class="gun-name">${esc(outfitName(i))}</span><small>${named ? esc(tv('tattooName',{n:Number(i.idx) + 1})) : esc(t('tattooUnnamed'))}</small>`;
-      return `<div class="outfit-pick ${on ? 'on' : ''} ${owned ? 'owned' : ''}"><label class="outfit-main"><input type="checkbox" data-outfit="${esc(key)}" aria-label="${esc(tv(owned ? 'tattooHave' : 'tattooAdd',{name:outfitName(i)}))}" ${owned || on ? 'checked' : ''} ${owned || blocked() ? 'disabled' : ''}><span class="gun-text">${label}</span></label>${owned ? `<span class="tag ok">${esc(t('catOwned'))}</span>` : ''}${outfitUi.edit === i.item ? '' : `<button type="button" class="icon-btn" data-action="outfitRename" data-item="${esc(i.item)}" title="${esc(t('tattooRename'))}" aria-label="${esc(tv('tattooNameFor',{name:outfitName(i)}))}">✎</button>`}</div>`;
-    };
-    const tools = `<div class="unlock-tools">${button(tv('tattooAllFor',{who:WHO[n],n:open.length}),'outfitsAll','row-btn',blocked() || !open.length)}${button(t('gunSelectBoth'),'outfitsBoth','row-btn',blocked() || !all.some(i=>!i.value && !ticked(i)))}${button(t('catClear'),'outfitsClear','row-btn',blocked() || !count(all))}</div>`;
-    return `<section class="group outfit-card"><div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('whoLabel'))}">${segs}</div><span class="unlock-sum">${count(mine) ? th('tattooPicked',{n:`<b>${count(mine)}</b>`,who:esc(WHO[n])}) : esc(tv('tattooMissing',{n:mine.filter(i=>!i.value).length,who:WHO[n]}))}</span></div>${tools}<p class="muted small car-note">${esc(tv('tattooIntro',{who:WHO[n]}))}</p><div class="ward-grid">${mine.map(tile).join('')}</div></section>`;
+    if (!selected || selected === LIB || edCat !== 'tattoos') return '';   // read only when the Tattoos category is open, for a PS5 user's save
+    const a = aux.tattoos, head = `<div class="pk-head">${icon('user')}<h3>${esc(t('ttTitle'))}</h3><em class="trial-chip">${esc(t('trialTag'))}</em><small class="muted">${esc(t('ttCredit'))}</small></div>`;
+    if (!a || a.for !== selected || a.loading) { if (!a?.loading) void loadTattoos(); if (!aux.tattoos?.data) return `<section class="group tt" id="tattoos">${head}<p class="muted small">${esc(t('ttLoading'))}</p></section>`; }
+    const d = aux.tattoos.data;
+    if (aux.tattoos.error || !d?.characters || !Array.isArray(d.offer) || d.problem) return `<section class="group tt" id="tattoos">${head}<p class="muted small">${esc(aux.tattoos.error || t('ttCantRead'))}</p></section>`;
+    const n = outfitUi.who, c = d.characters[TT_WHO[n]], names = ttNames(d, n), off = basket.tatOff[n], add = basket.tatAdd[n];
+    const after = w => ttHas(d.characters[TT_WHO[w]]).length - basket.tatOff[w].size + basket.tatAdd[w].size;
+    const segs = [0, 1].map(w=>`<button type="button" class="seg ${w === n ? 'on' : ''}" data-action="outfitWho" data-who="${w}" aria-pressed="${w === n}">${face(w)}${esc(WHO[w])} <small>${after(w)}</small></button>`).join('');
+    const top = `<div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('whoLabel'))}">${segs}</div><span class="unlock-sum">${esc(tv('ttSum',{who:WHO[n],n:after(n)}))}</span></div>`;
+    if (!c || c.problem) return `<section class="group tt" id="tattoos">${head}${top}<p class="muted small">${esc(t('ttCantRead'))}${c?.detail ? ` (${esc(c.detail)})` : ''}</p></section>`;
+    // 2026-12-13: each tattoo worn as a card with its picture (via Game8, when tattoos.json has one), ✕ to take it off
+    const byId = new Map(d.offer.map(o=>[o.id, o]));
+    const chip = (id, gone, isNew) => { const name = names.get(id) || ttLabel(null, null, id), say = tv(gone ? 'ttKeep' : isNew ? 'ttUnpick' : 'ttTakeOff',{name});
+      return `<li class="tt-card tt-chip${gone ? ' gone' : ''}${isNew ? ' new' : ''}">${picBox('t', byId.get(id) || {id})}<div class="tt-card-name"><span class="tt-worn-name">${esc(name)}${gone ? ` <small>${esc(t('ttGone'))}</small>` : isNew ? ` <small>${esc(t('ttNew'))}</small>` : ''}</span><button type="button" class="icon-btn" data-action="ttOff" data-id="${esc(id)}" ${blocked() ? 'disabled' : ''} aria-label="${esc(say)}" title="${esc(say)}">${gone ? '↺' : '✕'}</button></div></li>`; };
+    const has = ttHas(c), wearing = has.length || add.size ? `<ul class="tt-cards tt-chips">${has.map(id=>chip(id, off.has(id), false)).join('')}${[...add].map(id=>chip(id, false, true)).join('')}</ul>` : `<p class="muted small">${esc(tv('ttNone',{who:WHO[n]}))}</p>`;
+    // HOW MANY AT ONCE (tattoos.py): warn past the most tattoos, or kits, seen in a game save, unless this save holds more already
+    const kits = (c.lookKits || 0) + add.size - off.size, many = add.size > 0 && (after(n) > Math.max(d.seenMost || 17, has.length) || kits > Math.max(d.kitsMost || 60, c.lookKits || 0));
+    const warn = many ? `<div class="banner warn" role="note">${icon('alert')}<span>${esc(tv('ttMany',{most:d.seenMost || 17}))}</span></div>` : '';
+    const tools = `<div class="unlock-tools">${button(t('catClear'),'ttClear','row-btn',blocked() || !(add.size + off.size))}</div>`;
+    const search = `<div class="gf-search">${icon('search')}<input class="text-input" id="tt-search" type="search" placeholder="${esc(t('ttSearch'))}" aria-label="${esc(t('ttSearch'))}" autocomplete="off" spellcheck="false" value="${esc(tatUi.q)}"></div>`;
+    return `<section class="group tt outfit-card" id="tattoos">${head}${top}${tools}<h4 class="tt-h">${esc(tv('ttWearing',{who:WHO[n]}))}</h4>${wearing}${warn}<p class="muted small car-note">${esc(t('ttHow'))}</p>`
+      + `<h4 class="tt-h">${esc(tv('ttAdd',{who:WHO[n]}))}</h4>${search}<div id="tt-add-box">${ttAddList(d, n)}</div><div class="pk-foot"><small class="muted">${esc(t('ttTrial'))}</small></div></section>`;
   }
   // What this basket adds, per tab (the tab counts, and the panel's "Picked:" line).
   function pickedCounts() {
@@ -5215,7 +5265,7 @@
       weapons:items.filter(i=>i.kind === 'gun' && on(i)).length + basket.guns[0].size + basket.guns[1].size,
       wardrobe:wardUi.sel[0].size + wardUi.sel[1].size + wardUi.custom[0].size + wardUi.custom[1].size,
       presets:[0, 1].reduce((a, n)=>a + basket.named[n].size + basket.nclear[n].size + basket.oedit[n].size, 0) + basket.presets[0].size + basket.presets[1].size + basket.wearMain.filter(Boolean).length + [0, 1].filter(n=>wearOnly(n) !== null).length + basket.pieces[0].size + basket.pieces[1].size + basket.drops[0].size + basket.drops[1].size,
-      tattoos:items.filter(i=>i.kind === 'outfit' && on(i)).length, trophies:recordItems().filter(recordPicked).length + trCount()};
+      tattoos:ttCount(), trophies:recordItems().filter(recordPicked).length + trCount()};
   }
   // Unlocks panel: one place for everything a game-written save can give, in tabs. Every tab stays in the page (only the
   // open one shows), so switching is instant and nothing picked in a tab is lost.
@@ -5228,7 +5278,7 @@
     const tabs = none ? [] : [['vehicles','car',t('tabVehicles'),cars.length + (phone ? (vehCat()?.items || []).length : 0),cars.length || phone], ['weapons','weapon',t('tabWeapons'),guns.length,guns.length || kits],
       ['wardrobe','shirt',t('tabClothing'),ward.reduce((a,i)=>a + i.max,0) + [0,1].reduce((a,n)=>a + Math.max(0,(rowOf('garments', n)?.max || 0)),0),ward.length],
       ['presets','hanger',t('tabOutfits'),[0,1].reduce((a,n)=>a + Math.max(0,(rowOf('presets', n)?.max || 0) - (rowOf('presets', n)?.value || 0)),0),!!presets],
-      ['tattoos','user',t('tabTattoos'),outfitItems().length,outfitItems().length], ['trophies','star',t('tabTrophies'),recordItems().length,recordItems().length || selected !== LIB]].filter(x=>x[4]);
+      ['tattoos','user',t('tabTattoos'),ttHas(aux.tattoos?.data?.characters?.lucia).length + ttHas(aux.tattoos?.data?.characters?.jason).length,!!selected && selected !== LIB], ['trophies','star',t('tabTrophies'),recordItems().length,recordItems().length || selected !== LIB]].filter(x=>x[4]);
     const body = id => id === 'vehicles' ? vehiclesTab(slot) : id === 'weapons' ? weaponsTab() : id === 'presets' ? (edCat === 'outfits' ? window.OutfitsPage.page(outfitsHost()) : '') : id === 'tattoos' ? outfitsTab() : id === 'trophies' ? trophiesTab() : clothesPage();
     return {tabs, picked, body, none};
   }
@@ -5239,7 +5289,7 @@
     const x = plateClash();              // one taken plate stops the whole Prepare in the engine (plate_taken): say it here, with the car
     return x ? tv('stPlateClash',x) : '';
   }
-  function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length + oeCount() + pkCount() + cxCount() + trCount(); }
+  function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length + oeCount() + pkCount() + ttCount() + cxCount() + trCount(); }
   function countText(n) { return n ? `${n} ${n === 1 ? 'change' : 'changes'} ready` : 'No changes yet'; }
   // the stat bar's fill (0..1) for an amount: the draft's when it is a number, else what the save holds; null: no bar
   const meterNow = new Map();
@@ -5344,7 +5394,10 @@
     const oe = [0, 1].map(n=>basket.oedit[n].size ? `<li><span>Outfit editor for ${esc(WHO[n])} <small>· ${basket.oedit[n].size === 1 ? '1 outfit place' : basket.oedit[n].size + ' outfit places'} <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono"><b>${basket.oedit[n].size}</b></span></li>` : '').join('');
     // 2026-12-12 (audit): a new outfit in the wardrobe is not worn when the save loads; how to wear it, with its place
     const wl = [0, 1].map(n=>{ const p = wearPlaces(n); return p ? wearLine(n, p, 'li', 'basket-wear') : ''; }).join('');
-    lines += oe + wl + pk + tr;
+    // 2026-12-13 Tattoo editor (Trial): the tattoos added and taken off, per character
+    const tt = [0, 1].map(n=>{ const d = aux.tattoos?.data, a = basket.tatAdd[n], o = basket.tatOff[n]; if (!d?.characters || !Array.isArray(d.offer) || !(a.size + o.size)) return ''; const names = ttNames(d, n), nm = id=>esc(names.get(id) || id);
+      return `<li><span>${esc(tv('ttReview',{who:WHO[n]}))} <small>· ${[...a].map(id=>'+ ' + nm(id)).concat([...o].map(id=>'− ' + nm(id))).join(', ')} <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono"><b>${[a.size ? '+' + a.size : '', o.size ? '−' + o.size : ''].filter(Boolean).join(' ')}</b></span></li>`; }).join('');
+    lines += oe + wl + pk + tt + tr;
     if (cxCount()) lines += CX.review();   // 2026-12-10 Completion (Trial)
     if (!lines && !tl && !rl) return '';
     // the Items the new kinds add per character, when the engine says how many the save holds (Lucia: the phone object)
@@ -5353,7 +5406,7 @@
     const trials = [...basket.veh].filter(id=>{ const x = (vehCat()?.items || []).find(v=>v.id === id); return x && carTrial(x); }).length
       + [0, 1].reduce((a,n)=>a + [...basket.guns[n]].filter(([id,p])=>gunTrial(gunOf(n, id) || {}, p)).length + [...basket.presets[n]].filter(k=>presetOf(n, k)?.trial).length + basket.pieces[n].size + basket.drops[n].size + basket.named[n].size + basket.nclear[n].size + wardExtras(n).filter(k=>(wardUi.data[wardKey(n)] || []).find(x=>x.i === k)?.trial).length, 0);
     const test = testOn() && pol()?.testMode?.available === true ? `<li class="basket-test">${icon('flask')}<span>${esc(t('reviewTest'))}</span></li>` : '';   // only with a Test mode switch (none while trials are always open)
-    const newTrials = oeCount() + pkCount() + trCount() + cxCount() + chCount() + window.MoneyPage.trials(moneyHost());   // 2026-12-11: the Outfit editor, pocket items, trophies by name, Completion and Characters picks, and the Money page's Trial rows are Trial picks too
+    const newTrials = oeCount() + pkCount() + ttCount() + trCount() + cxCount() + chCount() + window.MoneyPage.trials(moneyHost());   // 2026-12-11: the Outfit editor, pocket items, trophies by name, Completion and Characters picks, and the Money page's Trial rows are Trial picks too
     return test + lines + rl + tl + items + (trials + tunedCars.length + repl.size + newTrials ? `<li class="basket-trial">${icon('alert')}<span>${esc(tv('trialPicked',{n:trials + tunedCars.length + repl.size + newTrials}))}</span></li>` : '');
   }
 
@@ -6139,7 +6192,7 @@
     if (KEY_WAITS.includes(action) && needKey()) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
     if (action === 'patch') {
       if (!canPatch()) return;
-      body = {slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i),...(i.kind === 'bank' && keepsRow(i) ? {repair:true} : {})}; }).filter(c=>!c.byEditor),...(selected !== LIB && oeBody() ? {outfitEditor:oeBody()} : {}),...(selected !== LIB && pkBody() ? {pocket:pkBody()} : {}),...(cxCount() ? {completion:CX.body()} : {}),...(selected !== LIB && trBody() ? {trophies:trBody()} : {})};
+      body = {slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i),...(i.kind === 'bank' && keepsRow(i) ? {repair:true} : {})}; }).filter(c=>!c.byEditor),...(selected !== LIB && oeBody() ? {outfitEditor:oeBody()} : {}),...(selected !== LIB && pkBody() ? {pocket:pkBody()} : {}),...(selected !== LIB && ttBody() ? {tattoos:ttBody()} : {}),...(cxCount() ? {completion:CX.body()} : {}),...(selected !== LIB && trBody() ? {trophies:trBody()} : {})};
     }
     if (MOCK) { mockAction(action,body); return; }
     pending = true; localError = null; dismissedError = errorKey(); mutation++; render();
@@ -6393,6 +6446,9 @@
     if (action === 'recordsAll' && !blocked()) { for (const r of recordItems()) if (r.value < r.max) draft[itemKey(r)] = money(r.max); render(); return; }
     if (action === 'recordsClear' && !blocked()) { for (const r of recordItems()) draft[itemKey(r)] = money(r.value); render(); return; }
     if (action === 'outfitWho') { outfitUi.who = Number(el.dataset.who); outfitUi.edit = ''; render(); return; }
+    if (action === 'ttZone') { const z = el.dataset.zone || ''; if (tatUi.open.has(z)) tatUi.open.delete(z); else tatUi.open.add(z); render(); return; }   // 2026-12-13 a body part's drop-down
+    if (action === 'ttOff' && !blocked()) { const n = outfitUi.who, id = el.dataset.id; if (basket.tatAdd[n].has(id)) basket.tatAdd[n].delete(id); else if (basket.tatOff[n].has(id)) basket.tatOff[n].delete(id); else basket.tatOff[n].add(id); syncPicks(); render(); return; }
+    if (action === 'ttClear' && !blocked()) { basket.tatAdd[outfitUi.who].clear(); basket.tatOff[outfitUi.who].clear(); syncPicks(); render(); return; }
     if (action === 'outfitRename') { outfitUi.edit = el.dataset.item || ''; render(); const f = document.getElementById('outfit-name'); if (f) { f.focus(); f.select(); } return; }
     if ((action === 'outfitsAll' || action === 'outfitsBoth') && !blocked()) { for (const i of action === 'outfitsBoth' ? outfitItems() : outfitItems(outfitUi.who)) if (!i.value) draft[itemKey(i)] = '1'; render(); return; }
     if (action === 'outfitsClear' && !blocked()) { for (const i of outfitItems()) draft[itemKey(i)] = money(i.value); render(); return; }
@@ -6625,6 +6681,7 @@
     if (event.target.dataset?.swap && !blocked()) { swap.pick = event.target.dataset.swap; render(); void loadSwapCars(swap.pick); return; }
     if (event.target.dataset?.car && !blocked()) { const c = carItems().find(x=>itemKey(x) === event.target.dataset.car); if (!(event.target.checked && c && phoneByGarage().has(c.idx))) draft[event.target.dataset.car] = event.target.checked ? '1' : '0'; syncPicks(); render(); return; }
     if (event.target.dataset?.record && !blocked()) { const r = recordItems().find(x=>itemKey(x) === event.target.dataset.record); if (r) draft[itemKey(r)] = money(event.target.checked ? r.max : r.value); render(); return; }
+    if (event.target.dataset?.tatAdd && !blocked()) { const n = outfitUi.who, id = event.target.dataset.tatAdd; if (event.target.checked) basket.tatAdd[n].add(id); else basket.tatAdd[n].delete(id); syncPicks(); render(); return; }   // 2026-12-13 Tattoo editor (Trial)
     if (event.target.dataset?.outfit && !blocked()) { draft[event.target.dataset.outfit] = event.target.checked ? '1' : '0'; render(); return; }
     if (event.target.dataset?.gun && !blocked()) { draft[event.target.dataset.gun] = event.target.checked ? '1' : '0'; render(); return; }
     if (event.target.id === 'upload-only-on') {
@@ -6656,6 +6713,7 @@
     if (el.id === 'sc-q') { vfUi = {open:null, sure:''}; scUi.q = el.value; carPaint(scPickParts()); return; }
     if (el.id === 'rp-q') { vfUi = {open:null, sure:''}; rpUi.q = el.value; rpUi.page = 1; carPaint(rpParts()); return; }
     if (el.id === 'sc-lq') { scUi.lq = el.value; const pos = el.selectionStart; render(); const n = document.getElementById('sc-lq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
+    if (el.id === 'tt-search') { tatUi.q = el.value; paintTattoos(); return; }
     if (el.id === 'gun-search') { armory.q = el.value; if (catOk() && weaponsCat(armory.who)) { gunUi.kind = 'all'; paintGuns(); } else render(); return; }
     if (el.id === 'ward-search') { wardUi.q = el.value; wardUi.page = 1; wardUi.group = 'all'; wardUi.pop = null; paintClothes(true, true); return; }
     if (el.id === 'studio-q') { studioUi.q = el.value; studioUi.page = 1; render(); const q = document.getElementById('studio-q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } return; }

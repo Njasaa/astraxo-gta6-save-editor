@@ -2037,11 +2037,11 @@ def load_account(sess, acc):
     stage('ready')
 
 
-def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None):
+def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None):
     """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
     The page opens the autosave, which is what Continue loads."""
     if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
-        if oe or pocket or completion or trophies:   # these parts are for a PS5 user's own save: refused, never dropped
+        if oe or pocket or completion or trophies or tattoos:   # these parts are for a PS5 user's own save: refused, never dropped
             raise Fail('bad_request')
         if not OWNER_BUILD:
             raise Fail('bad_slot')
@@ -2059,7 +2059,8 @@ def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophie
     pol = policy_now()                  # 0.4.0: one policy for the whole Prepare
     check_changes(slot, changes, pol)
     _patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}),
-               **({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}))
+               **({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}),
+               **({'tattoos': tattoos} if tattoos else {}))
     if any(isinstance(c, dict) and c.get('src') == 'variants' and int(c.get('newValue') or 0) > int(c.get('value') or 0)
            for c in changes):
         _variants_other_saves(slot)
@@ -2227,7 +2228,7 @@ APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released'
 FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
 
 
-def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None):
+def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None):
     stage('patching')
     pol = pol or policy_now()
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
@@ -2250,10 +2251,11 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     # refused, the editor's places the list does not write go first (_editor_first)
     data, plog, oe_n, todo = _list_and_editor(first, todo, oe, mp)
     data, pk_n = _pocket_apply(data, pocket)   # 2026-12-08: pocket items (Adrenaline, Zombix ...), Save Garage's, Trial
+    data, tt_n = _tattoos_apply(data, tattoos)   # 2026-12-13: tattoos by name, added or taken off, Save Garage's, Trial
     data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays
-    if not plog and not oe_n and not pk_n and not cp_n and not tr_n:
+    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n:
         raise Fail('no_change')
-    if oe_n or pk_n or cp_n or tr_n:
+    if oe_n or pk_n or cp_n or tr_n or tt_n:
         _check_size(slot, data)
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
@@ -2295,6 +2297,7 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
                  + ([{'kind': 'completion', 'from': 0, 'to': cp_n}] if cp_n else []) + done
                  + ([{'kind': 'outfit_editor', 'from': 0, 'to': oe_n}] if oe_n else [])
                  + ([{'kind': 'pocket', 'from': 0, 'to': pk_n}] if pk_n else [])
+                 + ([{'kind': 'tattoos', 'from': 0, 'to': tt_n}] if tt_n else [])
                  + ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else []))
 
 
@@ -2363,6 +2366,88 @@ def _pocket_apply(data, pocket):
     for x in plog:
         log('Pocket items (Trial, Save Garage by NotHGM): %s %s -> %s' % (x.get('label'), x.get('from'), x.get('to')))
     return out, len(plog)
+
+
+# 2026-12-13 Tattoo editor (Trial): each character's tattoos by name, added or taken off. Save Garage's tattoos feature
+# (engine/sgx/tattoos.py, by NotHGM, GPL-3.0) writes a tattoo the way the game writes a bought one, the inventory row and
+# the kit in the looks together (owned and worn are one state in the game), reads the result back and writes nothing it
+# refuses. Taking one off was never seen in a game save: experimental. /api/tattoos reads them (read only); /api/patch's
+# optional 'tattoos' {'add': [{'owner', 'item'}], 'remove': [...]} is applied after the pocket items, in the same upload.
+TATTOO_SAY = {'tattoo_layout': "this save's tattoos are not laid out as expected", 'not_offered': 'that tattoo is not offered',
+              'item_limit': 'the save holds too many items to add more', 'guid_overflow': 'no room for a new item number',
+              'verify_failed': 'the check after the change did not match', 'bad_request': 'the change was not understood'}
+
+
+def _tattoo_mod():
+    from sgx import featurelib, tattoos
+    return tattoos, featurelib.FeatureError
+
+
+def _tattoo_fail(e):
+    detail = getattr(e, 'detail', None)
+    return Fail('tattoo_refused', 'Tattoos: %s%s.' % (TATTOO_SAY.get(str(e), str(e)), (' (%s)' % detail) if detail else ''))
+
+
+# 2026-12-13 the tattoos' pictures and body parts (Game8, game8.co, used with permission, credited in About & credits):
+# engine/rims/tattoos.json names each picture with its sha256 (rims/tattoos/<tattoo id>.webp) and gives each one's place
+# on the body from Game8's list (the game's files store none). Display only: no pick, check or write reads it.
+TATTOO_ZONES = ('head', 'torso', 'back', 'larm', 'rarm', 'lleg', 'rleg', 'legs')
+_TATTOO_PICS = {}
+
+
+def tattoo_pics():
+    """engine/rims/tattoos.json, loaded once: {'pics': {tattoo id: sha256}, 'zone': {tattoo id: TATTOO_ZONES}}; an entry of
+    another shape is left out, a missing or damaged file gives none."""
+    if not _TATTOO_PICS:
+        pics, zone = {}, {}
+        try:
+            root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
+            d = json.loads((root / 'rims' / 'tattoos.json').read_text(encoding='utf-8'))
+            pics = {k: v for k, v in (d.get('pics') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and re.fullmatch(r'[0-9a-f]{64}', str(v))}
+            zone = {k: v for k, v in (d.get('zone') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and v in TATTOO_ZONES}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        _TATTOO_PICS.update(pics=pics, zone=zone)
+    return _TATTOO_PICS
+
+
+def tattoos_read(slot_file):
+    """/api/tattoos: each character's tattoos and the ones its parlours sell, by name (read only); each offered tattoo
+    with its picture ('pic', its id, and 'credit') and body part ('zone') when tattoos.json has them."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    TT, FE = _tattoo_mod()
+    try:
+        r = TT.read(_slot_bytes(slot))
+    except FE as e:
+        raise _tattoo_fail(e)
+    tp = tattoo_pics()
+    for o in r.get('offer') or ():
+        o['zone'] = tp['zone'].get(o['id'])
+        if o['id'] in tp['pics']:
+            o['pic'], o['credit'] = o['id'], 'via Game8'
+    return r
+
+
+def _tattoos_apply(data, tattoos):
+    """(new bytes, number of tattoos added or taken off) for the Prepare's 'tattoos'; logs each one."""
+    if not tattoos:
+        return data, 0
+    TT, FE = _tattoo_mod()
+    try:
+        out, _ = TT.apply(data, tattoos)
+    except FE as e:
+        raise _tattoo_fail(e)
+    if out == data:                      # every pick was there already (added) or gone already (taken off)
+        return data, 0
+    n = 0
+    for verb in ('add', 'remove'):
+        for x in tattoos.get(verb) or ():
+            n += 1
+            log('Tattoos (Trial, Save Garage by NotHGM): %s %s for %s' % ('added' if verb == 'add' else 'taken off',
+                TT.label_of(int(str(x['item']), 16)) or x['item'], TT.NAME.get(x['owner'], x['owner'])))
+    return out, n
 
 
 # 2026-12-10 Completion tab (Trial; the owner: "i want all of these from his source ... in completion tab ... and credit
@@ -5924,6 +6009,7 @@ COMM_ROUTE = re.compile(r'/pic/k/([0-9a-f]{12})_([0-3])\.webp')     # Community 
 OUTFIT_ROUTE = re.compile(r'/pic/o/([a-z0-9_]{1,48})\.webp')     # Outfits: the owner's own outfit pictures (engine/rims/outfits, his screenshots)
 SHARE_ROUTE = re.compile(r'/pic/share/([a-z0-9_]{1,48})\.webp')  # 0.8.9 Trial: a shared build's picture (engine/rims/shared)
 CLOTH_ROUTE = re.compile(r'/pic/g/([a-z0-9_]{1,48})\.webp')      # Clothing: a style's picture (engine/rims/clothes, via six.mics.dev)
+TAT_ROUTE = re.compile(r'/pic/t/([0-9a-f]{8})\.webp')            # Tattoos: a tattoo's picture (engine/rims/tattoos, via Game8)
 RIM_ROUTE = re.compile(r'/pic/r/(rim_[a-z0-9_]{1,48})\.webp')     # Car Studio: a rim's thumbnail (engine\rims, via six.mics.dev)
 # 2026-12-10: the page's own files, by their ending. mimetypes asks the Windows registry before its own table, and on
 # some PCs the registry says .js is text/plain (an editor or an old installer wrote that). A browser refuses a module
@@ -6715,8 +6801,13 @@ class H(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(p.data)
 
-    def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False):
-        if standout:                               # 0.8.4: a standout photo: only one standouts.json names, its bytes as checked
+    def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False, tattoo=False):
+        if tattoo:                                 # a tattoo's picture: only one tattoos.json names, its bytes as checked
+            h = tattoo_pics()['pics'].get(stem)
+            r = {'sha256': h} if h else None
+            root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
+            f = root / 'rims' / 'tattoos' / (stem + '.webp') if r else None
+        elif standout:                               # 0.8.4: a standout photo: only one standouts.json names, its bytes as checked
             h = neon_vehicles.standout_pics().get(stem) if neon_vehicles else None
             r = {'sha256': h} if h else None
             f = Path(neon_vehicles._base()) / 'standouts' / (stem + '.webp') if r else None
@@ -6828,6 +6919,9 @@ class H(BaseHTTPRequestHandler):
         own = OUTFIT_ROUTE.fullmatch(path)
         if own:                                  # Outfits: an own outfit's picture rims/outfits.json names, its bytes as checked
             return self._send_rim(own.group(1), outfit=True)
+        tat = TAT_ROUTE.fullmatch(path)
+        if tat:                                  # 2026-12-13 Tattoos: a picture tattoos.json names, its bytes as checked (sha256)
+            return self._send_rim(tat.group(1), tattoo=True)
         cloth = CLOTH_ROUTE.fullmatch(path)
         if cloth:                                # Clothing: a style picture clothes.json names, its bytes as checked (sha256)
             return self._send_rim(cloth.group(1), cloth=True)
@@ -6970,8 +7064,9 @@ class H(BaseHTTPRequestHandler):
                     lib['library']['name'] = str(body.get('libName') or '')[:60]
                     lib['library']['mode'] = 'new' if body.get('libMode') == 'new' else 'overwrite'   # owner's ask: Save overwrites by default
                 changes, oe, pk = body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None
-                cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all four here
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr))})
+                cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all five here
+                tt = body.get('tattoos') or None
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt))})
             if not STATE['console']:
                 raise Fail('no_console')
             if path == '/api/choose_account':    # answer "Choose a console user" during a download
@@ -7104,7 +7199,8 @@ class H(BaseHTTPRequestHandler):
                 slot, changes, oe, pk = body['slot'], body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None
                 cp = body.get('completion') or None
                 tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr))})
+                tt = body.get('tattoos') or None     # 2026-12-13 Trial: tattoos by name (Save Garage's tattoos.py)
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt))})
             if path == '/api/completion':        # 2026-12-10 Trial: Save Garage's Completion tab reads a save (read only)
                 return self._send(200, completion_tab.read(_completion_raw(body.get('slot'))))
             if path == '/api/completion_again':  # the finished lines that would still change (read only)
@@ -7115,6 +7211,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, trophies_read(body.get('slot')))
             if path == '/api/pocket':            # 2026-12-08 Trial: Save Garage's pocket items (Adrenaline, Zombix ...), read only
                 return self._send(200, pocket_read(body.get('slot')))
+            if path == '/api/tattoos':           # 2026-12-13 Trial: Save Garage's tattoos, each character's by name, read only
+                return self._send(200, tattoos_read(body.get('slot')))
             if path == '/api/outfit_editor':     # 0.7.6 Trial: Save Garage's Outfit editor reads the outfit slots (read only)
                 return self._send(200, outfit_editor_read(body.get('slot')))
             if path == '/api/outfit_editor_check':   # 0.7.6 Trial: checks an outfit edit, nothing written
