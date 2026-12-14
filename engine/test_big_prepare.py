@@ -248,13 +248,14 @@ if under:
 print('H. the library editor\'s save  (%.0f s)' % (time.time() - T0), flush=True)
 for label, part in (('the Outfit editor', dict(oe={'lucia': {'slots': {}}})), ('pocket items', dict(pocket={'lucia': 'all'})),
                     ('Completion picks', dict(completion=GYM)), ('trophies', dict(trophies=['stick_fiddler'])),
-                    ('tattoos', dict(tattoos={'add': [{'owner': 'lucia', 'item': '9744fa41'}]}))):
+                    ('tattoos', dict(tattoos={'add': [{'owner': 'lucia', 'item': '9744fa41'}]})),
+                    ('hair', dict(barber={'jason': {'beard': 'dd236196'}}))):
     try:
         app.job_patch(app.LIBEDIT_FILE, [], **part)
         check(False, 'H: %s for the library editor\'s save' % label)
     except app.Fail as e:
         check(e.code == 'bad_request', 'H: %s for the library editor\'s save: bad_request, not dropped' % label, e.code)
 src = (HERE / 'app.py').read_text('utf-8')
-check('job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt)' in src, 'H: the library route hands all five parts on, so job_patch can refuse them')
+check('job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb)' in src, 'H: the library route hands all six parts on (2026-12-14: hair), so job_patch can refuse them')
 print('%d passed, %d failed (%.0f s)' % (len(PASS), len(FAIL), time.time() - T0))
 sys.exit(1 if FAIL else 0)

@@ -183,7 +183,7 @@
   // changes off again. The engine refuses them now (save_download_old, engine need_new_download); the page shows "Get your
   // newest saves first" with its download button (ssNoSave) and says why Prepare is off. The library editor is no download.
   const upOld = () => !!state?.hasSession && state.uploaded === true && !libMode();
-  function canPatch() { if (upOld() || window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + ttCount() + cxCount() + trCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
+  function canPatch() { if (upOld() || window.OutfitStudio?.blocked?.().length || window.OutfitStudio?.busy?.()) return false; const changes = getChanges(), oe = oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() > 0; return (changes.length > 0 || oe) && changes.every(i=>i.newValue !== null) && (changes.some(i=>i.newValue !== i.value || keepsRow(i)) || !!tuneRow() || oe) && !catBlock(); }
   function button(label, action, style = '', disabled = false, extra = '') {
     return `<button type="button" class="btn ${style}" data-action="${action}" ${disabled ? 'disabled' : ''} ${extra}>${esc(label)}</button>`;
   }
@@ -402,7 +402,7 @@
       scans > 0 && `${money(scans)} WAiNK scans, locked ${why.length ? 'until you ' + why.join(' and ') : 'because the story state of this save could not be read'}`, murals > 0 && `${money(murals)} ${murals === 1 ? 'mural' : 'murals'} of the 1010 mission you have open`].filter(Boolean);
     return `${money(held)} left for the game to keep missions safe: ${parts.length > 2 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts.join(' and ')}`;
   }
-  function kindLabel(kind) { if (NEW_KIND_LABEL[kind]) return t(NEW_KIND_LABEL[kind]); if (kind === 'pending' || kind === 'stash') return t(kind === 'stash' ? 'mnyStash' : 'mnyPending'); if (kind === 'tattoos') return t('ttTitle'); return ({named:'Outfit list',skill:'Skill',ammo:'Ammo',ammotypes:'Ammo types',wardrobe:'Clothing',gun:'Weapon',car:'Car',fog:'Map',tracker:'Trackers',variants:'Weapon variants',goldcamo:'Gold + camo',medals:'Medals',clothesshown:'Clothes shown',properties:'Garages',upgrades:'Car upgrades',profile:'Criminal profile',rellock:'Relationship',health:'Health',armour:'Body armor',focus:'Focus meter',relationship:'Relationship',record:'Clean record',gangops:'Gang operations',clean:'Scars & grime',collect:'Collectibles',carfix:'Car repair',swap:'Save swap',outfit:'Outfit',trophyset:'Trophies & challenges',uniquecars:'Unique cars',stunts:'Stunts',waink:'WAiNK scans',activities:'Activities',fishing:'Fishing log',explore:'Explore everything',completion:'Completion',trophies:'Trophies by name',pocket:'Pocket items',outfit_editor:'Outfit editor',playas:'Play as'})[kind] || t(kind === 'bank' ? 'mnyBank' : kind === 'savings' ? 'mnySavings' : kind === 'cash' ? 'cash' : 'other'); }   // 2026-12-11 the Money page's names
+  function kindLabel(kind) { if (NEW_KIND_LABEL[kind]) return t(NEW_KIND_LABEL[kind]); if (kind === 'pending' || kind === 'stash') return t(kind === 'stash' ? 'mnyStash' : 'mnyPending'); if (kind === 'tattoos') return t('ttTitle'); if (kind === 'barber') return t('bbTitle'); return ({named:'Outfit list',skill:'Skill',ammo:'Ammo',ammotypes:'Ammo types',wardrobe:'Clothing',gun:'Weapon',car:'Car',fog:'Map',tracker:'Trackers',variants:'Weapon variants',goldcamo:'Gold + camo',medals:'Medals',clothesshown:'Clothes shown',properties:'Garages',upgrades:'Car upgrades',profile:'Criminal profile',rellock:'Relationship',health:'Health',armour:'Body armor',focus:'Focus meter',relationship:'Relationship',record:'Clean record',gangops:'Gang operations',clean:'Scars & grime',collect:'Collectibles',carfix:'Car repair',swap:'Save swap',outfit:'Outfit',trophyset:'Trophies & challenges',uniquecars:'Unique cars',stunts:'Stunts',waink:'WAiNK scans',activities:'Activities',fishing:'Fishing log',explore:'Explore everything',completion:'Completion',trophies:'Trophies by name',pocket:'Pocket items',outfit_editor:'Outfit editor',playas:'Play as'})[kind] || t(kind === 'bank' ? 'mnyBank' : kind === 'savings' ? 'mnySavings' : kind === 'cash' ? 'cash' : 'other'); }   // 2026-12-11 the Money page's names
   const histAmount = (kind, n) => (['bank','savings','cash','pending','stash'].includes(kind) ? '$' : '') + money(n);   // 2026-12-11 money in History has its $, as in the Review
   function rowMaxValue(item) { return item.kind === 'other' ? null : item.max ?? ({ammo:9999,skill:100,bank:999999999,savings:999999999,cash:20000})[item.kind] ?? null; }
   // Toasts: short confirmations; they expire on the existing one-second tick (no extra timers).
@@ -1716,6 +1716,7 @@
       + sec('Save Garage', [esc(SG_LINE), esc('Copyright (C) 2026 NotHGM. GPL-3.0 with the additional terms in NOTICE-SaveGarage, which ships with this editor.'), esc('Which save values Randy’s “¡Dale Mamba!” sets (“Remove car trackers”) where the Criminal Profile is stored, the unlock state that makes weapon variants show in the game, how the game stores owned garages, how Turbo, Transmission and Nitrous are stored on parked cars, and which story mission gives each story clothing set (used by Save Doctor) were first found by Save Garage. Also from Save Garage’s data (0.6.5): the license plate layout, the police and emergency configurations, which clothes a PS5 keeps or drops, that owned clothes listed at unlock state 0 stay hidden in the wardrobe, and the named outfits and rules of the game’s Saved Outfits list. Our own code; checked on 269 saves.'), esc('Also from Save Garage’s data (0.8.9, Save Garage 1.56.0): the Car Studio’s mod slots and parts, the stock part lists of 14 more cars, and the part lists of the game’s one-off cars (some of them recipes that DKSus17 put together from the XenoKing car library, SaveRift’s vehicle catalog and Save Garage’s own research). From Save Garage 1.57.0: the steering wheels, shifters, roll cages, plaques, side steps, tyre lettering and more plate designs, and the game’s names of parts and rims. Plate designs that no shop sells have no name in the game: the names here are Save Garage’s own.'), esc('The layout of the Clothing page and of the Game outfit list, the garment families, colour names and colour dots are from Save Garage 1.56.0, modified by Astra XO. So are the ideas of the Garage page and of the Money page (which money shops can spend, and the fix for stuck money).' + (state?.sgPics ? ' The clothes pictures on these two pages load from savegarage.dev when they are shown: they are Save Garage’s, not under the GPL, and not part of this editor.' : '')), esc('The fonts Archivo and Onest are under the SIL Open Font License 1.1 (ui/fonts).'), esc('This editor is a modified version that uses Save Garage material (changed by Astra XO, 2026-11 to 2026-12). It is not the official Save Garage, and NotHGM does not make, check or support it. Official releases: github.com/NotHGM/save-garage/releases'), esc('Support the original: savegarage.dev/support')])
       + sec('Bulletproof cars (Trial)', [esc('The idea, the armor parts and the rules for putting them on a car come from Save Garage 1.61.0 by NotHGM, GPL-3.0 (engine/car_armour.py is adapted from it). Written there by LeeXDA21, with the Car Studio row by RH-J3. Found and tested in the game by RH-J3, LeeXDA21, KillerBoy001, fmla9 and ViolenTech.'), '<span class="mono">github.com/NotHGM/save-garage/issues/370</span>'])
       + sec('Tattoo editor (Trial)', [esc('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0, and adapted for this editor.'), esc('Which tattoos each character’s parlours sell, their names, and the way a tattoo is added or taken off in a save come from Save Garage by NotHGM, GPL-3.0 (engine/sgx/tattoos.py and tattoodata.py, unchanged). The tattoo pictures and their places on the body come from Game8’s list of all GTA 6 tattoos, used with their permission and shown with “via Game8.co”: they are not under the GPL and not part of this editor’s source licence.'), '<span class="mono">via Game8.co (game8.co/games/GTA-6/archives/640512)</span>'])
+      + sec('Hair editor (Trial)', [esc('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0, the Tattoo editor’s twin.'), esc('The hairstyles, hair and beard colours, beards, brows and lashes, their names and the way each one is written into a save come from Save Garage by NotHGM, GPL-3.0 (engine/sgx/barber.py, barberdata.py, storyhair.py and hairdata.py, unchanged). The colour swatches are Save Garage’s approximate tones.')])
       + sec('Exploration pack (Trial)', [esc('Unique cars, stunts, WAiNK scans, races / ranges / drones, the fishing log and Explore everything were written by Whiteshark (github.com/whiteshark-1975), GPL-3.0, and adapted for this editor (engine/contrib).')])
       + sec('Trophies (Trial)', [esc('The trophy list (names, grades, what to do) and most of the code that sets trophy progress come from Save Garage by NotHGM, GPL-3.0 (engine/sgx, unchanged; the page layout is adapted). All stunts and the race and drone lines use Whiteshark’s modules (engine/contrib).')])
       + sec('Outfit editor (Trial)', [esc('The Outfit editor is Save Garage’s Custom Outfit Editor by NotHGM, with its checks, running inside this editor unchanged (engine/sgx). Found through Sidesave / GTA 6 Unlocks by JTA2K.'), '<span class="mono">github.com/NotHGM/save-garage · github.com/Gabaniasty/sidesave</span>'])
@@ -2517,6 +2518,9 @@
     // 2026-12-11 Share codes (Trial): ui/share.js, a tab of its own (the owner: "maybe we have to have its own tab")
     {id:'share', icon:'share', trial:true, get name() { return t('shcName'); }, get hint() { return t('shcHint'); }},
     {id:'tattoos', icon:'user', name:'Tattoos', hint:'Every tattoo', tabs:['tattoos'], feats:['tattoos']},
+    // 2026-12-14 Styles (Trial): the Hair editor, a category of its own (the user: "we need a new section for styles that has hair
+    // and beards"); its picture, cats/styles.webp, is the Characters one until it has its own
+    {id:'styles', icon:'user', get name() { return t('bbCat'); }, get hint() { return t('bbCatHint'); }, tabs:['hair']},
     {id:'trophies', icon:'star', name:'Trophies & Map', hint:'Trophies, finds, map', groups:['map'], tabs:['trophies'], feats:['map','collect','trophies','gangops','cheats'],
       // 2026-12-10: the Exploration pack, its own titled group below the cards (shown when the save has one of its rows)
       pack:{title:'Exploration pack · Trial', note:'Added by Whiteshark (community). New: keep a backup of your save.', feats:XPACK}},
@@ -2954,13 +2958,13 @@
     const out = new Set(); for (const [k, x] of upPick) for (const u of [...x]) if (upTaken(k, u)) { x.delete(u); out.add(u); }
     if (out.size) { upSync(); for (const u of out) toast(tv('upStudioTip',{part:UP_NAME[u]}),'error'); }
   }
-  const basket = {veh:new Set(),guns:[new Map(),new Map()],presets:[new Set(),new Set()],wear:[null,null],made:['',''],wearMain:[false,false],pieces:[new Map(),new Map()],drops:[new Set(),new Set()],named:[new Set(),new Set()],nclear:[new Set(),new Set()],swap:[new Map(),new Map()],out:[new Map(),new Map()],cut:[new Map(),new Map()],worn:[new Map(),new Map()],oedit:[new Map(),new Map()],pocket:[new Set(),new Set()],tatAdd:[new Set(),new Set()],tatOff:[new Set(),new Set()],trophies:new Set()};   // drops: 2026-12-05 outfit replace, safe slots ('%08x') unticked; named / nclear: 0.6.5 the game's outfit list (outfits added, slots emptied); out / cut: ozSnap; worn: studioWear
+  const basket = {veh:new Set(),guns:[new Map(),new Map()],presets:[new Set(),new Set()],wear:[null,null],made:['',''],wearMain:[false,false],pieces:[new Map(),new Map()],drops:[new Set(),new Set()],named:[new Set(),new Set()],nclear:[new Set(),new Set()],swap:[new Map(),new Map()],out:[new Map(),new Map()],cut:[new Map(),new Map()],worn:[new Map(),new Map()],oedit:[new Map(),new Map()],pocket:[new Set(),new Set()],tatAdd:[new Set(),new Set()],tatOff:[new Set(),new Set()],hair:[new Map(),new Map()],trophies:new Set()};   // drops: 2026-12-05 outfit replace, safe slots ('%08x') unticked; named / nclear: 0.6.5 the game's outfit list (outfits added, slots emptied); out / cut: ozSnap; worn: studioWear
   function resetBasket() {
     propPick.clear(); upPick.clear(); lookKept[0] = lookKept[1] = null;   // kept picks were made under the save and the rules before
     basket.veh.clear(); repl.clear(); rpUi.open = false; gmoves.clear(); gpGone.clear(); scGone.clear(); gpNew.clear(); gpDrag = ''; window.GaragePage?.reset(); if (typeof gpAdd === 'object') gpAdd.open = false;
     studio.clear(); studioUi.id = ''; studioUi.own = ''; studioUi.raw = null; vfUi.open = null; vfUi.sure = '';   // 2026-12-10: a Car Studio build belongs to this save: an owned car's tune and a new car's build (plate too)
-    for (const n of [0, 1]) { basket.guns[n].clear(); basket.presets[n].clear(); basket.wear[n] = null; basket.made[n] = ''; basket.wearMain[n] = false; basket.pieces[n].clear(); basket.drops[n].clear(); basket.named[n].clear(); basket.nclear[n].clear(); basket.swap[n].clear(); basket.out[n].clear(); basket.cut[n].clear(); basket.worn[n].clear(); basket.oedit[n].clear(); basket.pocket[n].clear(); basket.tatAdd[n].clear(); basket.tatOff[n].clear(); wardUi.sel[n].clear(); wardUi.custom[n].clear(); }
-    aux.oedit = null; aux.pocket = null; aux.tattoos = null; tatUi.q = ''; basket.trophies.clear(); aux.trophies = null;
+    for (const n of [0, 1]) { basket.guns[n].clear(); basket.presets[n].clear(); basket.wear[n] = null; basket.made[n] = ''; basket.wearMain[n] = false; basket.pieces[n].clear(); basket.drops[n].clear(); basket.named[n].clear(); basket.nclear[n].clear(); basket.swap[n].clear(); basket.out[n].clear(); basket.cut[n].clear(); basket.worn[n].clear(); basket.oedit[n].clear(); basket.pocket[n].clear(); basket.tatAdd[n].clear(); basket.tatOff[n].clear(); basket.hair[n].clear(); wardUi.sel[n].clear(); wardUi.custom[n].clear(); }
+    aux.oedit = null; aux.pocket = null; aux.tattoos = null; tatUi.q = ''; aux.barber = null; bbUi.q = ''; basket.trophies.clear(); aux.trophies = null;
     wardUi.code = {key:'',hex:'',n:0,res:null,loading:false,err:'',slot:''}; wardUi.f = ''; wardUi.pop = null;
     gunUi.kit = null;
     CX?.clear(); CH?.clear();   // 2026-12-10 Completion, 2026-12-11 Characters: their picks go with the others
@@ -5394,6 +5398,72 @@
     return `<section class="group tt outfit-card" id="tattoos">${head}${top}${tools}<h4 class="tt-h">${esc(tv('ttWearing',{who:WHO[n]}))}</h4>${wearing}${warn}<p class="muted small car-note">${esc(t('ttHow'))}</p>${idleBox}`
       + `<h4 class="tt-h">${esc(tv('ttAdd',{who:WHO[n]}))}</h4>${search}<div id="tt-add-box">${ttAddList(d, n)}</div><div class="pk-foot"><small class="muted">${esc(t('ttTrial'))}</small></div></section>`;
   }
+  // ---- 2026-12-14 Hair editor (Trial; by lm3dptfy, the Tattoo editor's twin): each character's hairstyle and colour, Jason's
+  // beard and beard colour, Lucia's brows and lashes, one pick of each, as cards. Save Garage's Barber (engine/sgx/barber.py,
+  // by NotHGM): what the barbers sell, the characters' own story looks no shop sells, and other characters' long hair for
+  // Lucia. Prepare changes sends basket.hair as /api/patch's 'barber' {lucia|jason: {kind: id}}. Its own category,
+  // Styles, with a Lucia / Jason switch (outfitUi.who, the Tattoo editor's). No pictures: a colour shows its swatch (the Barber's, approximate).
+  const BB_WHO = ['lucia', 'jason'], BB_KINDS = {lucia:['style', 'colour', 'brows', 'lashes'], jason:['style', 'colour', 'beard', 'beardColour']}, bbUi = {q:'', open:new Set()};
+  const bbCount = () => basket.hair[0].size + basket.hair[1].size;
+  function bbBody() {
+    const out = {}; [0, 1].forEach(n=>{ if (basket.hair[n].size) out[BB_WHO[n]] = Object.fromEntries(basket.hair[n]); });
+    return Object.keys(out).length ? out : null;
+  }
+  async function loadBarber() {
+    if (aux.barber?.loading || (aux.barber?.for === selected && (aux.barber.data || aux.barber.error))) return;
+    if (MOCK) { aux.barber = {loading:false, error:'', for:selected, data:window.SaveDemo.barber()}; return; }
+    aux.barber = {loading:true, error:'', data:null, for:selected};
+    await null;
+    try { aux.barber = {loading:false, error:'', for:selected, data:await request('barber',{slot:selected})}; }
+    catch (error) { aux.barber = {loading:false, for:selected, data:null, error:error.detail || error.code || String(error)}; }
+    render();
+  }
+  const bbChar = (d, n) => Array.isArray(d?.characters) ? d.characters.find(c=>c.key === BB_WHO[n]) : null;
+  const bbOffer = (d, n, kind) => (d?.offer?.[BB_WHO[n]]?.[kind] || []);
+  const bbName = (d, n, kind, id) => bbOffer(d, n, kind).find(o=>o.id === id)?.name || id;
+  const bbColour = kind => kind === 'colour' || kind === 'beardColour';
+  function bbPic(d, o, kind) {      // a colour: its swatch, two tones for a balayage or an ombre; else the hair glyph
+    const sw = bbColour(kind) && Array.isArray(d.swatches?.[o.id]) ? d.swatches[o.id].filter(c=>/^#[0-9a-f]{6}$/i.test(c || '')) : [];
+    return sw.length ? `<span class="bb-sw" style="background:${sw.length > 1 ? `linear-gradient(135deg,${sw[0]} 50%,${sw[1]} 50%)` : sw[0]}"></span>` : picBox('t', {id:o.id});
+  }
+  // a pick as the Tattoo editor's card: state 'now' (worn, no button), 'add' (picked: New, ticked, Undo) or '' (Pick)
+  function bbCard(d, o, kind, k, state) {
+    const say = tv(state === 'add' ? 'bbUnpick' : 'bbPickOne',{name:o.name}), untried = state !== 'now' && o.source !== 'barber' && !o.tested;   // what is worn already needs no such word
+    const tag = state === 'add' ? `<span class="ch-tag tt-tag-new">${esc(t('ttNew'))}</span>` : state === 'now' ? `<span class="ch-tag">${esc(t('bbWearing'))}</span>` : '';
+    const mark = [t('bbK' + kind), t('bbS' + (o.source || 'barber')), untried ? t('bbNotTested') : '', o.worn?.length ? tv('bbWornBy',{who:o.worn.join(', ')}) : ''].filter(Boolean).join(' · ');
+    return `<div class="ch-card tt-ch bb-ch${state === 'add' ? ' on' : ''}" style="--pc:${['#ff2e88','#2be4f0','#ffb547','#b46bff','#3df0b0','#ff5a4d'][k % 6]}">`
+      + `<div class="ch-pic tt-ch-pic">${bbPic(d, o, kind)}${tag}${state === 'add' ? `<span class="ch-tick">${icon('check')}</span>` : ''}</div>`
+      + `<span class="ch-name">${esc(o.name)}</span><span class="ch-mark">${esc(mark)}</span>`
+      + (state === 'now' ? '' : `<button type="button" id="bb-${esc(kind)}-${esc(o.id)}" class="row-btn tt-ch-btn${state ? '' : ' tt-add'}" data-action="bbPick" data-kind="${esc(kind)}" data-id="${esc(o.id)}" aria-pressed="${!!state}" aria-label="${esc(say)}" ${blocked() ? 'disabled' : ''}>${icon(state ? 'undo' : 'plus')}${esc(t(state ? 'ttBtnUndo' : 'bbBtnPick'))}</button>`)
+      + `</div>`;
+  }
+  function bbAddList(d, n) {       // one drop-down per kind, as the Tattoo editor's body parts; a search opens those with a match
+    const c = bbChar(d, n), q = bbUi.q.trim().toLowerCase(), pick = basket.hair[n];
+    const rows = BB_KINDS[BB_WHO[n]].map(kind=>{ const now = c?.current?.[kind]?.id, list = bbOffer(d, n, kind).filter(o=>o.id !== now && (!q || o.name.toLowerCase().includes(q)));
+      if (!list.length) return ''; const open = !!q || bbUi.open.has(kind);
+      return `<div class="tt-zone${open ? ' open' : ''}"><button type="button" class="tt-zone-h" data-action="bbKind" data-kind="${kind}" aria-expanded="${open}"><span>${esc(t('bbK' + kind))}</span><small>${pick.has(kind) ? esc(tv('ttZonePicked',{n:1})) + ' · ' : ''}${list.length}</small>${icon('chevron')}</button>`
+        + (open ? ttGrid(list.map((o, k)=>bbCard(d, o, kind, k, pick.get(kind) === o.id ? 'add' : '')).join('')) : '') + `</div>`; }).join('');
+    return rows || `<p class="muted small">${esc(t('ttNoMatch'))}</p>`;
+  }
+  const paintBarber = () => { const box = document.getElementById('bb-add-box'), d = aux.barber?.data; if (box && d) box.innerHTML = bbAddList(d, outfitUi.who); else render(); };
+  function hairTab() {
+    if (!selected || selected === LIB || edCat !== 'styles') return '';   // read only when the Styles category is open, for a PS5 user's save
+    const a = aux.barber, head = `<div class="pk-head">${icon('user')}<h3>${esc(t('bbTitle'))}</h3><em class="trial-chip">${esc(t('trialTag'))}</em><small class="muted">${esc(t('bbCredit'))}</small></div>`;
+    if (!a || a.for !== selected || a.loading) { if (!a?.loading) void loadBarber(); if (!aux.barber?.data) return `<section class="group tt bb" id="hair">${head}<p class="muted small">${esc(t('bbLoading'))}</p></section>`; }
+    const d = aux.barber.data, n = outfitUi.who, c = bbChar(d, n);
+    if (aux.barber.error || !c || !d.offer) return `<section class="group tt bb" id="hair">${head}<p class="muted small">${esc(aux.barber.error || t('bbCantRead'))}</p></section>`;
+    if (c.problem) return `<section class="group tt bb" id="hair">${head}<p class="muted small">${esc(t('bbCantRead'))}${c.detail ? ` (${esc(c.detail)})` : ''}</p></section>`;
+    // what the character wears now, one card per kind; a pick takes its place, New, with Undo
+    const now = BB_KINDS[BB_WHO[n]].map((kind, k)=>{ const id = basket.hair[n].get(kind), o = id ? bbOffer(d, n, kind).find(x=>x.id === id) : null, cur = c.current?.[kind];
+      const known = cur ? bbOffer(d, n, kind).find(x=>x.id === cur.id) : null;   // its source (barber, story, other characters) when offered
+      return o ? bbCard(d, o, kind, k, 'add') : bbCard(d, known || {id:cur?.id || '', name:cur?.name || t('bbUnknown'), source:'barber', tested:true}, kind, k, 'now'); }).join('');
+    // its own Lucia / Jason switch (the same outfitUi.who as the Tattoo editor's), so a save whose tattoos cannot be read still has it
+    const segs = [0, 1].map(w=>`<button type="button" class="seg ${w === n ? 'on' : ''}" data-action="outfitWho" data-who="${w}" aria-pressed="${w === n}">${face(w)}${esc(WHO[w])}</button>`).join('');
+    const tools = `<div class="unlock-row"><div class="segmented" role="group" aria-label="${esc(t('whoLabel'))}">${segs}</div></div><div class="unlock-tools">${button(t('catClear'),'bbClear','row-btn',blocked() || !basket.hair[n].size)}</div>`;
+    const search = `<div class="gf-search">${icon('search')}<input class="text-input" id="bb-search" type="search" placeholder="${esc(t('bbSearch'))}" aria-label="${esc(t('bbSearch'))}" autocomplete="off" spellcheck="false" value="${esc(bbUi.q)}"></div>`;
+    return `<section class="group tt bb outfit-card" id="hair">${head}${tools}<h4 class="tt-h">${esc(tv('bbNow',{who:WHO[n]}))}</h4>${ttGrid(now)}<p class="muted small car-note">${esc(t('bbHow'))}</p>`
+      + `<h4 class="tt-h">${esc(tv('bbChange',{who:WHO[n]}))}</h4>${search}<div id="bb-add-box">${bbAddList(d, n)}</div><div class="pk-foot"><small class="muted">${esc(t('bbTrial'))}</small></div></section>`;
+  }
   // What this basket adds, per tab (the tab counts, and the panel's "Picked:" line).
   function pickedCounts() {
     const slot = currentSlot(), items = slot?.items || [], on = i => !i.value && draft[itemKey(i)] === '1';
@@ -5401,7 +5471,7 @@
       weapons:items.filter(i=>i.kind === 'gun' && on(i)).length + basket.guns[0].size + basket.guns[1].size,
       wardrobe:wardUi.sel[0].size + wardUi.sel[1].size + wardUi.custom[0].size + wardUi.custom[1].size,
       presets:[0, 1].reduce((a, n)=>a + basket.named[n].size + basket.nclear[n].size + basket.oedit[n].size, 0) + basket.presets[0].size + basket.presets[1].size + basket.wearMain.filter(Boolean).length + [0, 1].filter(n=>wearOnly(n) !== null).length + basket.pieces[0].size + basket.pieces[1].size + basket.drops[0].size + basket.drops[1].size,
-      tattoos:[0, 1].reduce((a,n)=>a + ttSel(n).size + basket.tatOff[n].size, 0), trophies:recordItems().filter(recordPicked).length + trCount()};
+      tattoos:[0, 1].reduce((a,n)=>a + ttSel(n).size + basket.tatOff[n].size, 0), hair:bbCount(), trophies:recordItems().filter(recordPicked).length + trCount()};
   }
   // Unlocks panel: one place for everything a game-written save can give, in tabs. Every tab stays in the page (only the
   // open one shows), so switching is instant and nothing picked in a tab is lost.
@@ -5414,8 +5484,8 @@
     const tabs = none ? [] : [['vehicles','car',t('tabVehicles'),cars.length + (phone ? (vehCat()?.items || []).length : 0),cars.length || phone], ['weapons','weapon',t('tabWeapons'),guns.length,guns.length || kits],
       ['wardrobe','shirt',t('tabClothing'),ward.reduce((a,i)=>a + i.max,0) + [0,1].reduce((a,n)=>a + Math.max(0,(rowOf('garments', n)?.max || 0)),0),ward.length],
       ['presets','hanger',t('tabOutfits'),[0,1].reduce((a,n)=>a + Math.max(0,(rowOf('presets', n)?.max || 0) - (rowOf('presets', n)?.value || 0)),0),!!presets],
-      ['tattoos','user',t('tabTattoos'),ttWorn(aux.tattoos?.data?.characters?.lucia).length + ttWorn(aux.tattoos?.data?.characters?.jason).length,!!selected && selected !== LIB], ['trophies','star',t('tabTrophies'),recordItems().length,recordItems().length || selected !== LIB]].filter(x=>x[4]);
-    const body = id => id === 'vehicles' ? vehiclesTab(slot) : id === 'weapons' ? weaponsTab() : id === 'presets' ? (edCat === 'outfits' ? window.OutfitsPage.page(outfitsHost()) : '') : id === 'tattoos' ? outfitsTab() : id === 'trophies' ? trophiesTab() : clothesPage();
+      ['tattoos','user',t('tabTattoos'),ttWorn(aux.tattoos?.data?.characters?.lucia).length + ttWorn(aux.tattoos?.data?.characters?.jason).length,!!selected && selected !== LIB], ['hair','user',t('tabHair'),0,!!selected && selected !== LIB], ['trophies','star',t('tabTrophies'),recordItems().length,recordItems().length || selected !== LIB]].filter(x=>x[4]);
+    const body = id => id === 'vehicles' ? vehiclesTab(slot) : id === 'weapons' ? weaponsTab() : id === 'presets' ? (edCat === 'outfits' ? window.OutfitsPage.page(outfitsHost()) : '') : id === 'tattoos' ? outfitsTab() : id === 'hair' ? hairTab() : id === 'trophies' ? trophiesTab() : clothesPage();
     return {tabs, picked, body, none};
   }
   // Prepare is held back while the phone picks pass the room (Garage copies ticked after them take room too).
@@ -5425,7 +5495,7 @@
     const x = plateClash();              // one taken plate stops the whole Prepare in the engine (plate_taken): say it here, with the car
     return x ? tv('stPlateClash',x) : '';
   }
-  function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length + oeCount() + pkCount() + ttCount() + cxCount() + trCount(); }
+  function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length + oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount(); }
   function countText(n) { return n ? `${n} ${n === 1 ? 'change' : 'changes'} ready` : 'No changes yet'; }
   // the stat bar's fill (0..1) for an amount: the draft's when it is a number, else what the save holds; null: no bar
   const meterNow = new Map();
@@ -5536,7 +5606,10 @@
       return `<li><span>${esc(tv('ttReview',{who:WHO[n]}))} <small>· ${[...a].map(id=>'+ ' + nm(id)).concat([...o].map(id=>'− ' + nm(id))).join(', ')} <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono"><b>${[a.size ? '+' + a.size : '', o.size ? '−' + o.size : ''].filter(Boolean).join(' ')}</b></span></li>`; }).join('')
       // 2026-12-14: what the Tattoo editor warns of, for both characters, also here
       + (selected !== LIB && aux.tattoos?.for === selected && aux.tattoos.data ? [0, 1].map(n=>[ttTooMany(n) && tv('ttMany',{most:aux.tattoos.data.seenMost || 17}), ttCut[n] && tv('ttSetMost',{who:WHO[n],most:aux.tattoos.data.seenMost || 17})].filter(Boolean).map(x=>`<li class="basket-items tt-warn"><span>${esc(WHO[n])}: ${esc(x)}</span></li>`).join('')).join('') : '');
-    lines += oe + wl + pk + tt + tr;
+    // 2026-12-14 Hair editor (Trial): each hair piece changed, per character
+    const bb = [0, 1].map(n=>{ const d = aux.barber?.data, m = basket.hair[n]; if (!d || !m.size) return '';
+      return `<li><span>${esc(tv('bbReview',{who:WHO[n]}))} <small>· ${[...m].map(([kind, id])=>esc(t('bbK' + kind)) + ': ' + esc(bbName(d, n, kind, id))).join(', ')} <span class="trial">${esc(t('reviewTrial'))}</span></small></span><span class="mono"><b>${m.size}</b></span></li>`; }).join('');
+    lines += oe + wl + pk + tt + bb + tr;
     if (cxCount()) lines += CX.review();   // 2026-12-10 Completion (Trial)
     if (!lines && !tl && !rl) return '';
     // the Items the new kinds add per character, when the engine says how many the save holds (Lucia: the phone object)
@@ -5545,7 +5618,7 @@
     const trials = [...basket.veh].filter(id=>{ const x = (vehCat()?.items || []).find(v=>v.id === id); return x && carTrial(x); }).length
       + [0, 1].reduce((a,n)=>a + [...basket.guns[n]].filter(([id,p])=>gunTrial(gunOf(n, id) || {}, p)).length + [...basket.presets[n]].filter(k=>presetOf(n, k)?.trial).length + basket.pieces[n].size + basket.drops[n].size + basket.named[n].size + basket.nclear[n].size + wardExtras(n).filter(k=>(wardUi.data[wardKey(n)] || []).find(x=>x.i === k)?.trial).length, 0);
     const test = testOn() && pol()?.testMode?.available === true ? `<li class="basket-test">${icon('flask')}<span>${esc(t('reviewTest'))}</span></li>` : '';   // only with a Test mode switch (none while trials are always open)
-    const newTrials = oeCount() + pkCount() + ttCount() + ttListOn(0).length + ttListOn(1).length + trCount() + cxCount() + chCount() + window.MoneyPage.trials(moneyHost());   // 2026-12-11: the Outfit editor, pocket items, trophies by name, Completion and Characters picks, and the Money page's Trial rows are Trial picks too
+    const newTrials = oeCount() + pkCount() + ttCount() + bbCount() + ttListOn(0).length + ttListOn(1).length + trCount() + cxCount() + chCount() + window.MoneyPage.trials(moneyHost());   // 2026-12-11: the Outfit editor, pocket items, trophies by name, Completion and Characters picks, and the Money page's Trial rows are Trial picks too
     return test + lines + rl + tl + items + (trials + tunedCars.length + repl.size + newTrials ? `<li class="basket-trial">${icon('alert')}<span>${esc(tv('trialPicked',{n:trials + tunedCars.length + repl.size + newTrials}))}</span></li>` : '');
   }
 
@@ -5589,7 +5662,7 @@
     return `<header class="card-head"><div class="eyebrow">Tools · owner build</div><h1 id="screen-title" tabindex="-1">Edit a library save</h1><p>Pick a user (or folder), then the save to edit. Your edits are kept as a new save (the one you pick stays as it is); then find a user and swap it in as usual. Hide only takes a save off this list: nothing is deleted.</p></header><div class="card-body">${folderRow}${list}<div class="action-bar"><span class="bar-actions">${button('Close','closeView','ghost small-btn')}${button('Open for editing →','libOpen','primary',blocked() || !shown.length || libHidden)}</span></div></div>`;
   }
   // under "Edit your save": what is picked so far, else how the page works. Always one line, so nothing moves at the first pick
-  const TAB_WORD = {vehicles:'tabVehicles', weapons:'tabWeapons', wardrobe:'tabClothing', presets:'tabOutfits', tattoos:'tabTattoos', trophies:'tabTrophies'};
+  const TAB_WORD = {vehicles:'tabVehicles', weapons:'tabWeapons', wardrobe:'tabClothing', presets:'tabOutfits', tattoos:'tabTattoos', hair:'tabHair', trophies:'tabTrophies'};
   function catsLine(picked) {
     const list = Object.keys(TAB_WORD).filter(k=>picked[k]).map(k=>`${esc(t(TAB_WORD[k]))} <b>${picked[k]}</b>`).join(' · ');
     return list ? `<p class="small cat-picked" id="unlocks-picked">${th('unlocksPicked',{list})} ${esc(tv('unlocksApply',{button:t('generate')}))}</p>` : '<p class="muted small">Pick a category. Each one opens on its own.</p>';
@@ -6333,7 +6406,7 @@
     if (KEY_WAITS.includes(action) && needKey()) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
     if (action === 'patch') {
       if (!canPatch()) return;
-      body = {slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i),...(i.kind === 'bank' && keepsRow(i) ? {repair:true} : {})}; }).filter(c=>!c.byEditor),...(selected !== LIB && oeBody() ? {outfitEditor:oeBody()} : {}),...(selected !== LIB && pkBody() ? {pocket:pkBody()} : {}),...(selected !== LIB && ttBody() ? {tattoos:ttBody()} : {}),...(cxCount() ? {completion:CX.body()} : {}),...(selected !== LIB && trBody() ? {trophies:trBody()} : {})};
+      body = {slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i),...(i.kind === 'bank' && keepsRow(i) ? {repair:true} : {})}; }).filter(c=>!c.byEditor),...(selected !== LIB && oeBody() ? {outfitEditor:oeBody()} : {}),...(selected !== LIB && pkBody() ? {pocket:pkBody()} : {}),...(selected !== LIB && ttBody() ? {tattoos:ttBody()} : {}),...(selected !== LIB && bbBody() ? {barber:bbBody()} : {}),...(cxCount() ? {completion:CX.body()} : {}),...(selected !== LIB && trBody() ? {trophies:trBody()} : {})};
     }
     if (MOCK) { mockAction(action,body); return; }
     pending = true; localError = null; dismissedError = errorKey(); mutation++; render();
@@ -6590,6 +6663,9 @@
     if (action === 'recordsAll' && !blocked()) { for (const r of recordItems()) if (r.value < r.max) draft[itemKey(r)] = money(r.max); render(); return; }
     if (action === 'recordsClear' && !blocked()) { for (const r of recordItems()) draft[itemKey(r)] = money(r.value); render(); return; }
     if (action === 'outfitWho') { outfitUi.who = Number(el.dataset.who); outfitUi.edit = ''; render(); return; }
+    if (action === 'bbKind') { const k = el.dataset.kind || ''; if (bbUi.open.has(k)) bbUi.open.delete(k); else bbUi.open.add(k); render(); return; }   // 2026-12-14 a hair kind's drop-down
+    if (action === 'bbPick' && !blocked()) { const m = basket.hair[outfitUi.who], k = el.dataset.kind, id = el.dataset.id; if (m.get(k) === id) m.delete(k); else m.set(k, id); syncPicks(); render(); return; }   // one pick per kind
+    if (action === 'bbClear' && !blocked()) { basket.hair[outfitUi.who].clear(); syncPicks(); render(); return; }
     if (action === 'ttZone') { const z = el.dataset.zone || ''; if (tatUi.open.has(z)) tatUi.open.delete(z); else tatUi.open.add(z); render(); return; }   // 2026-12-13 a body part's drop-down
     if (action === 'ttPick' && !blocked()) { const n = outfitUi.who, id = el.dataset.id; if (ttSel(n).has(id)) ttUnpick(n, id); else basket.tatAdd[n].add(id); syncPicks(); render(); return; }   // 2026-12-13 a tattoo's card: pick it to add, or not
     if (action === 'ttOff' && !blocked()) { const n = outfitUi.who, id = el.dataset.id; if (ttSel(n).has(id)) ttUnpick(n, id); else if (basket.tatOff[n].has(id)) basket.tatOff[n].delete(id); else basket.tatOff[n].add(id); syncPicks(); render(); return; }
@@ -6862,6 +6938,7 @@
     if (el.id === 'rp-q') { vfUi = {open:null, sure:''}; rpUi.q = el.value; rpUi.page = 1; carPaint(rpParts()); return; }
     if (el.id === 'sc-lq') { scUi.lq = el.value; const pos = el.selectionStart; render(); const n = document.getElementById('sc-lq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
     if (el.id === 'tt-search') { tatUi.q = el.value; paintTattoos(); return; }
+    if (el.id === 'bb-search') { bbUi.q = el.value; paintBarber(); return; }
     if (el.id === 'gun-search') { armory.q = el.value; if (catOk() && weaponsCat(armory.who)) { gunUi.kind = 'all'; paintGuns(); } else render(); return; }
     if (el.id === 'ward-search') { wardUi.q = el.value; wardUi.page = 1; wardUi.group = 'all'; wardUi.pop = null; paintClothes(true, true); return; }
     if (el.id === 'studio-q') { studioUi.q = el.value; studioUi.page = 1; render(); const q = document.getElementById('studio-q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } return; }
