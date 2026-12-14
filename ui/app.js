@@ -5422,7 +5422,11 @@
   const bbOffer = (d, n, kind) => (d?.offer?.[BB_WHO[n]]?.[kind] || []);
   const bbName = (d, n, kind, id) => bbOffer(d, n, kind).find(o=>o.id === id)?.name || id;
   const bbColour = kind => kind === 'colour' || kind === 'beardColour';
+  const bbRank = o => o.pic ? 0 : o.alike?.length ? 1 : 2;   // the list: an exact picture first, then similar looks, then none
   function bbPic(d, o, kind) {      // a barber's style or beard: Game8's picture (pic/h, "via Game8.co" on it, its terms); a colour: its swatch; else the hair glyph
+    // 2026-12-14 (the owner: "show both of them", GTA VI's cover art as the model): no exact picture, but looks it is most like:
+    // 2 or 3 tall panels side by side, rounded with a purple glow (catalog.css .bb-alike), the card says "similar look"
+    if (!o.pic && Array.isArray(o.alike) && o.alike.length) return `<span class="bb-alike n${Math.min(3, o.alike.length)}">${o.alike.slice(0, 3).map((x, k)=>/^[0-9a-f]{8}$/.test(x.pic) ? `<span class="bb-pane p${k}">${picBox('h', {pic:x.pic, credit:o.credit || 'via Game8.co'})}</span>` : '').join('')}</span>` + (o.credit ? `<span class="tt-credit">${esc(o.credit)}</span>` : '');
     if (o.pic) return picBox('h', o) + (o.credit ? `<span class="tt-credit">${esc(o.credit)}</span>` : '');
     const sw = bbColour(kind) && Array.isArray(d.swatches?.[o.id]) ? d.swatches[o.id].filter(c=>/^#[0-9a-f]{6}$/i.test(c || '')) : [];
     return sw.length ? `<span class="bb-sw" style="background:${sw.length > 1 ? `linear-gradient(135deg,${sw[0]} 50%,${sw[1]} 50%)` : sw[0]}"></span>` : picBox('t', {id:o.id});
@@ -5431,7 +5435,7 @@
   function bbCard(d, o, kind, k, state) {
     const say = tv(state === 'add' ? 'bbUnpick' : 'bbPickOne',{name:o.name}), untried = state !== 'now' && o.source !== 'barber' && !o.tested;   // what is worn already needs no such word
     const tag = state === 'add' ? `<span class="ch-tag tt-tag-new">${esc(t('ttNew'))}</span>` : state === 'now' ? `<span class="ch-tag">${esc(t('bbWearing'))}</span>` : '';
-    const mark = [t('bbK' + kind), t('bbS' + (o.source || 'barber')), untried ? t('bbNotTested') : '', o.worn?.length ? tv('bbWornBy',{who:o.worn.join(', ')}) : '', o.picOf ? tv('bbPicOf',{name:o.picOf}) : ''].filter(Boolean).join(' · ');   // picOf: the barber's style with the same hair, whose picture it shows
+    const mark = [t('bbK' + kind), t('bbS' + (o.source || 'barber')), untried ? t('bbNotTested') : '', o.worn?.length ? tv('bbWornBy',{who:o.worn.join(', ')}) : '', o.picOf ? tv('bbPicOf',{name:o.picOf}) : '', !o.pic && o.alike?.length ? tv('bbAlike',{names:o.alike.map(x=>x.name).join(' / ')}) : ''].filter(Boolean).join(' · ');   // picOf: the barber's style with the same hair, whose picture it shows
     return `<div class="ch-card tt-ch bb-ch${state === 'add' ? ' on' : ''}" style="--pc:${['#ff2e88','#2be4f0','#ffb547','#b46bff','#3df0b0','#ff5a4d'][k % 6]}">`
       + `<div class="ch-pic tt-ch-pic">${bbPic(d, o, kind)}${tag}${state === 'add' ? `<span class="ch-tick">${icon('check')}</span>` : ''}</div>`
       + `<span class="ch-name">${esc(o.name)}</span><span class="ch-mark">${esc(mark)}</span>`
@@ -5440,7 +5444,7 @@
   }
   function bbAddList(d, n) {       // one drop-down per kind, as the Tattoo editor's body parts; a search opens those with a match
     const c = bbChar(d, n), q = bbUi.q.trim().toLowerCase(), pick = basket.hair[n];
-    const rows = BB_KINDS[BB_WHO[n]].map(kind=>{ const now = c?.current?.[kind]?.id, list = bbOffer(d, n, kind).filter(o=>o.id !== now && (!q || o.name.toLowerCase().includes(q))).sort((a, b)=>!a.pic - !b.pic);   // the owner: the ones with a picture first, the rest at the bottom (each in its own order)
+    const rows = BB_KINDS[BB_WHO[n]].map(kind=>{ const now = c?.current?.[kind]?.id, list = bbOffer(d, n, kind).filter(o=>o.id !== now && (!q || o.name.toLowerCase().includes(q))).sort((a, b)=>bbRank(a) - bbRank(b));   // the owner: the ones with a picture first, the rest at the bottom (each in its own order)
       if (!list.length) return ''; const open = !!q || bbUi.open.has(kind);
       return `<div class="tt-zone${open ? ' open' : ''}"><button type="button" class="tt-zone-h" data-action="bbKind" data-kind="${kind}" aria-expanded="${open}"><span>${esc(t('bbK' + kind))}</span><small>${pick.has(kind) ? esc(tv('ttZonePicked',{n:1})) + ' · ' : ''}${list.length}</small>${icon('chevron')}</button>`
         + (open ? ttGrid(list.map((o, k)=>bbCard(d, o, kind, k, pick.get(kind) === o.id ? 'add' : '')).join('')) : '') + `</div>`; }).join('');

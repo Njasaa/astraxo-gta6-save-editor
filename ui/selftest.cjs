@@ -6620,7 +6620,11 @@ async function catalogChecks() {
         'Hair: a barber’s style shows Game8’s picture (pic/h, by picBox) with “via Game8.co” on it; one without a picture has no label', now.map(pic).join(' '));
       const l = hr().querySelector('[data-action="openCredit"][data-kind="h"][data-id="game8"]');
       check(!!l && label(l).includes('via Game8.co'), 'Hair: the editor links Game8’s hairstyles page (its terms; the engine opens it, kind h)', l && label(l)); }
-    h.click('[data-action="bbKind"][data-kind="beard"]'); h.click('[data-action="bbPick"][data-id="dd236196"]');
+    h.click('[data-action="bbKind"][data-kind="beard"]');
+    { const ids = hr().querySelectorAll('#bb-add-box [data-action="bbPick"][data-kind="beard"]').map(b=>b.attrs['data-id']), fb = hr().querySelector('#bb-add-box [data-action="bbPick"][data-id="dd236196"]')?.closest('.ch-card');
+      check(ids.join() === 'dd236196,8580b9d6' && fb.querySelectorAll('.bb-alike.n2 .bb-pane image').length === 2 && fb.querySelector('.bb-alike .p0 image').attrs.href.startsWith('pic/h/6f7464d8.webp') && deep(fb.querySelector('.ch-mark')).includes('similar look: Shaped Full Beard / Woolly Full Beard') && label(fb.querySelector('.tt-credit')) === 'via Game8.co',
+        'Hair: a beard with no picture of its own shows its 2 look-alikes side by side, says “similar look”, and comes before one with nothing', ids.join()); }
+    h.click('[data-action="bbPick"][data-id="dd236196"]');
     check(nm(nows()[2]) === 'Full beard' && rev().includes('Hair for Jason'), 'Hair: Jason’s story beard picked');
     h.click('[data-action="resetAll"]');
     check(nm(nows()[2]) === 'Heavy Stubble' && !rev().includes('Hair for'), 'Undo all: the hair picks go too');

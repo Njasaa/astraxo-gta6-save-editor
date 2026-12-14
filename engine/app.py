@@ -2645,15 +2645,17 @@ def hair_pics():
     """engine/rims/hair.json, loaded once: {style id: sha256}; an entry of another shape is left out, a missing or damaged
     file gives none."""
     if 'pics' not in _HAIR_PICS:
-        pics, same = {}, {}
+        pics, same, alike, extra = {}, {}, {}, {}
         try:
             root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
             d = json.loads((root / 'rims' / 'hair.json').read_text(encoding='utf-8'))
             pics = {k: v for k, v in (d.get('pics') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and re.fullmatch(r'[0-9a-f]{64}', str(v))}
             same = {k: v for k, v in (d.get('same') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and v in pics}
+            extra = {k: str(v) for k, v in (d.get('extra') or {}).items() if k in pics}
+            alike = {k: [x for x in v if x in pics] for k, v in (d.get('alike') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and isinstance(v, list)}
         except (OSError, ValueError, TypeError, AttributeError):
             pass
-        _HAIR_PICS.update(pics=pics, same=same)
+        _HAIR_PICS.update(pics=pics, same=same, alike={k: v[:3] for k, v in alike.items() if v}, extra=extra)
     return _HAIR_PICS['pics']
 
 
@@ -2661,6 +2663,12 @@ def hair_same():
     """hair.json's 'same': {story look id: the barber's style with the same hair model, which has a picture}."""
     hair_pics()
     return _HAIR_PICS['same']
+
+
+def hair_alike():
+    """hair.json's 'alike' ({style id: up to 3 picture keys}, looks it is most like) and 'extra' ({key: Game8's name})."""
+    hair_pics()
+    return _HAIR_PICS['alike'], _HAIR_PICS['extra']
 
 
 def barber_read(slot_file):
@@ -2679,13 +2687,18 @@ def barber_read(slot_file):
 
 def _barber_pics(r):
     """The read with a copy of the offer: each barber style or beard hair.json has a picture for gets 'pic' and 'credit'; a
-    story look with the same hair model as one of them gets that one's picture and 'picOf', its name."""
+    story look with the same hair model as one of them gets that one's picture and 'picOf', its name; a style with neither
+    and looks it is most like gets 'alike' [{'pic', 'name'}] (2026-12-14, the owner: show them together, a similar look)."""
     pics, same = hair_pics(), hair_same()
+    alike, extra = hair_alike()
+    every = {o['id']: o.get('name') or o['id'] for kinds in (r.get('offer') or {}).values() for lst in kinds.values() for o in lst}
     def one(o, names):
         if o.get('source') == 'barber' and o['id'] in pics:
             return dict(o, pic=o['id'], credit=TATTOO_CREDIT)
         if o.get('source') != 'barber' and same.get(o['id']) in names:
             return dict(o, pic=same[o['id']], credit=TATTOO_CREDIT, picOf=names[same[o['id']]])
+        if o['id'] in alike:
+            return dict(o, alike=[{'pic': k, 'name': extra.get(k) or every.get(k, k)} for k in alike[o['id']]], credit=TATTOO_CREDIT)
         return o
     offer = {}
     for who, kinds in (r.get('offer') or {}).items():

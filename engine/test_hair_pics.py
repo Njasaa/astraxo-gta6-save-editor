@@ -18,7 +18,15 @@ d = json.load(open(os.path.join(here, 'rims', 'hair.json'), encoding='utf-8'))
 pics = d['pics']
 check('game8.co' in d['source']['page'] and 'Game8' in d['source']['site'] and d['source'].get('permission'), 'hair.json names Game8, its page and the permission')
 barber = {x['id'] for o in B.OFFER.values() for k in ('style', 'beard') for x in o.get(k, []) if x['source'] == 'barber'}
-check(len(pics) == 203 and set(pics) <= barber, 'hair.json: 203 pictures, each named by a barber\'s style or beard (no story look)', (len(pics), sorted(set(pics) - barber)[:5]))
+extra, alike = d['extra'], d['alike']
+named = set(pics) - set(extra)
+check(len(named) == 203 and named <= barber, 'hair.json: 203 pictures named by a barber\'s style or beard (no story look)', (len(named), sorted(named - barber)[:5]))
+check(len(extra) == 18 and set(extra) <= set(pics) and not set(extra) & (barber | {x['id'] for o in B.OFFER.values() for k in o.values() for x in k})
+      and all(k == hashlib.sha256(('game8:' + n).encode()).hexdigest()[:8] for k, n in extra.items()),
+      'hair.json extra: 18 Game8 pictures no style is named after, each keyed by its name\'s hash (never an item id)')
+offer_ids = {x['id']: w for w, o in B.OFFER.items() for k in ('style', 'beard') for x in o.get(k, [])}
+check(len(alike) == 23 and all(i in offer_ids and i not in pics and i not in d['same'] and 1 <= len(v) <= 3 and set(v) <= set(pics) for i, v in alike.items()),
+      'hair.json alike: 23 styles with no exact picture, each with 1 to 3 pictures of looks it is like', alike)
 folder = os.path.join(here, 'rims', 'hair')
 check(set(os.listdir(folder)) == {f + '.webp' for f in pics} | {'CREDITS.txt'}, 'the folder holds exactly the pictures hair.json names, and CREDITS.txt')
 wrong = [k for k, h in pics.items() if hashlib.sha256(open(os.path.join(folder, k + '.webp'), 'rb').read()).hexdigest() != h]
@@ -49,7 +57,7 @@ fake = {'offer': {'jason': {'style': [{'id': some, 'source': 'barber'}], 'beard'
 r = app._barber_pics(fake)
 a, z = r['offer']['jason']['style'][0], r['offer']['jason']['beard'][0]
 check(a.get('pic') == some and a.get('credit') == 'via Game8.co', '/api/barber: a barber\'s style with a picture gets pic and the credit "via Game8.co"', a)
-check('pic' not in z and 'credit' not in z, '/api/barber: a story look gets no picture', z)
+check('pic' not in z, '/api/barber: a story look gets no picture of its own (Full beard: only look-alikes)', z)
 check('pic' not in fake['offer']['jason']['style'][0], '/api/barber: Save Garage\'s own offer is left as it is (a copy gets the pictures)')
 fh = {'offer': {'jason': {'style': [{'id': '7d4f9f5e', 'name': 'Faux Hawk', 'source': 'barber'}, {'id': 'f9b3548c', 'name': 'Faux hawk', 'source': 'story'}]},
                'lucia': {'style': [{'id': 'f9b3548c', 'name': 'x', 'source': 'story'}]}}}
@@ -57,6 +65,9 @@ s1, s2 = app._barber_pics(fh)['offer']['jason']['style']
 check(s2.get('pic') == '7d4f9f5e' and s2.get('picOf') == 'Faux Hawk' and s2.get('credit') == 'via Game8.co' and 'picOf' not in s1,
       '/api/barber: Jason\'s story Faux hawk shows the barber\'s Faux Hawk picture, and says so (picOf)', s2)
 check('pic' not in app._barber_pics(fh)['offer']['lucia']['style'][0], '/api/barber: never another character\'s barber picture')
+ga = app._barber_pics({'offer': {'jason': {'beard': [{'id': 'a5d7a767', 'name': 'Goatee', 'source': 'story'}]}}})['offer']['jason']['beard'][0]
+check('pic' not in ga and [x['name'] for x in ga.get('alike', [])] == ['Circle Beard & Goatee', 'Patchy Horseshoe & Goatee'] and ga.get('credit') == 'via Game8.co',
+      '/api/barber: the story Goatee gets no picture of its own, but its 2 look-alikes by name (Circle Beard & Goatee, Patchy Horseshoe & Goatee)', ga)
 
 root = os.path.dirname(here)
 ps1 = open(os.path.join(root, 'update_app.ps1'), encoding='utf-8').read()
