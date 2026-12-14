@@ -64,6 +64,9 @@ ROUND_0_6_4 = {   # 0.6.4's round (BASE 0.6.3), kept for the record: those lines
 # ROUND: a module that is not in BASE and not here, or whose bytes differ from the hash here, is a difference no test
 # expects. tools\pins_round.py leaves a module named here alone. Each next update (BASE moved): empty it.
 NEW_MODULES = {
+    # 2026-12-14 Trial: Jason's 56 more beards of the Hair editor (pull request 12 by lm3dptfy): only names and ids, added to Save
+    # Garage's Barber, which writes and checks them. Its own tests: engine/test_barber_editor.py; read and reviewed
+    'barber_more.py': 'fc42ba282e8acbf79944f912b5486e92d998138391cd86dba7512c8f9bb1faff',
     # 2026-12-14 Trial: the five murals of the 1010 mission: which go back, which "mark all" leaves alone; only reads.
     # Its own tests: engine/test_murals1010.py; reviewed twice
     'murals1010.py': '0192ae5da10fe3c0af4012222a37c7a27c07d96261c17e13cd1bf8079289a982',

@@ -245,7 +245,12 @@ tt = json.loads((HERE / 'rims' / 'tattoos.json').read_text('utf-8'))
 ours = {'engine/rims/tattoos/%s.webp' % i for i, sha in tt['pics'].items()
         if hashlib.sha256((HERE / 'rims' / 'tattoos' / (i + '.webp')).read_bytes()).hexdigest() == sha} if tt['source']['page'].startswith('https://game8.co/') else set()
 check(len(ours) == len(tt['pics']) > 500, 'the tattoo pictures are the ones of tattoos.json, from Game8')
-files = [f for f in files if f.replace('\\', '/') not in ours]
+# 1.2.2: the hair pictures are Game8's too, the same way: only those hair.json lists, byte for byte (test_hair_pics has the rest)
+hp = json.loads((HERE / 'rims' / 'hair.json').read_text('utf-8'))
+hair = {'engine/rims/hair/%s.webp' % i for i, sha in hp['pics'].items()
+        if hashlib.sha256((HERE / 'rims' / 'hair' / (i + '.webp')).read_bytes()).hexdigest() == sha} if hp['source']['page'].startswith('https://game8.co/') else set()
+check(len(hair) == len(hp['pics']) > 200, 'the hair pictures are the ones of hair.json, from Game8')
+files = [f for f in files if f.replace('\\', '/') not in ours | hair]
 check(not [f for f in files if re.search(r'(^|[\\/])[0-9a-f]{8}\.webp$', f) or 'thumbs/lucia' in f or 'thumbs/jason' in f or 'sgpics/' in f], 'no picture file of his is in the source')
 web.shutdown(); srv.shutdown(); tmp.cleanup()
 print('%s: test_sgpics, %d checks, %d failed' % ('FAIL' if BAD else 'PASS', OK + BAD, BAD))

@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.2.1'
+VERSION = '1.2.2'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -2037,11 +2037,11 @@ def load_account(sess, acc):
     stage('ready')
 
 
-def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None):
+def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None):
     """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
     The page opens the autosave, which is what Continue loads."""
     if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
-        if oe or pocket or completion or trophies or tattoos:   # these parts are for a PS5 user's own save: refused, never dropped
+        if oe or pocket or completion or trophies or tattoos or barber:   # these parts are for a PS5 user's own save: refused, never dropped
             raise Fail('bad_request')
         if not OWNER_BUILD:
             raise Fail('bad_slot')
@@ -2060,7 +2060,7 @@ def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophie
     check_changes(slot, changes, pol)
     _patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}),
                **({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}),
-               **({'tattoos': tattoos} if tattoos else {}))
+               **({'tattoos': tattoos} if tattoos else {}), **({'barber': barber} if barber else {}))
     if any(isinstance(c, dict) and c.get('src') == 'variants' and int(c.get('newValue') or 0) > int(c.get('value') or 0)
            for c in changes):
         _variants_other_saves(slot)
@@ -2230,7 +2230,7 @@ APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released'
 FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
 
 
-def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None):
+def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None):
     stage('patching')
     pol = pol or policy_now()
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
@@ -2256,12 +2256,13 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     data = _list_tattoos_wear(data, todo)
     data, pk_n = _pocket_apply(data, pocket)   # 2026-12-08: pocket items (Adrenaline, Zombix ...), Save Garage's, Trial
     data, tt_n = _tattoos_apply(data, tattoos, pol)   # 2026-12-13: tattoos by name, added or taken off, Save Garage's, Trial
+    data, bb_n = _barber_apply(data, barber)   # 2026-12-14: hair, beards, brows and lashes by name, Save Garage's Barber, Trial
     data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays
-    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n:
+    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n:
         if tt_why:                       # only the tattoo set was asked for, and none of it fits: say why
             raise Fail('tattoo_refused', 'Tattoo set: %s.' % '; '.join(tt_why))
         raise Fail('no_change')
-    if oe_n or pk_n or cp_n or tr_n or tt_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
+    if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
         _check_size(slot, data)
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
@@ -2304,6 +2305,7 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
                  + ([{'kind': 'outfit_editor', 'from': 0, 'to': oe_n}] if oe_n else [])
                  + ([{'kind': 'pocket', 'from': 0, 'to': pk_n}] if pk_n else [])
                  + ([{'kind': 'tattoos', 'from': 0, 'to': tt_n}] if tt_n else [])
+                 + ([{'kind': 'barber', 'from': 0, 'to': bb_n}] if bb_n else [])
                  + ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else []))
 
 
@@ -2607,6 +2609,145 @@ def _tattoos_apply(data, tattoos, pol=None):
             log('Tattoos (Trial, Save Garage by NotHGM): %s %s for %s' % (verb, TT.label_of(int(x['item'], 16)), TT.NAME[x['character']]))
     _tattoos_many(TT, data, out)
     return out, len(on) + len(off)
+
+
+# 2026-12-14 Hair editor (Trial; the user: "adding hairs, beards ... that isn't accessible in vanilla ... just like we did
+# the tattoos"). Save Garage's Barber (engine/sgx/barber.py, by NotHGM, GPL-3.0, unchanged): each character's hairstyle and
+# hair colour, Jason's beard and beard colour, Lucia's brows and lashes, from what the barbers sell, the characters' own
+# story looks (no shop sells those) and, for Lucia, other characters' long straight hair. It writes the look kits (and a
+# barber item's inventory row), reads the result back and writes nothing it refuses. Only a few of Lucia's story styles
+# were tried on a PS5, so all of it is a Trial. /api/barber reads (read only); /api/patch's optional 'barber'
+# {'lucia': {kind: id}, 'jason': {...}} is applied after the tattoos, in the same upload.
+BARBER_SAY = {'barber_layout': "this save's hair is not laid out as expected", 'barber_no_hair': "their hair cannot be changed in this save. If they wear another character's look, bring the own look back first (Characters), in an upload of its own, then change the hair",
+              'barber_no_kind': 'the look in this save has none that could be changed',
+              'not_offered': 'that one is not offered', 'several_rows': 'the save holds more than one item in that place',
+              'items_layout': "this save's items are not laid out as expected", 'item_limit': 'the save holds too many items',
+              'guid_overflow': 'no room for a new item number', 'verify_failed': 'the check after the change did not match',
+              'bad_request': 'the change was not understood'}
+
+
+def _barber_mod():
+    from sgx import barber, featurelib
+    import barber_more
+    barber_more.extend(barber)          # 2026-12-14 Jason's beards named by six.mics.dev (Mic's OK), offered as story beards are
+    return barber, featurelib.FeatureError
+
+
+def _barber_fail(e):
+    detail = getattr(e, 'detail', None)
+    return Fail('barber_refused', 'Hair: %s%s.' % (BARBER_SAY.get(str(e), str(e)), (' (%s)' % detail) if detail else ''))
+
+
+# 2026-12-14 the hair pictures (Game8, game8.co, on the tattoo pictures' terms): engine/rims/hair.json names each picture
+# with its sha256 (rims/hair/<style id>.webp), a barber's hairstyle or beard matched by character and name. Display only.
+HAIR_PAGE = 'https://game8.co/games/GTA-6/archives/640779'      # Game8's terms: its page linked where the pictures show
+_HAIR_PICS = {}
+
+
+def hair_pics():
+    """engine/rims/hair.json, loaded once: {style id: sha256}; an entry of another shape is left out, a missing or damaged
+    file gives none."""
+    if 'pics' not in _HAIR_PICS:
+        pics, same, alike, extra = {}, {}, {}, {}
+        try:
+            root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
+            d = json.loads((root / 'rims' / 'hair.json').read_text(encoding='utf-8'))
+            pics = {k: v for k, v in (d.get('pics') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and re.fullmatch(r'[0-9a-f]{64}', str(v))}
+            same = {k: v for k, v in (d.get('same') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and v in pics}
+            extra = {k: str(v) for k, v in (d.get('extra') or {}).items() if k in pics}
+            alike = {k: [x for x in v if x in pics] for k, v in (d.get('alike') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and isinstance(v, list)}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        _HAIR_PICS.update(pics=pics, same=same, alike={k: v[:3] for k, v in alike.items() if v}, extra=extra)
+    return _HAIR_PICS['pics']
+
+
+def hair_same():
+    """hair.json's 'same': {story look id: the barber's style with the same hair model, which has a picture}."""
+    hair_pics()
+    return _HAIR_PICS['same']
+
+
+def hair_alike():
+    """hair.json's 'alike' ({style id: up to 3 picture keys}, looks it is most like) and 'extra' ({key: Game8's name})."""
+    hair_pics()
+    return _HAIR_PICS['alike'], _HAIR_PICS['extra']
+
+
+def barber_read(slot_file):
+    """/api/barber: each character's hair now and what can be picked, by name (Save Garage's barber.read, read only); a
+    barber's style or beard with its picture ('pic', its id, and 'credit') when hair.json has one."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    BB, FE = _barber_mod()
+    try:
+        r = BB.read(_slot_bytes(slot))
+    except FE as e:
+        raise _barber_fail(e)
+    for c in r['characters']:            # another character's look is on: some of them have hair the Barber could change
+        if not c['problem'] and c['key'] in _barber_other_look(_slot_bytes(slot)):
+            c['problem'] = 'barber_no_hair'
+    return _barber_pics(r)
+
+
+def _barber_other_look(data):
+    """The characters who wear another character's look (Characters): their hair is left alone, as the way back to the own
+    look puts the hair of before back and the barber's inventory row would stay (review, 2026-12-14)."""
+    if own_looks is None:
+        return set()
+    try:
+        return {('lucia', 'jason')[x['inv']] for x in own_looks.characters.read(data) if x['now'] not in (None, 'own', 'mixed')}
+    except (money.SaveError, ValueError, KeyError, TypeError, IndexError):
+        return set()
+
+
+def _barber_pics(r):
+    """The read with a copy of the offer: each barber style or beard hair.json has a picture for gets 'pic' and 'credit'; a
+    story look with the same hair model as one of them gets that one's picture and 'picOf', its name; a style with neither
+    and looks it is most like gets 'alike' [{'pic', 'name'}] (2026-12-14, the owner: show them together, a similar look)."""
+    pics, same = hair_pics(), hair_same()
+    alike, extra = hair_alike()
+    every = {o['id']: o.get('name') or o['id'] for kinds in (r.get('offer') or {}).values() for lst in kinds.values() for o in lst}
+    def one(o, names):
+        if o.get('source') == 'barber' and o['id'] in pics:
+            return dict(o, pic=o['id'], credit=TATTOO_CREDIT)
+        if o.get('source') != 'barber' and same.get(o['id']) in names:
+            return dict(o, pic=same[o['id']], credit=TATTOO_CREDIT, picOf=names[same[o['id']]])
+        if o['id'] in alike:
+            return dict(o, alike=[{'pic': k, 'name': extra.get(k) or every.get(k, k)} for k in alike[o['id']]], credit=TATTOO_CREDIT)
+        return o
+    offer = {}
+    for who, kinds in (r.get('offer') or {}).items():
+        names = {o['id']: o.get('name') or o['id'] for lst in kinds.values() for o in lst if o.get('source') == 'barber'}   # the same character's only
+        offer[who] = {kind: [one(o, names) for o in lst] for kind, lst in kinds.items()}
+    return dict(r, offer=offer)
+
+
+def _barber_apply(data, barber):
+    """(new bytes, number of hair pieces changed) for the Prepare's 'barber'; logs each one."""
+    if not barber:
+        return data, 0
+    BB, FE = _barber_mod()
+    try:
+        if isinstance(barber, dict):     # what is not understood, the Barber itself refuses below
+            for who in sorted(_barber_other_look(data) & {k for k, v in barber.items() if v}):
+                raise FE('barber_no_hair', BB.P.NAME[who])
+            if any(isinstance(v, dict) and ('brows' in v or 'lashes' in v) for v in barber.values()):
+                # the Barber leaves a look without brows or lashes as it is, and would still say it changed them
+                for c in BB.read(data)['characters']:
+                    for kind in ('brows', 'lashes'):
+                        if kind in (barber.get(c['key']) or {}) and not c['problem'] and kind not in c['current']:
+                            raise FE('barber_no_kind', '%s, %s' % (c['name'], BB.LABEL[kind].lower()))
+        out, done = BB.apply(data, barber)
+    except FE as e:
+        raise _barber_fail(e)
+    if out == data:                      # every pick was worn already
+        return data, 0
+    for x in done:
+        log('Hair (Trial, Save Garage by NotHGM): %s: %s -> %s%s' % (x['label'], x['from'] or '?', x['to'],
+            '; left as it was: ' + ', '.join(x['skipped']) if x.get('skipped') else ''))
+    return out, len(done)
 
 
 # 2026-12-10 Completion tab (Trial; the owner: "i want all of these from his source ... in completion tab ... and credit
@@ -6184,6 +6325,7 @@ OUTFIT_ROUTE = re.compile(r'/pic/o/([a-z0-9_]{1,48})\.webp')     # Outfits: the 
 SHARE_ROUTE = re.compile(r'/pic/share/([a-z0-9_]{1,48})\.webp')  # 0.8.9 Trial: a shared build's picture (engine/rims/shared)
 CLOTH_ROUTE = re.compile(r'/pic/g/([a-z0-9_]{1,48})\.webp')      # Clothing: a style's picture (engine/rims/clothes, via six.mics.dev)
 TAT_ROUTE = re.compile(r'/pic/t/([0-9a-f]{8})\.webp')            # Tattoos: a tattoo's picture (engine/rims/tattoos, via Game8.co)
+HAIR_ROUTE = re.compile(r'/pic/h/([0-9a-f]{8})\.webp')           # 2026-12-14 Styles: a hairstyle's picture (engine/rims/hair, via Game8.co)
 RIM_ROUTE = re.compile(r'/pic/r/(rim_[a-z0-9_]{1,48})\.webp')     # Car Studio: a rim's thumbnail (engine\rims, via six.mics.dev)
 # 2026-12-10: the page's own files, by their ending. mimetypes asks the Windows registry before its own table, and on
 # some PCs the registry says .js is text/plain (an editor or an old installer wrote that). A browser refuses a module
@@ -6730,6 +6872,8 @@ def credit_url(kind, ident):
         return 'https://six.mics.dev/vehicles?item=' + ident if neon_vehicles and isinstance(ident, str) and ident in neon_vehicles.cars_data()['cars'] else None
     if kind == 't':                            # 2026-12-13: the Tattoo editor's link to Game8's tattoo page (its terms)
         return TATTOO_PAGE if ident == 'game8' else None
+    if kind == 'h':                            # 2026-12-14: the Hair editor's link to Game8's hairstyles page (its terms)
+        return HAIR_PAGE if ident == 'game8' else None
     if kind == 'g':                            # 2026-12-10: the credit line of the Clothing and Outfits pages
         return SG_PAGE if ident == 'savegarage' else None
     if kind == 'm':                            # Car Studio tuning parts: the car's page on the source
@@ -6977,8 +7121,13 @@ class H(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(p.data)
 
-    def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False, tattoo=False):
-        if tattoo:                                 # a tattoo's picture: only one tattoos.json names, its bytes as checked
+    def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False, tattoo=False, hair=False):
+        if hair:                                   # a hairstyle's picture: only one hair.json names, its bytes as checked
+            h = hair_pics().get(stem)
+            r = {'sha256': h} if h else None
+            root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
+            f = root / 'rims' / 'hair' / (stem + '.webp') if r else None
+        elif tattoo:                                 # a tattoo's picture: only one tattoos.json names, its bytes as checked
             h = tattoo_pics()['pics'].get(stem)
             r = {'sha256': h} if h else None
             root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
@@ -7098,6 +7247,9 @@ class H(BaseHTTPRequestHandler):
         tat = TAT_ROUTE.fullmatch(path)
         if tat:                                  # 2026-12-13 Tattoos: a picture tattoos.json names, its bytes as checked (sha256)
             return self._send_rim(tat.group(1), tattoo=True)
+        hr = HAIR_ROUTE.fullmatch(path)
+        if hr:                                   # 2026-12-14 Styles: a picture hair.json names, its bytes as checked (sha256)
+            return self._send_rim(hr.group(1), hair=True)
         cloth = CLOTH_ROUTE.fullmatch(path)
         if cloth:                                # Clothing: a style picture clothes.json names, its bytes as checked (sha256)
             return self._send_rim(cloth.group(1), cloth=True)
@@ -7246,8 +7398,8 @@ class H(BaseHTTPRequestHandler):
                     lib['library']['mode'] = 'new' if body.get('libMode') == 'new' else 'overwrite'   # owner's ask: Save overwrites by default
                 changes, oe, pk = body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None
                 cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all five here
-                tt = body.get('tattoos') or None
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt))})
+                tt, bb = body.get('tattoos') or None, body.get('barber') or None
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb))})
             if not STATE['console']:
                 raise Fail('no_console')
             if path == '/api/choose_account':    # answer "Choose a console user" during a download
@@ -7383,7 +7535,8 @@ class H(BaseHTTPRequestHandler):
                 cp = body.get('completion') or None
                 tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)
                 tt = body.get('tattoos') or None     # 2026-12-13 Trial: tattoos by name (Save Garage's tattoos.py)
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt))})
+                bb = body.get('barber') or None      # 2026-12-14 Trial: hair by name (Save Garage's barber.py)
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb))})
             if path == '/api/completion':        # 2026-12-10 Trial: Save Garage's Completion tab reads a save (read only)
                 return self._send(200, completion_tab.read(_completion_raw(body.get('slot'))))
             if path == '/api/completion_again':  # the finished lines that would still change (read only)
@@ -7396,6 +7549,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, pocket_read(body.get('slot')))
             if path == '/api/tattoos':           # 2026-12-13 Trial: Save Garage's tattoos, each character's by name, read only
                 return self._send(200, tattoos_read(body.get('slot')))
+            if path == '/api/barber':            # 2026-12-14 Trial: Save Garage's Barber, each character's hair by name, read only
+                return self._send(200, barber_read(body.get('slot')))
             if path == '/api/outfit_editor':     # 0.7.6 Trial: Save Garage's Outfit editor reads the outfit slots (read only)
                 return self._send(200, outfit_editor_read(body.get('slot')))
             if path == '/api/outfit_editor_check':   # 0.7.6 Trial: checks an outfit edit, nothing written
@@ -7490,6 +7645,8 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.2.2': [   # 2026-12-14, the owner about pull requests 11 and 12 by lm3dptfy: "my firend pull request implement them"
+        ('New', 'Hair editor (Trial): pick hair, beards, brows and lashes by name, with pictures. Also looks no barber sells. By lm3dptfy.')],
     '1.2.1': [   # 2026-12-14: in the built program 1.2.0's Car Editor could not read its parts ("catalog_missing")
         ('Fixed', 'The Car Editor (Trial) opens now. In 1.2.0 it said "The car parts could not be read".'),
         ('Fixed', 'The GarlicSaves login works on PCs that have another curl program (Cygwin, MSYS2).')],

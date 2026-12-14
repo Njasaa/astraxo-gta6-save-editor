@@ -804,6 +804,7 @@ async function explorePackChecks() {
   h.scenario('about');
   // 2026-12-14 the Tattoo editor names who wrote it, Save Garage and Game8 (the pictures themselves carry no label: the owner, 2026-12-03)
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Tattoo editor (Trial)') && a.includes('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0') && a.includes('used with their permission and shown with “via Game8.co”: they are not under the GPL') && a.includes('via Game8'),'About & credits names lm3dptfy, Save Garage and Game8 for the Tattoo editor'); }
+  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Hair editor (Trial)') && a.includes('the Tattoo editor’s twin') && a.includes('engine/sgx/barber.py') && a.includes('Save Garage by NotHGM') && a.includes('game8.co/games/GTA-6/archives/640779'),'About & credits names lm3dptfy, Save Garage’s Barber and Game8’s hairstyle pictures for the Hair editor'); }
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Bulletproof cars (Trial)') && a.includes('Save Garage 1.61.0 by NotHGM') && ['RH-J3','LeeXDA21','KillerBoy001'].every(n=>a.includes(n)) && a.includes('github.com/NotHGM/save-garage/issues/370'),'About & credits names Save Garage, NotHGM and the players who tested the bulletproof cars'); }
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Exploration pack (Trial)') && a.includes('written by Whiteshark (github.com/whiteshark-1975), GPL-3.0, and adapted for this editor (engine/contrib)'),'About & credits names Whiteshark for the Exploration pack'); }
   // real transport (memory only): Prepare sends Unique cars as the usual 0 -> 1 row change
@@ -1578,6 +1579,16 @@ async function charactersChecks() {
     if (prep) prep(q);
     q.scenario(scene); for (let k = 0; k < 6; k++) await flush(); return q; };
   const g = await withLook('edit'), CT = g.sandbox.CharactersTab.COPY, C = CT.en;
+  // 2026-12-14 Hair editor and Characters (review): a character with another look, picked here or on in the save, gets no new hair
+  { const q = await withLook('edit'), hair = () => q.root.querySelector('#hair'), P = '[data-action="bbPick"]';
+    go(q, 'styles'); q.click('[data-action="bbKind"][data-kind="style"]'); q.click(P + '[data-id="a187dec1"]');
+    check(rl(q).includes('Hair for Lucia'), 'Hair: picked for Lucia, in the Review');
+    check(card(q, 'vicki') && !rl(q).includes('Hair for') && rl(q).includes('Vicki') && !hair().querySelector(P) && deep(hair()).includes('wears another character’s look'), 'Hair: with Vicki’s look picked for Lucia her hair pick waits, the page says why, and Prepare does not send it', rl(q).slice(0, 200));
+    q.click('[data-action="outfitWho"][data-who="1"]'); check(hair().querySelectorAll('[data-action="bbKind"]').length === 4, 'Hair: Jason’s hair can be changed all the same');
+    q.click('[data-action="outfitWho"][data-who="0"]');
+    check(!card(q, 'vicki') && rl(q).includes('Hair for Lucia') && rl(q).includes('Chapter 2 waves'), 'Hair: the look taken off again: the hair pick is back', rl(q).slice(0, 200));
+    const z = await withLook('edit', 'briana'); go(z, 'styles');
+    check(deep(z.root.querySelector('#hair')).includes('wears another character’s look') && !z.root.querySelector('#hair').querySelector('[data-action="bbKind"]'), 'Hair: a save with another look on: no hair to pick for her, and the page says what to do'); }
   const order = tiles(g);
   check(order[order.indexOf('character') + 1] === 'characters' && el(g, 'cat-characters').querySelector('.trial-chip') && deep(el(g, 'cat-characters')).includes('Characters') && deep(el(g, 'cat-characters')).includes(C.hint),'Characters: its own category right after Character & Skills, marked as a Trial');
   check(el(g, 'ecat-pane-characters') && !el(g, 'ecat-pane-characters').querySelector('.ch-card') && !g.root.querySelector('[data-feature="playas"]'),'Closed, the category draws no cards; there is no old card');
@@ -2267,18 +2278,18 @@ async function catsChecks() {
   // man"), the edge, the name, one short line
   const ids = QA('.ecat-tile').map(b=>b.attrs['data-cat']), build = b => b.children.filter(c=>!cls(c).includes('ecat-trial')).map(c=>c.tagName + '.' + cls(c)[0]).join(' ');
   const same = () => QA('.ecat-tile').every(b=>build(b) === 'SPAN.ecat-pic SPAN.ecat-rim SPAN.ecat-name SMALL.ecat-hint');
-  check(ids.length === 9 && same(), 'Category tiles: every one has the same build: photo, edge, name, one line');
+  check(ids.length === 10 && same(), 'Category tiles: every one has the same build: photo, edge, name, one line (2026-12-14: ten, with Styles)');
   check(QA('.ecat-tile').every(b=>{ const f = b.children[0].children; return f.length === 1 && f.every(s=>s.tagName === 'SVG' && s.attrs.viewBox === '0 0 320 320' && s.attrs.preserveAspectRatio === 'xMidYMid slice'
     && s.children[0].attrs.href === `cats/${b.attrs['data-cat']}.webp` && Number(s.children[0].attrs.x) === 0 && s.children[0].attrs.width === '1280' && s.children[0].attrs.height === '320'); }), 'Category tiles: one photo each, the first of the category’s own strip (no switching to the next one)');
   check(QA('.ecat-tile').every(b=>{ const t = deep(b.children.at(-1)).trim(); return t && t.length <= 22; }), 'Category tiles: the line below the name is short (it has to fit on one line)');
   { const st = Q('.ecat-bar').attrs.style, long = Math.max(...QA('.ecat-name').map(n=>n.textContent.length));
-    check(st.includes('--ecat-n:9;') && st.includes('--ecat-h:5;') && st.endsWith('--ecat-c:' + long), 'Category tiles: the row knows how many there are, the half of it (two rows, the first one longer) and the longest name'); }
+    check(st.includes('--ecat-n:10;') && st.includes('--ecat-h:5;') && st.endsWith('--ecat-c:' + long), 'Category tiles: the row knows how many there are, the half of it (two rows; 2026-12-14: ten, two rows of five) and the longest name'); }
   h.click('[data-action="mnyAll"]');
   check(same() && Q('#cat-money').querySelector('.ecat-hint').querySelector('b') && !Q('#cat-weapons').querySelector('.ecat-hint').querySelector('b'), 'Category tiles: something picked changes the words of that line, never the build');
   h.click('[data-action="mnyUndoAll"]');
   check(!Q('#cat-money').querySelector('.ecat-hint').querySelector('b'), 'Category tiles: the money put back, the line says what it said before');
   // the strips: ten files of four square frames, small
-  for (const id of ['money','character','vehicles','weapons','clothing','outfits','tattoos','trophies','completion','share']) {
+  for (const id of ['money','character','vehicles','weapons','clothing','outfits','tattoos','styles','trophies','completion','share']) {
     const b = fs.readFileSync(path.join(here,'cats',id + '.webp')), kind = b.toString('latin1',12,16);
     const size = kind === 'VP8X' ? [1 + b.readUIntLE(24,3), 1 + b.readUIntLE(27,3)] : [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
     check(b.toString('latin1',0,4) === 'RIFF' && b.toString('latin1',8,12) === 'WEBP' && size.join('x') === '1280x320' && b.length <= 72 * 1024, `Category photos: cats/${id}.webp is a strip of four frames, 1280 x 320, at most 72 KB`);
@@ -2685,8 +2696,8 @@ async function main() {
   const feat = id => h.root.querySelector(`[data-feature="${id}"]`), pressed = id => feat(id)?.attrs['aria-pressed'] === 'true';
   const paneOf = id => h.doc.getElementById('ecat-pane-' + id), shown = id => paneOf(id) && !('hidden' in paneOf(id).attrs);
   check(!h.root.querySelector('.tier-card') && !h.root.querySelector('.trial-zone') && !h.root.querySelector('.preloads') && !h.root.querySelector('[data-action="pickTier"]'),'0.8.5: no tiers, no preloads, no New features zone');
-  check(h.root.querySelectorAll('[data-action="edCat"].ecat-tile').map(b=>b.attrs['data-cat']).join(',') === 'money,character,vehicles,weapons,clothing,outfits,tattoos,trophies,completion','0.8.5: the category tiles, in order (2026-12-10: Completion; 2026-12-11: Outfits, a category of its own, the ninth)');
-  check(h.doc.getElementById('cat-money').attrs['aria-selected'] === 'true' && shown('money') && ['character','vehicles','weapons','clothing','outfits','tattoos','trophies','completion'].every(c=>paneOf(c) && !shown(c)),'0.8.5: Money opens first; the other categories are in the page, hidden');
+  check(h.root.querySelectorAll('[data-action="edCat"].ecat-tile').map(b=>b.attrs['data-cat']).join(',') === 'money,character,vehicles,weapons,clothing,outfits,tattoos,styles,trophies,completion','0.8.5: the category tiles, in order (2026-12-10: Completion; 2026-12-11: Outfits, a category of its own, the ninth; 2026-12-14: Styles, after Tattoos)');
+  check(h.doc.getElementById('cat-money').attrs['aria-selected'] === 'true' && shown('money') && ['character','vehicles','weapons','clothing','outfits','tattoos','styles','trophies','completion'].every(c=>paneOf(c) && !shown(c)),'0.8.5: Money opens first; the other categories are in the page, hidden');
   check(paneOf('money').querySelector('[data-action="mnyAll"]') && !feat('money') && paneOf('character').querySelector('[data-feature="health"]') && paneOf('weapons').querySelector('[data-feature="weapons"]') && paneOf('weapons').querySelector('[data-feature="medals"]')
     && paneOf('tattoos').querySelector('[data-feature="tattoos"]') && paneOf('trophies').querySelector('[data-feature="cheats"]') && paneOf('vehicles').querySelector('[data-feature="properties"]')
     && !feat('cars') && h.root.querySelectorAll('.feature').length === h.root.querySelectorAll('.ecat-feat').length,'0.8.5: each Get all switch in its own category (2026-12-11: Money is a page with its own Max all; no car-filling switch: Vehicles has no Max)');
@@ -6086,7 +6097,7 @@ async function catalogChecks() {
   const putInGarage = key => { h.dispatch('click', freeSpot()); const b = q(`[data-action="gpAddPick"][data-key="${key}"]`); if (b) h.click(`[data-action="gpAddPick"][data-key="${key}"]`); else h.click('[data-action="gpAddClose"]'); return !!b; };
   check(q('#cat-vehicles').attrs['aria-selected'] === 'true' && label(q('#cat-vehicles').querySelector('.ecat-name')) === 'Vehicles' && !('hidden' in q('#ecat-pane-vehicles').attrs),'Vehicles: its category open (0.8.5: category tiles in place of the tabs)');
   check(label(q('#cat-tattoos').querySelector('.ecat-name')) === 'Tattoos' && !qa('.ecat-name').some(s=>label(s) === 'Cars'),'Categories: Vehicles (not Cars) and Tattoos');
-  check(qa('.ecat-tile .ecat-name').map(label).join('|') === 'Money|Character & Skills|Vehicles|Weapons|Clothes|Outfits|Tattoos|Trophies & Map|Completion' && !qa('.ecat-subtab').length,'0.8.5 categories in order; 2026-12-11: Clothes and Outfits are two categories, each with one page and no sub tabs');
+  check(qa('.ecat-tile .ecat-name').map(label).join('|') === 'Money|Character & Skills|Vehicles|Weapons|Clothes|Outfits|Tattoos|Styles|Trophies & Map|Completion' && !qa('.ecat-subtab').length,'0.8.5 categories in order; 2026-12-11: Clothes and Outfits are two categories, each with one page and no sub tabs; 2026-12-14: Styles');
   check(!q('[data-action="vehWay"]') && !q('#veh-phone') && !q('#veh-garage') && !q('#veh-mine') && !q('#veh-grid') && !q('[data-action="seeMine"]') && !q('[data-nv]') && !q('[data-car]') && sc() && !('hidden' in sc().attrs) && sc().querySelector('.sc-phone'),
     '0.8.5 Vehicles: no All cars, Garage copies or By place tabs, no whole list on the page: your Scooter Bros app cars straight away');
   const newRows = () => sc().querySelectorAll('.sc-car').filter(li=>hasClass(li, 'new'));
@@ -6645,6 +6656,99 @@ async function catalogChecks() {
       { const x = await run(c=>{ c.lucia.have = {'573121bc':{owned:true,worn:false,flag:false}}; }); check(deep(x.T()).includes('Lucia wears no tattoo now') && !deep(x.T()).includes('has no tattoos yet'), 'Tattoos: none worn but one owned: not "no tattoos yet"'); } }
     h.click('[data-action="outfitWho"][data-who="1"]');
     h.click('[data-action="outfitWho"][data-who="0"]'); }
+  // 2026-12-14 the Hair editor (Trial): its own category, Styles; each character's hair now as cards, one pick per kind
+  h.click('[data-action="edCat"][data-cat="styles"]');
+  { const hr = () => pane('hair').querySelector('#hair'), nows = () => hr().querySelectorAll('.ch-card').filter(c=>!c.closest('#bb-add-box')), nm = c => label(c.querySelector('.ch-name'));
+    const kinds = () => hr().querySelectorAll('[data-action="bbKind"]'), picks = () => hr().querySelectorAll('[data-action="bbPick"]'), rev = () => deep(h.doc.getElementById('review-list'));
+    check(!!hr() && deep(hr()).includes('Hair editor') && deep(hr()).includes('Save Garage by NotHGM') && deep(hr()).includes('Trial') && nows().map(nm).join('|') === 'Long Straight Ponytail|Copper Brown|Her own brows|Her own lashes'
+      && nows().every(c=>/wearing/i.test(label(c.querySelector('.ch-tag')))), 'Hair: the Hair editor (Trial, credited to Save Garage by NotHGM) shows what Lucia wears now, one card per kind', nows().map(nm).join('|'));
+    check(kinds().map(label).map(s=>s.replace(/\d+$/, '').trim()).join('|') === 'Hairstyle|Hair colour|Brows|Lashes' && !picks().length, 'Hair: Lucia’s 4 kinds in closed drop-downs, no card drawn yet', kinds().map(label).join('|'));
+    h.click('[data-action="bbKind"][data-kind="style"]');
+    const jojo = picks().find(b=>b.attrs['data-id'] === '9b3c1601')?.closest('.ch-card');
+    check(picks().map(b=>b.attrs['data-id']).join() === '4c940760,254bc70b,a187dec1,6680f06e,9b3c1601' && hr().querySelector('#bb-add-box .ch-card image'),
+      'Hair: the ones with a picture come first (Straight High Ponytail, last in the barber’s list), the rest below in their order', picks().map(b=>b.attrs['data-id']).join());
+    check(picks().length === 5 && !picks().some(b=>b.attrs['data-id'] === '04978c49') && jojo && /worn by Jojo/.test(label(jojo.querySelector('.ch-mark'))) && /not tried on a PS5/.test(label(jojo.querySelector('.ch-mark'))),
+      'Hair: Hairstyle opens: 5 to pick (not the one worn), other characters’ hair says who wears it and that it was not tried on a PS5', picks().length);
+    h.click('[data-action="bbPick"][data-id="a187dec1"]');
+    check(nm(nows()[0]) === 'Chapter 2 waves' && /new/i.test(label(nows()[0].querySelector('.ch-tag'))) && rev().includes('Hair for Lucia') && rev().includes('Chapter 2 waves'), 'Hair: Pick puts it in place of the one worn, New, and the Review names it as a Trial', nm(nows()[0]));
+    h.click('[data-action="bbPick"][data-id="6680f06e"]');
+    check(nm(nows()[0]) === 'Long braid' && !rev().includes('Chapter 2 waves'), 'Hair: one pick per kind: another hairstyle takes its place');
+    h.click('[data-action="bbKind"][data-kind="colour"]');
+    check(hr().querySelectorAll('#bb-add-box .bb-sw').length === 2, 'Hair: a colour’s card shows its swatch', hr().querySelectorAll('.bb-sw').length);
+    h.click('[data-action="outfitWho"][data-who="1"]');
+    check(nows().map(nm).join('|') === 'Wavy Slick Back|Jet Black|Heavy Stubble|Dark Chestnut Brown' && kinds().map(label).some(s=>s.startsWith('Beard')) && rev().includes('Long braid'), 'Hair: Jason has his own kinds (beard, beard colour); Lucia’s pick stays in the Review', nows().map(nm).join('|'));
+    { const pic = c => c?.querySelector('image')?.attrs.href || '', now = nows();
+      check(pic(now[0]).startsWith('pic/h/1a89f2ea.webp') && label(now[0].querySelector('.tt-credit')) === 'via Game8.co' && !pic(now[1]) && !now[1].querySelector('.tt-credit'),
+        'Hair: a barber’s style shows Game8’s picture (pic/h, by picBox) with “via Game8.co” on it; one without a picture has no label', now.map(pic).join(' '));
+      const l = hr().querySelector('[data-action="openCredit"][data-kind="h"][data-id="game8"]');
+      check(!!l && label(l).includes('via Game8.co'), 'Hair: the editor links Game8’s hairstyles page (its terms; the engine opens it, kind h)', l && label(l)); }
+    h.click('[data-action="bbKind"][data-kind="beard"]');
+    { const ids = hr().querySelectorAll('#bb-add-box [data-action="bbPick"][data-kind="beard"]').map(b=>b.attrs['data-id']), fb = hr().querySelector('#bb-add-box [data-action="bbPick"][data-id="dd236196"]')?.closest('.ch-card');
+      check(ids.join() === 'dd236196,9690ea0f,8580b9d6' && fb.querySelectorAll('.bb-alike.n2 .bb-pane image').length === 2 && fb.querySelector('.bb-alike .p0 image').attrs.href.startsWith('pic/h/6f7464d8.webp') && deep(fb.querySelector('.ch-mark')).includes('similar look: Shaped Full Beard / Woolly Full Beard') && label(fb.querySelector('.tt-credit')) === 'via Game8.co',
+        'Hair: a beard with no picture of its own shows its 2 look-alikes side by side, says “similar look”, and comes before one with nothing', ids.join()); }
+    // 2026-12-14 more beards (barber_more.py, ids from six.mics.dev): one card per type with a drop-down of that type's beards
+    { const card = () => hr().querySelector('#bb-add-box [data-bbvar]')?.closest('.ch-card'), sel = () => card().querySelector('[data-bbvar]');
+      check(!!card() && sel().querySelectorAll('option').map(x=>x.attrs.value).join() === '9690ea0f,282cf3df,0e44a60a' && sel().attrs['aria-label'] === 'Which Goatee'
+        && deep(card().querySelector('.ch-mark')).includes('Game files (ids: six.mics.dev, Mic)') && deep(card().querySelector('.ch-mark')).includes('not tried on a PS5') && card().querySelectorAll('.bb-alike.n3 .bb-pane image').length === 3 && deep(card().querySelector('.ch-mark')).includes('similar look: Circle Beard & Goatee / Patchy Horseshoe & Goatee / Patchy Chevron & Goatee'),
+        'Hair: Jason’s more beards are one Goatee card with a drop-down of its 3, credited to six.mics.dev (Mic), not tried on a PS5, with Game8’s 3 goatees as similar looks', card() && deep(card()));
+      const s1 = sel(); s1.value = '282cf3df'; h.dispatch('change', s1);
+      check(label(card().querySelector('.ch-name')) === 'Goatee 05 · straight' && card().querySelector('[data-action="bbPick"]').attrs['data-id'] === '282cf3df', 'Hair: the drop-down shows the goatee chosen, and Pick takes that one');
+      h.click('[data-action="bbPick"][data-id="282cf3df"]');
+      check(nm(nows()[2]) === 'Goatee 05 · straight', 'Hair: the chosen goatee picked', nm(nows()[2]));
+      const s2 = sel(); s2.value = '0e44a60a'; h.dispatch('change', s2);
+      check(nm(nows()[2]) === 'Billy’s goatee' && !hr().querySelector('[data-action="bbPick"][data-id="282cf3df"]'), 'Hair: another one in the drop-down of a picked type: the pick follows it (still one beard)', nm(nows()[2])); }
+    h.click('[data-action="bbPick"][data-id="dd236196"]');
+    check(nm(nows()[2]) === 'Full beard' && rev().includes('Hair for Jason'), 'Hair: Jason’s story beard picked');
+    h.click('[data-action="resetAll"]');
+    check(nm(nows()[2]) === 'Heavy Stubble' && !rev().includes('Hair for'), 'Undo all: the hair picks go too');
+    h.click('[data-action="outfitWho"][data-who="0"]'); h.click('[data-action="edCat"][data-cat="tattoos"]'); }
+  // what Prepare sends: /api/patch's 'barber', one id per kind and character
+  { const J = x => JSON.parse(JSON.stringify(x)), sent = [], r = createHarness(false), server = J(D.create('edit').state), hair = J(D.barber()); await flush();
+    r.sandbox.fetch = async (url, options = {}) => { if (options.method === 'POST') { sent.push({url, body:JSON.parse(options.body || '{}')}); if (url === '/api/barber') return {ok:true,json:async()=>J(hair)}; if (url === '/api/patch') return {ok:true,json:async()=>({job:1})}; return {ok:true,json:async()=>({})}; }
+      return {ok:true,json:async()=>J(server)}; };
+    await r.timeouts.pop().fn(); await flush();
+    r.click('[data-action="edCat"][data-cat="styles"]'); for (let k = 0; k < 4; k++) await flush();
+    r.click('[data-action="bbKind"][data-kind="lashes"]'); r.click('[data-action="bbPick"][data-id="dc8c5595"]');
+    r.click('[data-action="outfitWho"][data-who="1"]'); r.click('[data-action="bbKind"][data-kind="style"]');
+    { const fx = r.root.querySelector('[data-action="bbPick"][data-id="f9b3548c"]')?.closest('.ch-card'), ids = r.root.querySelectorAll('#bb-add-box [data-action="bbPick"]').map(b=>b.attrs['data-id']);
+      check(fx && (fx.querySelector('image')?.attrs.href || '').startsWith('pic/h/7d4f9f5e.webp') && deep(fx.querySelector('.ch-mark')).includes('picture: Faux Hawk, the same hair') && ids.join() === '1db87671,f9b3548c,8e45b3e6',
+        'Hair: a story look with the same hair as a barber style shows that one’s picture and names it; the ones with a picture come first', ids.join()); }
+    r.click('[data-action="bbPick"][data-id="f9b3548c"]');
+    r.click('[data-action="patch"]'); await flush(); const b = sent.find(p=>p.url === '/api/patch')?.body;
+    check(sent.some(p=>p.url === '/api/barber') && b && JSON.stringify(b.barber) === JSON.stringify({lucia:{lashes:'dc8c5595'},jason:{style:'f9b3548c'}}) && !b.tattoos,
+      'Hair: the page reads /api/barber, and Prepare sends each pick as /api/patch’s barber', JSON.stringify(b?.barber)); }
+  // 2026-12-14 (our review): Lucia wears another character's look, so her hair cannot be changed: the page says what to do and the switch to Jason stays
+  { const J = x => JSON.parse(JSON.stringify(x)), r = createHarness(false), server = J(D.create('edit').state), hair = J(D.barber()); await flush();
+    Object.assign(hair.characters[0], {problem:'barber_no_hair', current:{}});
+    r.sandbox.fetch = async (url, options = {}) => { if (options.method === 'POST') return {ok:true,json:async()=>url === '/api/barber' ? J(hair) : {}}; return {ok:true,json:async()=>J(server)}; };
+    await r.timeouts.pop().fn(); await flush();
+    r.click('[data-action="edCat"][data-cat="styles"]'); for (let k = 0; k < 4; k++) await flush();
+    const box = () => r.root.querySelector('#hair');
+    check(box() && deep(box()).includes('wears another character’s look') && deep(box()).includes('The hair of Lucia') && !box().querySelector('[data-action="bbPick"],[data-action="bbKind"]'),
+      'Hair: a character whose hair cannot be changed: nothing to pick, and the page says to bring the own look back first', box() && deep(box()).slice(0, 300));
+    check(box().querySelectorAll('[data-action="outfitWho"]').length === 2, 'Hair: the Lucia / Jason switch stays there');
+    r.click('[data-action="outfitWho"][data-who="1"]');
+    check(box().querySelectorAll('.ch-card').length === 4 && box().querySelectorAll('[data-action="bbKind"]').length === 4, 'Hair: Jason can still be reached and changed'); }
+  // 2026-12-14 (review): a look without brows: no such kind to pick
+  { const J = x => JSON.parse(JSON.stringify(x)), r = createHarness(false), server = J(D.create('edit').state), hair = J(D.barber()), wait = []; await flush();
+    delete hair.characters[0].current.brows;
+    r.sandbox.fetch = async (url, options = {}) => { if (options.method === 'POST') return {ok:true,json:async()=>url === '/api/barber' ? new Promise(go=>wait.push(go)) : {}}; return {ok:true,json:async()=>J(server)}; };
+    await r.timeouts.pop().fn(); await flush();
+    r.click('[data-action="edCat"][data-cat="styles"]'); for (let k = 0; k < 4; k++) await flush();
+    const box = () => r.root.querySelector('#hair');
+    check(wait.length === 1 && /Reading the hair/.test(deep(box())), 'Hair: the save is being read', wait.length);
+    wait[0](J(hair)); for (let k = 0; k < 4; k++) await flush();
+    check(box().querySelectorAll('[data-action="bbKind"]').map(b=>b.attrs['data-kind']).join() === 'style,colour,lashes' && box().querySelectorAll('.ch-card').length === 3, 'Hair: a look without brows shows no brows to pick, and no card of them', box().querySelectorAll('[data-action="bbKind"]').map(b=>b.attrs['data-kind']).join()); }
+  // 2026-12-14 (review): an answer for a save that is not open any more is dropped, also when it comes last
+  { const J = x => JSON.parse(JSON.stringify(x)), r = createHarness(false), server = J(D.create('edit').state), was = J(D.barber()), now = J(D.barber()), wait = []; await flush();
+    was.characters[0].current.style.name = 'Hair of the save before'; was.offer.lucia.style[0].name = 'Hair of the save before';
+    r.sandbox.fetch = async (url, options = {}) => { if (options.method === 'POST') return {ok:true,json:async()=>url === '/api/barber' ? new Promise(go=>wait.push(go)) : {}}; return {ok:true,json:async()=>J(server)}; };
+    const poll = async () => { await r.timeouts.pop().fn(); for (let k = 0; k < 6; k++) await flush(); };
+    await poll(); r.click('[data-action="edCat"][data-cat="styles"]'); for (let k = 0; k < 4; k++) await flush();
+    server.user = {...server.user, id:'another-user'}; await poll();
+    check(wait.length === 2, 'Hair: another user’s save with the same file name is read again', wait.length);
+    wait[1]?.(J(now)); for (let k = 0; k < 6; k++) await flush(); wait[0](J(was)); for (let k = 0; k < 6; k++) await flush();
+    const s = deep(r.root.querySelector('#hair')); check(s.includes('Long Straight Ponytail') && !s.includes('Hair of the save before'), 'Hair: the late answer of the save before is dropped', s.slice(0, 200)); }
   check(q('[data-action="catShow"]') && !q('#veh-grid'),'Before the list is read: "Show the vehicles", no grid (render() reads nothing)');
   h.scenario('about');
   { const t = deep(q('.main-card')); check(['via GTA Wiki','via XenoKing','(c) GTABase.com','github.com/NeonTideVI/neon-tide','OnlyMoisties/gta6-native-db','DurtyFree/gta-vi-data-dumps','Rockstar Games','GPL'].every(s=>t.includes(s)),'About & credits: the three picture labels, Neon Tide, OnlyMoisties, DurtyFree, Rockstar, the GPL'); }
@@ -7898,9 +8002,9 @@ async function shareCodesChecks() {
   h.sandbox.navigator.clipboard = {writeText:async text=>{ copied = text; }, readText:async()=>{ asks++; if (refuse) throw new Error('not allowed'); return clip; }};
   h.scenario('edit'); await settle();
   { const cats = QA('.ecat-tile').map(b=>b.attrs['data-cat']), tile = h.doc.getElementById('cat-share'), plain = createHarness(); plain.scenario('edit');
-    check(cats.join() === 'money,character,vehicles,weapons,clothing,outfits,share,tattoos,trophies,completion' && deep(tile.querySelector('.ecat-name')).trim() === EN.shcName && tile.querySelector('.trial-chip') && deep(tile.querySelector('.ecat-hint')).trim() === EN.shcHint
+    check(cats.join() === 'money,character,vehicles,weapons,clothing,outfits,share,tattoos,styles,trophies,completion' && deep(tile.querySelector('.ecat-name')).trim() === EN.shcName && tile.querySelector('.trial-chip') && deep(tile.querySelector('.ecat-hint')).trim() === EN.shcHint
       && [...QA('.jump'), ...QA('.rail-btn')].map(b=>b.attrs['data-cat']).join() === cats.join(),'Share codes: a category tile of its own after Outfits, with a Trial chip, and the same place in the row of small category buttons');
-    check(!plain.doc.getElementById('cat-share') && !plain.doc.getElementById('jump-share') && !plain.doc.getElementById('rail-share') && plain.root.querySelectorAll('.ecat-tile').length === 9,'Share codes: a page without ui/share.js has no such category'); }
+    check(!plain.doc.getElementById('cat-share') && !plain.doc.getElementById('jump-share') && !plain.doc.getElementById('rail-share') && plain.root.querySelectorAll('.ecat-tile').length === 10,'Share codes: a page without ui/share.js has no such category'); }
   const zone = () => h.doc.getElementById('shc-zone');
   h.click('[data-action="edCat"][data-cat="clothing"]'); await settle();
   check(!zone() && !h.doc.getElementById('ecat-pane-clothing').querySelector('[data-action="shcOpen"]'),'Share codes: no such card in Clothes any more (2026-12-11: outfit codes have their place in Outfits)');
@@ -8829,7 +8933,7 @@ async function shareCodesChecks() {
     const cats = fs.readFileSync(path.join(here,'cats.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), rule = (/\.ecat-name\{[^{}]*\}/.exec(cats) || [''])[0];
     check(/font-size:clamp\([^;{}]*var\(--ecat-c,10\)[^;{}]*\)/.test(rule) && rule.includes('text-overflow:ellipsis') && !css.includes('.ecat-') && ['de', 'ru'].every(l=>{ h.language(l);
       const names = h.root.querySelectorAll('.ecat-tile .ecat-name').map(n=>n.textContent), done = h.doc.getElementById('cat-completion').querySelector('.ecat-name').textContent, c = Number((/--ecat-c:(\d+)/.exec(h.root.querySelector('.ecat-bar').attrs.style) || [])[1]);
-      return h.doc.documentElement.lang === l && done.trim().length > 10 && names.length === 10 && c === Math.max(8, ...names.map(s=>s.length)) && c >= done.length && h.root.querySelectorAll('.ecat-tile').every(b=>b.querySelector('.ecat-pic')); }),
+      return h.doc.documentElement.lang === l && done.trim().length > 10 && names.length === 11 && c === Math.max(8, ...names.map(s=>s.length)) && c >= done.length && h.root.querySelectorAll('.ecat-tile').every(b=>b.querySelector('.ecat-pic')); }),
       'Share codes (tiles): the font of every tile name comes from the longest name in the page\'s language, so the long German and Russian name of Completion gets a smaller one (the tiles of cats.css; share.css has no rule for them)');
     h.language('en'); }
   { const g = withShare(createHarness()), G = s=>g.root.querySelector(s), row = id => g.doc.getElementById('shc-row-' + id); let got = null;
