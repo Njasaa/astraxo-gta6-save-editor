@@ -804,7 +804,7 @@ async function explorePackChecks() {
   h.scenario('about');
   // 2026-12-14 the Tattoo editor names who wrote it, Save Garage and Game8 (the pictures themselves carry no label: the owner, 2026-12-03)
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Tattoo editor (Trial)') && a.includes('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0') && a.includes('used with their permission and shown with “via Game8.co”: they are not under the GPL') && a.includes('via Game8'),'About & credits names lm3dptfy, Save Garage and Game8 for the Tattoo editor'); }
-  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Hair editor (Trial)') && a.includes('the Tattoo editor’s twin') && a.includes('engine/sgx/barber.py') && a.includes('game8.co/games/GTA-6/archives/640779'),'About & credits names lm3dptfy, Save Garage’s Barber and Game8’s hairstyle pictures for the Hair editor'); }
+  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Hair editor (Trial)') && a.includes('the Tattoo editor’s twin') && a.includes('engine/sgx/barber.py') && a.includes('Save Garage by NotHGM') && a.includes('game8.co/games/GTA-6/archives/640779'),'About & credits names lm3dptfy, Save Garage’s Barber and Game8’s hairstyle pictures for the Hair editor'); }
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Bulletproof cars (Trial)') && a.includes('Save Garage 1.61.0 by NotHGM') && ['RH-J3','LeeXDA21','KillerBoy001'].every(n=>a.includes(n)) && a.includes('github.com/NotHGM/save-garage/issues/370'),'About & credits names Save Garage, NotHGM and the players who tested the bulletproof cars'); }
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Exploration pack (Trial)') && a.includes('written by Whiteshark (github.com/whiteshark-1975), GPL-3.0, and adapted for this editor (engine/contrib)'),'About & credits names Whiteshark for the Exploration pack'); }
   // real transport (memory only): Prepare sends Unique cars as the usual 0 -> 1 row change
@@ -6598,8 +6598,8 @@ async function catalogChecks() {
   h.click('[data-action="edCat"][data-cat="styles"]');
   { const hr = () => pane('hair').querySelector('#hair'), nows = () => hr().querySelectorAll('.ch-card').filter(c=>!c.closest('#bb-add-box')), nm = c => label(c.querySelector('.ch-name'));
     const kinds = () => hr().querySelectorAll('[data-action="bbKind"]'), picks = () => hr().querySelectorAll('[data-action="bbPick"]'), rev = () => deep(h.doc.getElementById('review-list'));
-    check(!!hr() && deep(hr()).includes('Hair editor') && deep(hr()).includes('Save Garage by NotHGM') && deep(hr()).includes('Trial') && nows().map(nm).join('|') === 'Long Straight Ponytail|Copper Brown|Her own brows|Her own lashes'
-      && nows().every(c=>/wearing/i.test(label(c.querySelector('.ch-tag')))), 'Hair: the Hair editor (Trial, credited to Save Garage by NotHGM) shows what Lucia wears now, one card per kind', nows().map(nm).join('|'));
+    check(!!hr() && deep(hr()).includes('Hair editor') && !deep(hr()).includes('NotHGM') && deep(hr()).includes('Trial') && nows().map(nm).join('|') === 'Long Straight Ponytail|Copper Brown|Her own brows|Her own lashes'
+      && nows().every(c=>/wearing/i.test(label(c.querySelector('.ch-tag')))), 'Hair: the Hair editor (Trial; Save Garage is credited in About, not in its header: the owner, 2026-12-14) shows what Lucia wears now, one card per kind', nows().map(nm).join('|'));
     check(kinds().map(label).map(s=>s.replace(/\d+$/, '').trim()).join('|') === 'Hairstyle|Hair colour|Brows|Lashes' && !picks().length, 'Hair: Lucia’s 4 kinds in closed drop-downs, no card drawn yet', kinds().map(label).join('|'));
     h.click('[data-action="bbKind"][data-kind="style"]');
     const jojo = picks().find(b=>b.attrs['data-id'] === '9b3c1601')?.closest('.ch-card');
@@ -6622,13 +6622,13 @@ async function catalogChecks() {
       check(!!l && label(l).includes('via Game8.co'), 'Hair: the editor links Game8’s hairstyles page (its terms; the engine opens it, kind h)', l && label(l)); }
     h.click('[data-action="bbKind"][data-kind="beard"]');
     { const ids = hr().querySelectorAll('#bb-add-box [data-action="bbPick"][data-kind="beard"]').map(b=>b.attrs['data-id']), fb = hr().querySelector('#bb-add-box [data-action="bbPick"][data-id="dd236196"]')?.closest('.ch-card');
-      check(ids.join() === 'dd236196,8580b9d6,9690ea0f' && fb.querySelectorAll('.bb-alike.n2 .bb-pane image').length === 2 && fb.querySelector('.bb-alike .p0 image').attrs.href.startsWith('pic/h/6f7464d8.webp') && deep(fb.querySelector('.ch-mark')).includes('similar look: Shaped Full Beard / Woolly Full Beard') && label(fb.querySelector('.tt-credit')) === 'via Game8.co',
+      check(ids.join() === 'dd236196,9690ea0f,8580b9d6' && fb.querySelectorAll('.bb-alike.n2 .bb-pane image').length === 2 && fb.querySelector('.bb-alike .p0 image').attrs.href.startsWith('pic/h/6f7464d8.webp') && deep(fb.querySelector('.ch-mark')).includes('similar look: Shaped Full Beard / Woolly Full Beard') && label(fb.querySelector('.tt-credit')) === 'via Game8.co',
         'Hair: a beard with no picture of its own shows its 2 look-alikes side by side, says “similar look”, and comes before one with nothing', ids.join()); }
     // 2026-12-14 more beards (barber_more.py, ids from six.mics.dev): one card per type with a drop-down of that type's beards
     { const card = () => hr().querySelector('#bb-add-box [data-bbvar]')?.closest('.ch-card'), sel = () => card().querySelector('[data-bbvar]');
       check(!!card() && sel().querySelectorAll('option').map(x=>x.attrs.value).join() === '9690ea0f,282cf3df,0e44a60a' && sel().attrs['aria-label'] === 'Which Goatee'
-        && deep(card().querySelector('.ch-mark')).includes('Game files (ids: six.mics.dev, Mic)') && deep(card().querySelector('.ch-mark')).includes('not tried on a PS5'),
-        'Hair: Jason’s more beards are one Goatee card with a drop-down of its 3, credited to six.mics.dev (Mic), not tried on a PS5', card() && deep(card()));
+        && deep(card().querySelector('.ch-mark')).includes('Game files (ids: six.mics.dev, Mic)') && deep(card().querySelector('.ch-mark')).includes('not tried on a PS5') && card().querySelectorAll('.bb-alike.n3 .bb-pane image').length === 3 && deep(card().querySelector('.ch-mark')).includes('similar look: Circle Beard & Goatee / Patchy Horseshoe & Goatee / Patchy Chevron & Goatee'),
+        'Hair: Jason’s more beards are one Goatee card with a drop-down of its 3, credited to six.mics.dev (Mic), not tried on a PS5, with Game8’s 3 goatees as similar looks', card() && deep(card()));
       const s1 = sel(); s1.value = '282cf3df'; h.dispatch('change', s1);
       check(label(card().querySelector('.ch-name')) === 'Goatee 05 · straight' && card().querySelector('[data-action="bbPick"]').attrs['data-id'] === '282cf3df', 'Hair: the drop-down shows the goatee chosen, and Pick takes that one');
       h.click('[data-action="bbPick"][data-id="282cf3df"]');

@@ -227,7 +227,14 @@
 "fc9ebb2e": "8fb56838082f94cb0486cfea0e5297aab65ac7f99788c09b2c13f8e76b674c3a",
 "fdc422d2": "02cdc71cdeaa9ddd90b47d7a314d2e0af76a90d3c95dd26733c64580ec7f6332",
 "fe4ada00": "c41fca1595d50c2f82c2179169547d71e346d688b0363782a86b76e2f23631d7",
-"ff092f84": "b1b954be3c8e4597cf158811b60789bd66b6e302ae6e258a17cc4124e45102d9"
+"ff092f84": "b1b954be3c8e4597cf158811b60789bd66b6e302ae6e258a17cc4124e45102d9",
+"a76e75b8": "2dce764c4a767f066c7ba5a71e5b60fc5e7d36615bc695d66e084effd892bf2c",
+"0fe553da": "ee96eb5a7b9cf003c18a8e73c8a4ac0fd00d99761d92bc038ceb44d3df1eb0a2",
+"538c862b": "38344f23163598196ce9a68418b36665b0e6cf3207ba2608de1ac3b15d9f08a8",
+"345512c5": "6a9afc6b57c56e479a312ba57be59e0f80963325cc10c0d5276e2df3c09151c6",
+"eb8d9daa": "d1accec0393b109e27cf9ca54b33df7274b55f136a3b19fc1ba385a781e1f292",
+"887192b2": "0066216c4a95f016ce9869b6e3133741e34ef744cefcb2d9978d89a77a2d8860",
+"0f5fc45b": "c95eb6321f89e29e63d3d3bf0c0e83bc22241c81fbf7cbbf3f8f127935f464b1"
 },
 "sameAbout": "a story look (or another character's hair) that wears the same hair model as a barber's style: the barber's style's picture. The barber's styles are named groom_s01_<hair model>_<000-002> (joaat, engine/sgx/hairdata.py); each story look's hair model is in engine/sgx/storyhair.py; the plain one (_000) is taken.",
 "same": {
@@ -277,7 +284,14 @@
 "b60468b4": "Shaped Stubble",
 "bd6f4d8f": "Woolly Full Beard",
 "f48a9090": "Top Knot & Hair Tie (Leopard Print)",
-"facbee1a": "Designer Stubble (Ultimate Edition)"
+"facbee1a": "Designer Stubble (Ultimate Edition)",
+"a76e75b8": "Boxed Beard",
+"0fe553da": "Woolly Boxed Beard",
+"538c862b": "Chevron Mustache",
+"345512c5": "Half Horseshoe Mustache",
+"eb8d9daa": "Friendly Mutton Chops",
+"887192b2": "Pencil Mustache",
+"0f5fc45b": "Pencil Mustache & Chin Apron"
 },
 "extraAbout": "Game8 pictures no editor style is named after, keyed by the first 8 hex digits of sha256('game8:' + Game8's name); used only in 'alike'",
 "alike": {
@@ -375,6 +389,222 @@
 "f96ef537": [
 "b60468b4",
 "facbee1a"
+],
+"8196da4d": [
+"a76e75b8",
+"0fe553da"
+],
+"3b5f82c5": [
+"a76e75b8",
+"0fe553da"
+],
+"ce2f0e77": [
+"a76e75b8",
+"0fe553da"
+],
+"f79c3c72": [
+"a76e75b8",
+"0fe553da"
+],
+"f6da3b55": [
+"a76e75b8",
+"0fe553da"
+],
+"1f3d58e4": [
+"eb8d9daa"
+],
+"03f525d9": [
+"eb8d9daa"
+],
+"119d2204": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"aea95cf0": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"5feee44b": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"890c09a6": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"a9fd96f8": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"7c1cedde": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"a82b6467": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"121e4c56": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"f3b1c4c8": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"8c39328b": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"505e2cdc": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"c768ba2d": [
+"6f7464d8",
+"bd6f4d8f",
+"73db2779"
+],
+"0ac765dd": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"54c2f03c": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"9690ea0f": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"282cf3df": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"860f28c2": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"5397e557": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"1adac792": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"d504f07a": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"36e0cee5": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"42597cf3": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"0ca83c85": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"ec60a18c": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"0d89aa50": [
+"887192b2",
+"0f5fc45b"
+],
+"9ce0fb76": [
+"887192b2",
+"0f5fc45b"
+],
+"9d63a2c2": [
+"538c862b",
+"345512c5"
+],
+"f3f5a5a6": [
+"538c862b",
+"345512c5"
+],
+"3abdf0e7": [
+"538c862b",
+"345512c5"
+],
+"9aa1c6e6": [
+"538c862b",
+"345512c5"
+],
+"e7500cbd": [
+"538c862b",
+"345512c5"
+],
+"ca49803a": [
+"538c862b",
+"345512c5"
+],
+"545616ca": [
+"538c862b",
+"345512c5"
+],
+"f5c74a48": [
+"6da83422",
+"96d6a1f0",
+"facbee1a"
+],
+"ad47cbfb": [
+"6da83422",
+"96d6a1f0",
+"facbee1a"
+],
+"29cc4614": [
+"6da83422",
+"96d6a1f0",
+"facbee1a"
+],
+"0e44a60a": [
+"67084541",
+"3c515122",
+"b5a160bd"
+],
+"06633054": [
+"6da83422",
+"96d6a1f0",
+"facbee1a"
+],
+"f201ec08": [
+"538c862b",
+"345512c5"
+],
+"ec5416fc": [
+"67084541",
+"3c515122",
+"b5a160bd"
 ]
 },
 "alikeAbout": "a style with no exact picture: Game8's pictures of the looks it is most like (the same kind and print, picked by hand); the page shows them together and says 'similar look', never as the same item"

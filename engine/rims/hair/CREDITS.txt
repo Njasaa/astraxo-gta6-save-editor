@@ -14,4 +14,8 @@ Game8 shows under their base name have no picture, nor the 9 hair-tie and headba
 more than once (Leopard Print, Black Paisley, Adorn Print, Cream Paisley), as which base style each one is isn't known.
 A story look that wears the same hair model as a barber's style shows that style's picture and names it (hair.json
 'same', 18; checked against the model names in engine/sgx/storyhair.py by engine/test_hair_pics.py). Each one made a 160 px WebP (quality 80) and named by the style's item id.
+Styles and beards with no picture of their own show up to 3 pictures of Game8 looks they are most like, side by side,
+marked "similar look" (hair.json 'alike'; the pictures no style is named after are keyed by their Game8 name, 'extra'):
+Jason's more beards (engine/barber_more.py) by their type, e.g. each goatee shows Game8's Circle Beard & Goatee,
+Patchy Horseshoe & Goatee and Patchy Chevron & Goatee. They are not pictures of that exact beard.
 engine/rims/hair.json names every file with its sha256; the engine serves only those, as checked.
