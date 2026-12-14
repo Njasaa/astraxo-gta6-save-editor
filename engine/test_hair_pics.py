@@ -18,7 +18,7 @@ d = json.load(open(os.path.join(here, 'rims', 'hair.json'), encoding='utf-8'))
 pics = d['pics']
 check('game8.co' in d['source']['page'] and 'Game8' in d['source']['site'] and d['source'].get('permission'), 'hair.json names Game8, its page and the permission')
 barber = {x['id'] for o in B.OFFER.values() for k in ('style', 'beard') for x in o.get(k, []) if x['source'] == 'barber'}
-check(len(pics) == 180 and set(pics) <= barber, 'hair.json: 180 pictures, each named by a barber\'s style or beard (no story look)', (len(pics), sorted(set(pics) - barber)[:5]))
+check(len(pics) == 197 and set(pics) <= barber, 'hair.json: 197 pictures, each named by a barber\'s style or beard (no story look)', (len(pics), sorted(set(pics) - barber)[:5]))
 folder = os.path.join(here, 'rims', 'hair')
 check(set(os.listdir(folder)) == {f + '.webp' for f in pics} | {'CREDITS.txt'}, 'the folder holds exactly the pictures hair.json names, and CREDITS.txt')
 wrong = [k for k, h in pics.items() if hashlib.sha256(open(os.path.join(folder, k + '.webp'), 'rb').read()).hexdigest() != h]
