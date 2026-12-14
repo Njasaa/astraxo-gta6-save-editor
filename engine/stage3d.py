@@ -466,6 +466,16 @@ def _car(h, x):
     mods = {}
     for k, m in rows:
         mods[k] = e = {'slot': m['slot'], 'pieces': _list(m.get('pieces'), PIECE, 60), 'hides': _list(m.get('hides'), NODE, 60)}
+        # 1.2.0: a piece that every option of one of the part's switches shows is always there, and garage3d.js does not know it:
+        # the big half of a police light bar, the lamps of 1,700 parts (98 of 100 factory builds with such a part list it too)
+        for w in (m['switches'] if isinstance(m.get('switches'), list) else [])[:40]:
+            always = _list(w.get('default'), PIECE, 20) if isinstance(w, dict) else []
+            if always and all(isinstance(b, list) and sorted(map(str, b)) == sorted(always) for _, b in _items(w.get('options'), 40)):
+                for q in always:
+                    if q not in pieces:
+                        e['short'] = True                # this car's set has only a half of the part
+                    elif q not in e['pieces'] and q not in _list(m.get('brackets'), PIECE, 60) and len(e['pieces']) < 60:
+                        e['pieces'].append(q)
         if brackets:
             e['brackets'] = _list(m.get('brackets'), PIECE, 60)
             e['switches'] = [{'options': {a: _list(b, PIECE, 20) for a, b in _items(w.get('options'), 40) if HEX8.fullmatch(a)}}
@@ -534,14 +544,14 @@ def build_cars(j):
             # for a wheel the car with the plain four corners, else the one with the smallest files
             corners = {c for k in ks for c in CORNER.findall(k.partition('@')[2].replace('_inr', ''))}
             size = sum(e['pieces'][k]['bytes'] for k in ks) + (e['decals'].get(part) or {}).get('bytes', 0)
-            rank = (corners != {'lf', 'lr', 'rf', 'rr'}, size, h)
+            rank = (corners != {'lf', 'lr', 'rf', 'rr'}, bool((e['mods'].get(part) or {}).get('short')), size, h)
             if part not in best or rank < best[part]:
                 best[part] = rank
     if not cars:
         raise ValueError('no cars')
     names = {a: b for a, b in _items(j.get('vehicle_aliases'), 2000) if HEX8.fullmatch(a) and isinstance(b, str) and b in cars and a not in cars}
     slots = {a: b for a, b in _items(j.get('mod_slots'), 400) if HEX8.fullmatch(a) and isinstance(b, str) and SLOT_NAME.fullmatch(b)}
-    return {'cars': cars, 'names': names, 'slots': slots, 'where': {p: r[2] for p, r in best.items()}, 'room': _room(j.get('backdrops'))}
+    return {'cars': cars, 'names': names, 'slots': slots, 'where': {p: r[-1] for p, r in best.items()}, 'room': _room(j.get('backdrops'))}
 
 
 def _room(x):

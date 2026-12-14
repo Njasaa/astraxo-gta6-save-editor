@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.1.1'
+VERSION = '1.2.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -7222,6 +7222,11 @@ class H(BaseHTTPRequestHandler):
                                         'label': (rd.get('source') or {}).get('label'),
                                         'rims': [dict({'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}, **({'n': r['name']} if r['name'] else {}))
                                                  for r in (rd.get('rims') or {}).values()]})
+            if path == '/api/careditor':         # 1.2.0 Car Editor (Trial): its parts data (about 1 MB, the same for every save)
+                raw = neon_vehicles.car_editor.page() if neon_vehicles else None
+                return self._send(200, raw=raw) if raw else self._send(200, {'ok': False, 'error': 'catalog_missing'})
+            if path == '/api/careditor_car':     # the part words of one car of the list as it comes {id}
+                return self._send(200, (neon_vehicles.car_editor.car(body.get('id')) if neon_vehicles else None) or {'ok': False})
             if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed
                                                  # for a save of the Save Swap list)
                 return self._send(200, inspect_api(body))
@@ -7485,6 +7490,10 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.2.0': [   # 2026-12-14, the owner: "i want same a section only for car editor"
+        ('New', 'Car Editor (Trial): its own page, in 3D. Every part, parts of other cars, one-click looks like police, paint finishes, presets, codes.'),
+        ('Improved', 'The 3D cars load smoother and show more parts.'),
+        ('Fixed', 'The Car Studio could leave an old part under a new one.')],
     '1.1.1': [   # 2026-12-14, Whiteshark: the 1010 post can be brought back, "but NOT if you already unlocked all scans"
         ('Fixed', 'The 1010 mission (Trial): bringing it back now also puts its 5 murals back, so you can photograph them again. With Whiteshark.'),
         ('Improved', 'The 1010 garage now waits until you finish its mission.')],

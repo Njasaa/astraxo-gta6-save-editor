@@ -21,3 +21,7 @@ f03037ca7bad1e3eb7f4a63fa6084a8baabd5ba30d3c239a9a7f35705d873e26  ui/vendor/mesh
 Since 2026-12-13 also the 3D garage's file of release v1.60.1, commit 4232e85db6fc4a2ecd35e8611f61f68902dd7c8b, for the
 Car Studio's 3D view (ui/car3d.js), byte for byte (git blob 334b2864c981533a9661f98dcc58f7e6d0a548bb):
 1c7635d5894317b6f9063e28d877a413fbbbcbd10f6d2b61749812c7b3a44923  ui/sg3d/garage3d.js  35815  ui/garage3d.js
+
+Since 2026-12-14 also the part code files of release v1.61.0, for the Car Editor's presets (ui/careditor.js), byte for byte:
+f9c7a59337a384f5a7b909b841449e5f9619742a6bd06510be7c1b902c38be0b  ui/sg3d/sharecode2.js  11676  ui/sharecode2.js
+90837c17ba8377b52a39f9418929acabcbdbbbda175f0b2d6d66856c8508d830  ui/sg3d/sharecode2-data.js  181294  ui/sharecode2-data.js

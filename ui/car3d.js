@@ -147,6 +147,11 @@
   // what a finish goes on: the slots of the pieces that have a file of their own, else the shapes of the body that hang on
   // these bones (bake's c3Region); rest: every shape of the piece, not its painted ones alone. Not here, so named in the note:
   // trim, stitching and the bed liner, which no file marks
+  // the game's paint finishes as our own materials: the names are the game's, the looks our reading of them
+  const COATS = [[/chrome/i, {metalness: 1, roughness: 0.05, clearcoat: 0.3}], [/brushed/i, {metalness: 1, roughness: 0.38, clearcoat: 0}], [/flip|shift/i, {metalness: 0.7, roughness: 0.3, iridescence: 1, iridescenceIOR: 1.9}],
+    [/pearl/i, {metalness: 0.5, roughness: 0.32, iridescence: 0.6, iridescenceIOR: 1.5}], [/glitter/i, {metalness: 0.8, roughness: 0.35}], [/matte metallic/i, {metalness: 0.7, roughness: 0.62, clearcoat: 0}],
+    [/matte/i, {metalness: 0, roughness: 0.85, clearcoat: 0}], [/satin metallic/i, {metalness: 0.7, roughness: 0.45, clearcoat: 0.25, clearcoatRoughness: 0.4}], [/satin/i, {metalness: 0.1, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.45}],
+    [/metallic/i, {metalness: 0.7, roughness: 0.34}], [/gloss/i, {metalness: 0, roughness: 0.4}]];
   const PANELS = {
     respray_ext_bonnet: {slots: /^bonnet$/, region: 'bonnet'}, respray_ext_bumper_f: {slots: /^bumper_f$/, region: 'bumper_f'}, respray_ext_bumper_r: {slots: /^bumper_r$/, region: 'bumper_r'},
     respray_ext_mirrors: {slots: /^wing_mirrors?/, region: 'mirror'}, respray_ext_roof: {slots: /^roof$/, region: 'roof'}, respray_ext_spoiler_body: {slots: /^(roof_)?spoiler/, region: 'spoiler'},
@@ -529,7 +534,9 @@
           s.all.union(b);
           if (rimFiles.has(f.file)) s.rim = (s.rim || new THREE.Box3()).union(b);
         }
-        // the change itself: what stays stays, what is new comes in, what is gone goes
+        // the change itself: what stays stays, what is new comes in, what is gone goes. Until it is ready to draw the last picture stays
+        this.warming = (this.warming || 0) + 1;
+        try {
         const car = same ? this.vehicle.root : new THREE.Group();
         if (!same) { car.name = 'vehicle'; this.emptyStage(); this.root.add(car); this.vehicle = {root: car, paint: ['#paint'], colour: null}; this.carId = carId; this.rig = rig; this.tierNow = p.tier; this.primary = primaryOf(bodies.map(f => recs.get(f).obj)); }
         this.unfinish();
@@ -548,6 +555,7 @@
         this.hideNodes(p.hidden);
         this.ride(p.ride);
         this.unseen = this.finish(p.finish);
+        this.coat(p.coat); if (this.alone) this.only(true);
         this.setPaint(this.colour || p.paint, false);
         this.carPaint = p.paint;
         this.swing();
@@ -557,7 +565,23 @@
         this.findSirens();
         this.measure();
         this.floorDraw();
+        await this.warm(car);
         return {same, fresh};
+        } finally { this.warming--; if (!this.warming) this.render(); }
+      }
+      // 2026-12-14: the materials and pictures of what came in go to the graphics card bit by bit, before the first picture of them:
+      // all at once the page stood still for up to a second with every new car
+      async warm(car) {
+        const r = this.renderer, gone = () => !r || this.renderer !== r || this.lost, rest = () => new Promise(ok => setTimeout(ok, 0));
+        if (gone()) return;
+        try { await Promise.race([r.compileAsync(this.scene, this.camera), new Promise(ok => setTimeout(ok, 5000))]); } catch { /* drawn without it, only slower */ }
+        const seen = this.sentUp ||= new WeakSet(); let t0 = performance.now();
+        const all = []; each(car, o => { for (const m of mats(o)) for (const x of Object.values(m)) if (x && x.isTexture && x.image && !seen.has(x)) { seen.add(x); all.push(x); } });
+        for (const x of all) {
+          if (gone()) return;
+          r.initTexture(x);
+          if (performance.now() - t0 > 6) { await rest(); t0 = performance.now(); }
+        }
       }
       emptyStage() { this.unfinish(); this.setSirens(false); for (const x of this.kids.values()) dropMats(x.obj); this.kids.clear(); for (const c of [...this.root.children]) this.root.remove(c); this.clear(); }
       // A bike's wheels: the files have the game's shared tyre and rim models in one size for all sides, as wide as a car's (a BMX
@@ -939,7 +963,7 @@
       swingEase() { const was = this.open; this.open = ease(was); this.swing(); this.open = was; }
       setSpin(on) { this.spin = !!on; this.controls.autoRotate = this.spin && !this.isInside; this.run(); }
       render() {
-        if (this.quiet || !this.built) return;
+        if (this.quiet || !this.built || this.warming) return;
         const r = this.renderer;
         if (!r || this.lost) return;
         if (this.bd?.on) { super.render(); return; }
@@ -1054,6 +1078,22 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
       if (c.color) c.userData.sgBase = c.color.clone();
       return c;
     }
+    // 1.2.0 Car Editor: how the paint shines (COATS, by the finish's name) and the parts alone without the body
+    Room.prototype.coat = function (name) {
+      this.coatNow = name || '';
+      const c = COATS.find(([re]) => re.test(this.coatNow));
+      for (const {obj} of this.kids.values()) each(obj, o => { for (const m of mats(o)) if (m.userData.sgPaint) {
+        Object.assign(m, {metalness: 0.35, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.035, iridescence: 0, iridescenceIOR: 1.3}, c ? c[1] : {});
+        m.needsUpdate = true;
+      } });
+      this.run();
+    };
+    Room.prototype.only = function (on) {
+      this.alone = !!on;
+      for (const {obj, f} of this.kids.values()) obj.visible = !on || (f.role !== 'body' && !!f.part);
+      if (this.renderer.shadowMap.enabled) this.renderer.shadowMap.needsUpdate = true;
+      this.run();
+    };
     Room.forget = forget;
     Room.kept = () => ({n: KEPT.size, bytes: kept});
     return Room;
@@ -1222,7 +1262,7 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
         if (!mine()) return {ok: false};
         // the small files first, then the sharp ones in their place; at once the sharp ones when this car has them on the stage
         // or in memory already
-        const ask = tier => { const f = filesFor(G, car, p, others, tier); return f && Object.assign(f, {finish: look.finish || [], ride: rideOf(look.ride)}); }, idOf = tier => car.hash + (car.v.hdcar && tier === 'hd' ? 'h' : '');
+        const ask = tier => { const f = filesFor(G, car, p, others, tier); return f && Object.assign(f, {finish: look.finish || [], ride: rideOf(look.ride), coat: look.coat || ''}); }, idOf = tier => car.hash + (car.v.hdcar && tier === 'hd' ? 'h' : '');
         const sharp = this.opt.quality === 'sharp' && !this.noSharp.has(car.hash) ? ask('hd') : null, on = this.carNow === car.hash;
         const steps = !sharp ? [ask('web')] : (on && this.v.tierNow === 'hd') || this.v.has(sharp, idOf('hd')) ? [sharp] : [ask('web'), sharp];
         if (!on) { this.root.classList.toggle('is-shown', false); this.shown = false; this.$('.s3d-veil p').textContent = this.W.loading; }
@@ -1559,7 +1599,7 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
     return true;
   }
 
-  window.Car3D = {words, plan, filesFor, finishOf, rideOf, modules, carOf, donorOf, settings, on, html, after, action, placeView, newPick, _page: P, _show: Stage.prototype.show,
+  window.Car3D = {words, plan, filesFor, finishOf, rideOf, modules, carOf, donorOf, settings, on, has3d, html, after, action, placeView, newPick, _page: P, _show: Stage.prototype.show,
     mount(el, opts) { return new Stage(el, opts); },
     forget() { cars.clear(); donors.clear(); if (MODS) MODS.then(m => m.Room.forget(), () => {}); }};
 })();

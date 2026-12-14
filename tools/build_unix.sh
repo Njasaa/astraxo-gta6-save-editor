@@ -36,6 +36,7 @@ engine/neon/garment_families.json:engine/neon
 engine/neon/wardrobe_ps5.json:engine/neon
 engine/neon/standouts.json:engine/neon
 engine/neon/car_parts.json:engine/neon
+engine/neon/car_editor.json:engine/neon
 engine/neon/car_looks.json:engine/neon
 engine/neon/LICENSE-Apache-2.0.txt:engine/neon
 engine/neon/pictures/CREDITS.txt:engine/neon/pictures

@@ -1465,6 +1465,57 @@ async function trophyChecks() {
   }
   console.log('PASS: 2026-12-10 Trophies by name (Trial): 11 to set one by one with the question (a marked one that is not done too, 2026-12-12), 44 with a reason, spoilers, filter, never in bulk, Review, /api/trophies and /api/patch, 10 languages, About & credits.');
 }
+// 2026-12-14 Car Editor (Trial; ui/careditor.js, engine/car_editor.py): a category of its own after Vehicles. The logic on the real
+// parts data: own parts, parts of other cars, looks on and off, undo and redo, presets, full carbon, back to factory, what may
+// never go on; then the tile and the page of it in the editor, and its words in 10 languages
+async function carEditorChecks() {
+  const read = f => fs.readFileSync(path.join(here,f),'utf8'), raw = JSON.parse(read('../engine/neon/car_editor.json')), html = read('index.html');
+  check(/careditor\.css/.test(html) && html.indexOf('careditor.locales.js') > 0 && html.indexOf('careditor.locales.js') < html.indexOf('careditor.js"') && html.indexOf('careditor.js"') < html.indexOf('src="app.js'),'Car Editor: index.html has its looks, its words and its page, before app.js');
+  const jpg = fs.readFileSync(path.join(here,'cats/careditor.webp')); check(jpg.length < 70 * 1024 && jpg.slice(8,12).toString('latin1') === 'WEBP','Car Editor: its tile has a picture of its own (WebP, under 70 KB)');
+  const sb = {console, document:{addEventListener(){}, getElementById:()=>null, querySelector:()=>null}, addEventListener(){}, matchMedia:()=>({matches:false}), setTimeout:()=>0, clearTimeout(){}, TextDecoder, atob, localStorage:{getItem:()=>null,setItem(){}}}; sb.window = sb; vm.createContext(sb);
+  for (const f of ['careditor.locales.js','careditor.js']) new vm.Script(read(f),{filename:f}).runInContext(sb);
+  const C = sb.CAREDITOR_COPY, L = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'], marks = t => [...String(t).matchAll(/\{\w+\}/g)].map(m=>m[0]).sort().join();
+  check(L.every(l=>C[l] && Object.keys(C[l]).join() === Object.keys(C.en).join() && Object.entries(C[l]).every(([k, v])=>v && marks(v) === marks(C.en[k]))),'Car Editor: every word in 10 languages, with the same placeholders');
+  const X = sb.CarEditor._test, chunk = t => String(t || '').match(/.{8}/g) || [], sedan = Object.keys(raw.cars).find(h=>raw.cars[h].respray_ext_mirrors && raw.cars[h].respray_ext_roof && chunk(raw.cars[h].bonnet).length > 2);
+  const first = h => Object.values(raw.cars[h]).map(t=>chunk(t)[0]), w0 = first(sedan);
+  X.set(X.index({...JSON.parse(JSON.stringify(raw)), ids:{car:[sedan,'car'], air:[sedan,'plane']}, places:{panel:'respray_ext_bonnet'}, ours:{respray_ext_bonnet:'c0c0c001c0c0c002'}}));
+  const studio = new Map(), items = [{id:'car', name:'Car', studio:{mods:{panel:{opts:[['c0c0c001',null,'Forged Gloss Carbon'],['c0c0c002',null,'Gloss Carbon']]}}}, own:[{k:'0000000a', w:w0.join(''), fd:{}}]}, {id:'air', name:'Air', studio:{mods:{}}, own:[]}];
+  X.E.h = {studio, lang:'en', esc:x=>String(x), items:()=>items, mine:()=>[{k:'0000000a', item:items[0]}], rims:()=>[], partOf:()=>'', slotName:()=>'', plateClear(){}, sync(){}, toast(){}, render(){}};
+  Object.assign(X.E, {id:'car', own:'0000000a', hist:[], redo:[]});
+  const D = X.data(), J = x => JSON.stringify(x), pick = () => studio.get('own:0000000a') || null, at = p => X.car().at.get(p), hood = chunk(raw.cars[sedan].bonnet);
+  check(X.car() && X.car().now.get('bonnet') === hood[0],'Car Editor: the car that is open shows the parts it has');
+  X.edit(s=>X.setPart(X.car(), 'bonnet', hood[1], s)); check(J(pick()) === J({f:{bonnet:hood[1]}}) && at('bonnet') === hood[1],'a part of the car itself goes in as f= ' + J(pick()));
+  X.edit(s=>X.setPart(X.car(), 'bonnet', null, s)); check(pick() === null && at('bonnet') === hood[0],'as it is now: no pick is left');
+  X.step(true); check(at('bonnet') === hood[1],'Undo'); X.step(false); check(pick() === null,'Redo'); X.step(true); X.step(true); check(pick() === null && !X.E.hist.length && X.E.redo.length === 2,'all undone');
+  // every one-click look: on, its parts are there; off, nothing is left
+  for (const l of raw.looks) { const c = X.car(), ws = chunk(l[3]), can = ws.every(w=>!X.mayNot(c, w, c.at)); check(can && X.LOOK_NAMES[l[0]],'a look goes on a car and has a name: ' + l[0]); X.toggleLook(c, l);
+    const c2 = X.car(); check(ws.every(w=>c2.at.get(D.home.get(w)) === w),'on: ' + l[0]); X.toggleLook(c2, l); check(pick() === null,'off again, nothing left: ' + l[0] + J(pick())); }
+  // Full carbon: gloss carbon on panels only; a preset of it on again gives the same; Back to factory
+  const n = X.carbonAll(X.car()), words = X.presetOf(X.car()), had = w0.filter(w=>/^respray_ext/.test(D.home.get(w)) && /gloss carbon/i.test(D.names[w] || '')).length; check(n > 1 && words.length === n - had && words.includes('c0c0c002') && words.every(w=>w === 'c0c0c002' || /carbon/i.test(D.names[w])) && pick().m.panel === 'c0c0c002','Full carbon: ' + n + ' places, all carbon, the Car Studio lists too ' + J([pick(), words.map(w=>D.names[w])]));
+  const was = J(pick()); X.stock(X.car()); check(pick() === null,'Back to factory'); const r = X.applyWords(X.car(), words); check(r.n === words.length && r.out === 0 && J(pick()) === was,'a preset gives the same parts');
+  check(X.applyWords(X.car(), ['deadbeef']).out === 1,'a word that is no part is left out');
+  // the review's findings: a new car with a shared build and Bulletproof Off, then Back to factory: nothing is left the engine refuses
+  studio.clear(); X.E.id = 'car'; X.E.own = ''; X.E.base.set('car', w0.join('')); studio.set('car', {x:w0.join('') + hood[1], b:'0'}); X.stock(X.car()); check(!studio.has('car'),'Back to factory on a shared build takes its Bulletproof Off along: ' + J(studio.get('car') || null));
+  X.E.h.rims = () => [{h:'0badc0de', l:'r'}]; items[0].studio.rim = 'rim_x'; D.home.set('0badc0de','rims'); check(X.applyWords(X.car(), ['0badc0de']).n === 1,'a rim of a preset goes on a car with a wheel');
+  studio.clear(); X.E.own = '0000000a'; items[0].own[0].rim = null; check(X.applyWords(X.car(), ['0badc0de']).out === 1 && !studio.size,'and not on a car of yours without one'); X.E.own = ''; studio.clear();
+  check(X.clash('wheel_rim_size','wheel_rim_size_rear') && !X.clash('wheel_rim_size_front','wheel_rim_size_rear'),'one rim size for both axles, or one each');
+  // the second review: the last click stays when one rim size meets another; a slot whose name is no place; no rim without a wheel
+  { const c = {now:new Map(), factory:new Map(), ours:new Map([['wheel_rim_size', ['wheel_rim_size', {opts:[['0badc0d1']]}]]]), item:{}}, s = {f:{wheel_rim_size_rear:'0badc0d2'}}; D.home.set('0badc0d1','wheel_rim_size');
+    X.setPart(c,'wheel_rim_size','0badc0d1',s); check(J(s) === J({f:{}, m:{wheel_rim_size:'0badc0d1'}}),'both axles after the rear one: ' + J(s));
+    X.setPart(c,'wheel_rim_size_rear','0badc0d2',s); check(J(s) === J({f:{wheel_rim_size_rear:'0badc0d2'}, m:{}}),'the rear one after both axles: ' + J(s));
+    const mods = items[0].studio.mods; items[0].studio.mods = {...mods, 'Wheelie Bar':{opts:[['0badc0d3']]}}; D.home.set('0badc0d3','wheelie_bar_x'); check(sb.CarEditor.placeOf('Wheelie Bar') === 'wheelie_bar_x' && sb.CarEditor.placeOf('No such slot') === '','the place of a slot without a name of its own'); items[0].studio.mods = mods; }
+  // nothing may go on that the engine refuses
+  const plates = Object.keys(D.cars).flatMap(h=>D.cars[h].plate_front || []); X.E.id = 'air'; X.E.own = ''; X.E.base.set('air', w0.join('')); const air = X.car(); check(air && X.mayNot(air, hood[1], air.at) === 'own_only','an aircraft keeps its own parts');
+  check(['SGP9-AAAAAAAAAA','hello',''].every(t=>X.readCode(t, {}).err === 'codeNot') && X.readCode('SGP1-AAAAAAAAAAAA', {}).err === 'codeBad','a wrong code says so');
+  check(X.TABS.length === 10 && Object.values(X.GROUPS).flat().every(g=>C.en['g_' + g] || C.en[g]),'10 tabs, every group has its title');
+  // the page: the tile after Vehicles, closed at first; a build without the file has no tile and no error
+  const tiles = q => q.root.querySelectorAll('.ecat-tile').map(x=>x.attrs['data-cat']), bare = createHarness(); bare.scenario('edit'); check(!bare.root.querySelector('#ce-root'),'no editor before a click');
+  const h = createHarness(); withEditor(h, ['careditor.locales.js','careditor.js']); h.scenario('edit'); for (const l of L) { h.language(l); check(tiles(h)[tiles(h).indexOf('vehicles') + 1] === 'careditor','the Car Editor tile stands after Vehicles (' + l + ')'); }
+  h.language('en'); h.click('[data-action="edCat"][data-cat="careditor"]'); for (let k = 0; k < 14; k++) await new Promise(resolve=>setImmediate(resolve)); const pane = h.root.querySelector('#ecat-pane-careditor');
+  check(pane && pane.querySelector('[data-action="carEditor"]') && pane.querySelector('.trial-chip'),'its page has the button that opens it, and Trial');
+  const css = read('careditor.css').replace(/\/\*[\s\S]*?\*\//g,''); check([...css.matchAll(/font-size:\s*([\d.]+)px/g)].every(m=>Number(m[1]) >= 11),'Car Editor: no tiny text');
+  console.log(`PASS: 2026-12-14 Car Editor (Trial): the real parts data (${Object.keys(D.cars).length} models, ${D.home.size} parts), ${raw.looks.length} looks on and off, undo, redo, full carbon, factory, presets, refusals, its tile and page, 10 languages.`);
+}
 // 2026-12-11 Characters (Trial; engine characters.py and own_looks.py, page ui/characters.js; every build since 1.0.5): its own
 // category after Character & Skills, where the old "Play as Mandy" card's group went. One pick for each character, the switch
 // "With their clothes", the way back, the marks, the pictures, saved outfits and a look never together, Max everything and
@@ -3213,6 +3264,7 @@ async function main() {
   await garagePageChecks();
   await sharePartsChecks();
   await car3dChecks();
+  await carEditorChecks();   // 2026-12-14 the Car Editor: a category of its own
   await moneyPageChecks();
   await outfitGuideChecks();   // 2026-12-12 (audit): how to wear a new outfit, Wear now with a look, save numbers, no In the game box
   await saveTimeChecks();   // 2026-12-12 (the owner: "the game save and in tool should show the same timing!"): times and order as the game lists them

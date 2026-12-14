@@ -50,6 +50,7 @@ Nothing here changes money.py.
 import hashlib, json, os, re, struct, sys, zlib
 
 import car_armour
+import car_editor
 import car_parts
 import money
 from money import SaveError, joaat
@@ -2114,11 +2115,17 @@ def _swap_part(parts, words, new):
     return out
 
 
-def _choices(parts, mid, o):
+def _same_place(parts, place):
+    """1.2.0: the words of `parts` in a place of the car (car_editor.place_of): a part of another car there, or one our lists do not
+    name, goes too when the Car Studio puts its part on. Up to 1.1.1 both stayed (49 of 10,950 single picks)."""
+    return {p for p in parts if place and car_editor.place_of(p) == place}
+
+
+def _choices(parts, mid, o, factory=None):
     """The Car Studio's rim, paint job and mod parts (options r, l, m) applied to a parts list of model mid: (new parts,
     what {'rim': rim model, 'paint': hash, 'mods': {slot: part or shown name}}, {slot: its words} chosen), or None when a
     value does not check for this model. One rule for a new car (pick_entry) and an owned one (_tuned_parts). A rim goes
-    only where the list has one (review 3: never onto a list without a wheel, _tune_cars)."""
+    only where the list has one (review 3: never onto a list without a wheel, _tune_cars). `factory`: an owned car's factory parts."""
     rd = rims_data()
     parts, what, slots = list(parts), {}, {}
     if 'r' in o:
@@ -2132,16 +2139,25 @@ def _choices(parts, mid, o):
         lv, allowed = _hex8(o['l']), rd['liveries'].get(mid, set())
         if lv is None or (lv and lv not in allowed):
             return None
-        parts = _swap_part(parts, allowed, lv)
-        what['paint'], slots[car_parts.LIVERY] = lv, allowed
+        words = allowed | _same_place(parts, 'livery')
+        parts = _swap_part(parts, words, lv)
+        what['paint'], slots[car_parts.LIVERY] = lv, words
     if 'm' in o:
-        mine, cp = rd['mods'].get(mid, {}), car_parts.load(_base())
+        mine, cp, model = rd['mods'].get(mid, {}), car_parts.load(_base()), (catalog_data()['by_id'].get(mid) or {}).get('hash')
+        model = model or next((h for h, x in cp['extra'].items() if x['id'] == mid), None)      # the Elegy's widebody: in no list of ours
         for v in o['m'].split(','):
             h = _hex8(v)
             slot = next((s for s, opts in mine.items() if h in opts), None) if h is not None else None
             if slot is None or slot in slots:
                 return None
-            words = car_parts.members(cp, mine, slot)
+            chosen = {_hex8(w) for w in o['m'].split(',')}
+            place = car_editor.place_of(h)
+            words = set(car_parts.members(cp, mine, slot)) | (_same_place(parts, place) - chosen)
+            # a size of the other axle rule another car gave it goes too (one for both axles, or one each), as in car_editor.plan
+            # (never the factory's own: nine builds of the game hold both)
+            words |= {p for p in parts if factory is not None and place and model and car_editor.place_of(p)
+                      and car_editor._clash(car_editor.place_of(p), place) and p not in chosen
+                      and p not in {x & 0xffffffff for x in factory} and not car_editor.own(model, p)}
             parts = _swap_part(parts, words, h)
             what.setdefault('mods', {})[slot] = mine[slot][h][0] or mine[slot][h][1]
             slots[slot] = words
@@ -2194,7 +2210,7 @@ def pick_entry(i):
     o = {}
     for x in opts:
         k, eq, v = x.partition('=')
-        if not eq or k in o or k not in ('r', 'l', 'p', 'm', 'x', 'b'):
+        if not eq or k in o or k not in ('r', 'l', 'p', 'm', 'x', 'b', 'f', 'd', 't'):
             return None
         o[k] = v
     if 'x' in o:                                  # 2026-12-07: a saved look, the whole parts list of a car from a save
@@ -2232,7 +2248,45 @@ def pick_entry(i):
         parts, custom['armour'] = _armoured(m, parts, o['b']), o['b']
         if parts is None:
             return None
+    if set(o) & {'f', 'd', 't'}:                  # 1.2.0: the Car Editor's parts and paint finish (car_editor)
+        ed = _edited(parts, m['hash'], body_kind(m), o, b['parts'], m.get('base') or m['id'])
+        if ed is None:
+            return None
+        parts, custom['editor'] = ed[0], ed[1]
     return dict(m, build=dict(b, parts=parts, sure=False), custom=custom, pick=i)
+
+
+def body_kind(m):
+    """The class of catalog entry m by its body: a one-off or a police car has its model's; a military jet is a plane."""
+    if air_kind(m):                               # 1.2.0: the Police Maverick is a helicopter, not a police car
+        return air_kind(m)
+    return CLASS_MAP.get(m.get('base_class'), 'other') if m.get('base_class') else _cls(m)
+
+
+def car_kind(e, model):
+    """body_kind of a car of `model` whose entry e may be None (a model no list offers)"""
+    if is_air(model):
+        return 'helicopter' if e and air_kind(e) == 'helicopter' else 'plane'
+    e = e or catalog_data()['by_hash'].get(model)
+    return body_kind(e) if e and e.get('id') else 'other'
+
+
+def _edited(parts, model, kind, o, factory, mid):
+    """1.2.0 The Car Editor's options f (parts on), d (parts off) and t (paint finish) of a pick or a tune on a parts list:
+    car_editor.plan's answer, or None when one does not check. A place of `m` or `l` can not be one of f or d too."""
+    put, off = (car_editor.parse(o[k]) if k in o else [] for k in ('f', 'd'))
+    if put is None or off is None:
+        return None
+    taken = {car_editor.place_of(_hex8(w) or 0) for k in ('m', 'l') if k in o for w in o[k].split(',')} - {None}
+    if taken & {car_editor.place_of(w) for w in put + off}:
+        return None
+    try:
+        got = car_editor.plan(parts, model, kind, put, off, o.get('t'), factory)
+    except ValueError:
+        return None
+    if is_air(model) and air_foreign(model, got[0]) and set(air_foreign(model, got[0])) - set(air_foreign(model, parts)):
+        return None
+    return got
 
 
 # ---------------- bulletproof and aircraft (1.1.0, 2026-12-14) ----------------
@@ -3583,6 +3637,9 @@ def own_copies(st, m):
                     'paint': next(('%08x' % p for p in parts if p in lv), None),
                     'mods': {s: '%08x' % next(p for p in parts if p in opts) for s, opts in sorted(slots.items()) if any(p in opts for p in parts)},
                     'armour': car_armour.read(parts),      # 1.1.0 Bulletproof: what the car has now
+                    # 1.2.0 Car Editor: where the car differs from its factory build, {place: the factory's part or ''}
+                    'spray': len(rs) == 1 and _sprayed(st, rs[0], _model_id(rec['model'])),      # 1.2.0: no paint finish for it
+                    'fd': car_editor.differs(parts, _factory_of(rec, _row_preset(st, rs[0]))[1]) if len(rs) == 1 else {},
                     # 2026-12-13 Car Studio 3D: every part word on it, 8 hex digits each in one text (ui/car3d.js draws the car with them)
                     'w': ''.join('%08x' % (p & 0xFFFFFFFF) for p in parts)})
     return out
@@ -3599,7 +3656,7 @@ def tune_entry(t):
     o = {}
     for x in opts:
         a, eq, v = x.partition('=')
-        if not eq or a in o or a not in ('r', 'l', 'p', 'm', 'x', 'b'):
+        if not eq or a in o or a not in ('r', 'l', 'p', 'm', 'x', 'b', 'f', 'd', 't'):
             return None
         o[a] = v
     if 'x' in o and set(o) - {'x', 'b'}:
@@ -3607,13 +3664,13 @@ def tune_entry(t):
     return k, o
 
 
-def _tuned_parts(parts, mid, o):
+def _tuned_parts(parts, mid, o, factory=None):
     """parts with the tune's rim, paint job and mod parts applied (_choices: pick_entry's rules), and what changed ('slots':
     the slots chosen, with their words); None when a value does not check for this model."""
     if 'x' in o:                                  # 2026-12-07: a saved look replaces the whole parts list
         look = look_parts(o['x'])                 # (review 2: the Stockade's with its known wheel; _tune_cars checks one)
         return (_with_rim(mid, look), {'look': True}) if look is not None else None
-    got = _choices(parts, mid, o)
+    got = _choices(parts, mid, o, factory)
     if got is None:
         return None
     parts, what, slots = got
@@ -3654,21 +3711,37 @@ def _part_names(mid):
     return out
 
 
-def _row_plan(st, r, mid, old, new, chosen):
+def _sprayed(st, r, mid):
+    """True when a Pay 'n' Spray respray row hangs under car row r: its paint finish can not change (_row_plan, paint_pns)."""
+    extra = next((x for x in car_parts.load(_base())['extra'].values() if x['id'] == mid), None)
+    spray = car_parts.slot_hash(extra['base'] if extra else mid, 'paynspray_paint') if mid else None
+    return spray is not None and any(x[1] == spray for x in _rows_under(st, r)[1] or ())
+
+
+def _row_plan(st, r, mid, old, new, chosen, other=frozenset(), finish=None):
     """What a tune does to the rows under car row r: ({main row: new item}, [main rows taken out]). For every slot whose word
     changed from parts list old to new (and every slot chosen on the page, so a stale row is put right too):
       - no row of the slot: nothing (a part without a row is normal in the game's own cars; no row is made up);
       - one row, the way the game writes it (quantity 1, flag false, the slot's own id, nothing under it): it gets the new
         part's item; taken out when the slot is empty now or the new part has no shop item;
-      - anything else (two rows, another shape, another list's row under the car): car_rows_changed, nothing is written."""
+      - anything else (two rows, another shape, another list's row under the car): car_rows_changed, nothing is written.
+    1.2.0 (Save Garage's rule for a part of another car): the old row goes and none comes, the word alone is the part (`other`); the
+    same for a place our lists do not have (car_editor's). `finish`: the paint type row names the new finish, or goes when
+    no shop sells it; a Pay 'n' Spray respray under the car (a row of its own, its words unknown) is refused (paint_pns)."""
     cp, name = car_parts.load(_base()), _part_names(mid)
     extra = next((x for x in cp['extra'].values() if x['id'] == mid), None)
     slots = dict(chosen)
     for w in set(old) ^ set(new):
         s, words = _slot_of(mid, w)
         if s is not None:
-            slots.setdefault(s, words)
-    if not slots:
+            slots[s] = set(slots.get(s, ())) | set(words)
+        elif car_editor.place_of(w):              # 1.2.0: a place by its name: ours when our lists have it, else ('ce', name)
+            pl = car_editor.place_of(w)
+            s = {'rims': car_parts.RIMS, 'livery': car_parts.LIVERY}.get(pl) or next((k for k, v in cp['slots'].items() if v['suffix'] == pl), ('ce', pl))
+            slots[s] = set(slots.get(s, ())) | {x for x in (*old, *new) if car_editor.place_of(x) == pl}
+    if finish is not None:
+        slots = {s: ws for s, ws in slots.items() if not (isinstance(s, tuple) and re.match(r'(manufacturer_)?paint\d?_', s[1]) and s[1] != 'paint_window_mounts')}
+    if not slots and finish is None:
         return {}, []
     _, under = _rows_under(st, r)
     if under == []:
@@ -3677,8 +3750,19 @@ def _row_plan(st, r, mid, old, new, chosen):
         raise SaveError('car_rows_changed')
     parents = set(_tree(st)['parents'])
     put, out = {}, []
+    if finish is not None:
+        sh, spray = (car_parts.slot_hash(extra['base'] if extra else mid, x) for x in ('manufacturer_paint_type', 'paynspray_paint'))
+        if any(x[1] == spray for x in under):
+            raise SaveError('paint_pns')
+        hit = [x for x in under if x[1] == sh]
+        if len(hit) > 1 or any(x[2] != 1 or x[3] is not False or x[4] in parents for x in hit):
+            raise SaveError('car_rows_changed')
+        if hit and not car_editor.garagepaint.FINISHES[int(finish, 16)]['shop']:
+            out.append(hit[0][5])
+        elif hit and hit[0][0] != int(finish, 16):
+            put[hit[0][5]] = int(finish, 16)
     for s, words in slots.items():
-        suffix = {car_parts.RIMS: 'rims', car_parts.LIVERY: 'livery'}.get(s) or (cp['slots'].get(s) or {}).get('suffix')
+        suffix = s[1] if isinstance(s, tuple) else {car_parts.RIMS: 'rims', car_parts.LIVERY: 'livery'}.get(s) or (cp['slots'].get(s) or {}).get('suffix')
         sh = car_parts.slot_hash(extra['base'] if extra else mid, suffix)
         items = {car_parts.item_of(cp, w, name.get(w)) for w in words} - {None}
         # the row in this car's own slot; without one, a row naming a part of the slot (then its slot id is checked below). A car
@@ -3692,7 +3776,7 @@ def _row_plan(st, r, mid, old, new, chosen):
         word = [p for p in new if p in words]
         if len(word) > 1:
             raise SaveError('car_rows_changed')
-        want = car_parts.item_of(cp, word[0], name.get(word[0])) if word else None
+        want = car_parts.item_of(cp, word[0], name.get(word[0])) if word and word[0] not in other and not isinstance(s, tuple) else None
         if want is None:
             out.append(row)
         elif want != item:
@@ -3776,7 +3860,7 @@ def _tune_cars(inv_txt, veh_txt, tunes, leaving=()):
     if st['why'] == 'layout':
         raise SaveError('layout_changed')
     rows = set(st['row_keys'])
-    new, done, seen, plans, names = veh_txt, [], set(), [], {}
+    new, done, seen, plans, names, paints = veh_txt, [], set(), [], {}, {}      # paints: {record key: the new finish}
     for t in tunes:
         te = tune_entry(t)
         if te is None:
@@ -3794,7 +3878,7 @@ def _tune_cars(inv_txt, veh_txt, tunes, leaving=()):
         # alone gave the owner's 0.6.1 test car no tyres. The page says to Replace it
         if 'r' in o and mid and _wheel(before) is None and catalog_data()['withheld'].get(mid) == 'no_wheels':
             raise _named(SaveError('no_wheels_replace'), car)
-        got = _tuned_parts(before, mid, o) if mid else None
+        got = _tuned_parts(before, mid, o, _factory_of(rec, _row_preset(st, rs[0]))[1] if 'm' in o else None) if mid else None
         if got is None:
             raise _named(SaveError('not_in_catalog'), car)
         parts, what = got
@@ -3808,7 +3892,16 @@ def _tune_cars(inv_txt, veh_txt, tunes, leaving=()):
             if parts is None:
                 raise _named(SaveError('not_in_catalog'), car)
             what['armour'] = int(o['b'])
-        chosen = what.pop('slots', {})
+        chosen, other = what.pop('slots', {}), set()
+        if set(o) & {'f', 'd', 't'}:              # 1.2.0: the Car Editor (car_editor)
+            e, factory = _factory_of(rec, _row_preset(st, rs[0]))
+            ed = _edited(parts, rec['model'], car_kind(e, rec['model']), o, factory, mid)
+            if ed is None:
+                raise _named(SaveError('not_in_catalog'), car)
+            parts, more, other = ed
+            what['editor'] = more
+            if 't' in o:
+                paints[k] = o['t']
         plate = None
         if 'p' in o:
             plate = plate_bytes(o['p'])           # 0.6.5: the game's layout (PLATES)
@@ -3834,7 +3927,7 @@ def _tune_cars(inv_txt, veh_txt, tunes, leaving=()):
         done.append((k, blob, parts, what))
         if len(rs) == 1:
             try:
-                put, out = _row_plan(st, rs[0], mid, before, parts, chosen)
+                put, out = _row_plan(st, rs[0], mid, before, parts, chosen, other, o.get('t'))
             except SaveError as e:
                 raise _named(e, car)
             if put or out:
@@ -3851,12 +3944,12 @@ def _tune_cars(inv_txt, veh_txt, tunes, leaving=()):
     _verify_tune(inv_txt, veh_txt, new, st, done)
     new_inv, put, out = _tune_rows(inv_txt, new, plans)
     if plans:
-        _verify_part_rows(inv_txt, new_inv, new, st, done)
+        _verify_part_rows(inv_txt, new_inv, new, st, done, paints)
     return new_inv, new, {'what': 'tunecars', 'tuned': len(done), 'partRows': [put, out],
                           'cars': [dict(w, key='%08x' % k, id=_model_id(st['by_key'][k]['model'])) for k, _, _, w in done]}
 
 
-def _verify_part_rows(old_inv, new_inv, veh_txt, st, done):
+def _verify_part_rows(old_inv, new_inv, veh_txt, st, done, tunes=None):
     """Read the save back: the same cars in the same rows; under every car the rows it had, except the part rows of the tuned
     ones, and each of those names the part its record holds now."""
     after = _state(new_inv, veh_txt)
@@ -3878,7 +3971,7 @@ def _verify_part_rows(old_inv, new_inv, veh_txt, st, done):
                 raise SaveError('verify_failed')
             continue
         cp, name = car_parts.load(_base()), _part_names(mid)
-        ok = {car_parts.item_of(cp, p, name.get(p)) for p in parts}
+        ok = {car_parts.item_of(cp, p, name.get(p)) for p in parts} | ({int(tunes[k], 16)} if tunes and k in tunes else set())
         stay = {x[:5] for x in a}
         if any(x[:5] not in stay and x[0] not in ok for x in b) or len(b) > len(a):
             raise SaveError('verify_failed')
@@ -3897,6 +3990,8 @@ def _verify_tune(inv_txt, old_veh, new_veh, st, done):
                 raise SaveError('verify_failed')
             continue
         blob, parts, w = want[a['key']]
+        if not w.get('look') and car_editor.doubled(parts) - car_editor.doubled(_parts_of(a['blob'])):
+            raise SaveError('verify_failed')      # 1.2.0: no tune leaves two parts in a place that had one
         if b['blob'] != blob or not b['sound'] or b['layout'] != a['layout'] or _parts_of(b['blob']) != parts \
                 or b['model'] != a['model'] or b['spec'] != a['spec'] or b['parked'] != a['parked'] or b['footer'] != a['footer']:
             raise SaveError('verify_failed')

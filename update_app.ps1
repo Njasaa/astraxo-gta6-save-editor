@@ -42,7 +42,7 @@ $neonData = @('engine\neon\NOTICE.md;engine\neon', 'engine\neon\vehicles.json;en
     # 2026-12-08 (0.8.4): the Save Garage data files; before 0.8.4 no build carried them (0.6.5's police variants, named
     # outfits and PS5 wardrobe lists ran only from the source tree)
     'engine\neon\police_variants.json;engine\neon', 'engine\neon\named_outfits.json;engine\neon', 'engine\neon\story_looks.json;engine\neon', 'engine\neon\garment_families.json;engine\neon', 'engine\neon\wardrobe_ps5.json;engine\neon', 'engine\neon\standouts.json;engine\neon',
-    'engine\neon\car_parts.json;engine\neon', 'engine\neon\car_looks.json;engine\neon', 'engine\neon\LICENSE-Apache-2.0.txt;engine\neon',
+    'engine\neon\car_parts.json;engine\neon', 'engine\neon\car_editor.json;engine\neon', 'engine\neon\car_looks.json;engine\neon', 'engine\neon\LICENSE-Apache-2.0.txt;engine\neon',
     'engine\neon\pictures\CREDITS.txt;engine\neon\pictures', 'engine\neon\pictures\vehicles\*.webp;engine\neon\pictures\vehicles',
     'engine\neon\pictures\weapons\CREDITS.txt;engine\neon\pictures\weapons', 'engine\neon\pictures\weapons\index.json;engine\neon\pictures\weapons',
     'engine\neon\pictures\weapons\*.webp;engine\neon\pictures\weapons',

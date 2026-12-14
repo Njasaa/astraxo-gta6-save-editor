@@ -13,7 +13,7 @@ window.SaveDemo = (() => {
     'save_not_in_catalog','save_phone_duplicate','save_phone_full','save_items_limit','save_no_flying_name','save_no_street_vehicle','save_pool_untested','save_no_spare_item','save_slot_twice','save_duplicate_pick','save_too_many','save_wear_unclear','save_kit_layout','save_owned_parts','save_no_outfit_slot','save_plate_not_editable','save_plate_taken','save_garment_dropped',
     'not_released','trial_not_allowed','catalog_missing','no_credit_page','no_test_account','bad_kind','bad_slot',
     // 0.8.9 cars: every other refusal of the car engine (neon_vehicles.py, money.py)
-    'save_car_rows_changed','save_no_plate_parts','save_aircraft_parts','save_spot_taken','save_garage_full','save_vehicle_changed','save_vehicle_not_found','save_replace_not_enabled','save_out_of_range','save_tracker_layout','save_tracker_verify_failed','save_tracker_stale_item',
+    'save_car_rows_changed','save_paint_pns','save_no_plate_parts','save_aircraft_parts','save_spot_taken','save_garage_full','save_vehicle_changed','save_vehicle_not_found','save_replace_not_enabled','save_out_of_range','save_tracker_layout','save_tracker_verify_failed','save_tracker_stale_item',
     'doctor_stale',   // 2026-12-05 Save Doctor: its list is out of date (scan again)
     // 2026-12-11 Characters (Trial, the owner's build): what its writer refuses (docs/API.md lists them)
     'save_playas_layout','save_playas_unknown','save_playas_verify_failed','save_playas_with_outfits','save_playas_look_on','look_not_kept'];

@@ -393,6 +393,10 @@ for mid, m in cat['offer'].items():
     want, got = {int(w, 16) for _, w in items}, [p & 0xffffffff for p in e['build']['parts']] if e else []
     places = [set(RIMLIST) if x['slot'] == 'rims' else rd['liveries'][mid] if x['slot'] == 'livery' else car_parts.members(cp, mine, x['slot'])
               for x in f['used']]
+    # 1.2.0: a part no list of ours names in the very same place goes too (neon_vehicles._same_place): until then both stayed
+    same = [{p & 0xffffffff for p in car['parts'] if nv.car_editor.place_of(p) and nv.car_editor.place_of(p) == nv.car_editor.place_of(int(x['hex'], 16))} for x in f['used']]
+    stats['same place'] += sum(bool(x - set(ws)) for x, ws in zip(same, places))
+    places = [set(ws) | x for x, ws in zip(same, places)]
     stats['models'] += 1
     stats['parts'] += len(items)
     if f['left'] or {int(x['hex'], 16) for x in f['used']} != want or e is None or e.get('refused') \
@@ -572,7 +576,9 @@ def tuned(b, st, sets):
         chosen = dict(v.get('m') or {}, **({'rims': v['r']} if 'r' in v else {}), **({'livery': v['l']} if 'l' in v else {}))
         swap = set()
         for s, w in chosen.items():
-            members = words.get(s) or car_parts.members(cp, rd['mods'][mid], s)
+            members = set(words.get(s) or car_parts.members(cp, rd['mods'][mid], s))
+            place = nv.car_editor.place_of(int(w, 16))       # 1.2.0: and an unnamed part of the same place (neon_vehicles._same_place)
+            members |= {p for p in old if place and nv.car_editor.place_of(p) == place}
             swap |= members
             if [p for p in got if p in members] != ([int(w, 16)] if int(w, 16) else []):
                 return 'the part in %s of %s' % (s, k)

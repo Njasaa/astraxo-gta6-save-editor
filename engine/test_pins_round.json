@@ -94,6 +94,11 @@
      "IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows",
      "if path == '/api/studio':            # Car Studio: the rims (families, labels; 'n' the game's own name, 2026-12-11) and the source label",
      "'rims': [dict({'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}, **({'n': r['name']} if r['name'] else {}))",
+     "if path == '/api/careditor':         # 1.2.0 Car Editor (Trial): its parts data (about 1 MB, the same for every save)",
+     "raw = neon_vehicles.car_editor.page() if neon_vehicles else None",
+     "return self._send(200, raw=raw) if raw else self._send(200, {'ok': False, 'error': 'catalog_missing'})",
+     "if path == '/api/careditor_car':     # the part words of one car of the list as it comes {id}",
+     "return self._send(200, (neon_vehicles.car_editor.car(body.get('id')) if neon_vehicles else None) or {'ok': False})",
      "if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed",
      "# for a save of the Save Swap list)",
      "return self._send(200, inspect_api(body))",
@@ -236,6 +241,11 @@
      "IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows",
      "if path == '/api/studio':            # Car Studio: the rims (families, labels; 'n' the game's own name, 2026-12-11) and the source label",
      "'rims': [dict({'m': r['m'], 'h': '%08x' % r['hash'], 'l': r['label'], 'f': r['family']}, **({'n': r['name']} if r['name'] else {}))",
+     "if path == '/api/careditor':         # 1.2.0 Car Editor (Trial): its parts data (about 1 MB, the same for every save)",
+     "raw = neon_vehicles.car_editor.page() if neon_vehicles else None",
+     "return self._send(200, raw=raw) if raw else self._send(200, {'ok': False, 'error': 'catalog_missing'})",
+     "if path == '/api/careditor_car':     # the part words of one car of the list as it comes {id}",
+     "return self._send(200, (neon_vehicles.car_editor.car(body.get('id')) if neon_vehicles else None) or {'ok': False})",
      "if path == '/api/inspect':           # 2026-12-10: Inspect save, what a save holds (read only; {slot} or {source}; no PS5 needed",
      "# for a save of the Save Swap list)",
      "return self._send(200, inspect_api(body))",
@@ -2187,7 +2197,7 @@
      "two cars can trade theirs, and the plate of a car in `leaving` (row guids the same Prepare takes out) is free. Review",
      "2/3: a look that leaves a road car without a wheel (no_wheels), a rim on a car without one of a model withheld for",
      "no_wheels (no_wheels_replace).\"\"\"",
-     "new, done, seen, plans, names = veh_txt, [], set(), [], {}",
+     "new, done, seen, plans, names, paints = veh_txt, [], set(), [], {}, {}      # paints: {record key: the new finish}",
      "rs = [x for x in range(st['rows']) if st['row_keys'][x] == k]",
      "car = names[k] = '%s%s' % (_car_name(st, rs[0])[1], ' (%s)' % rec['plate'] if rec['plate'] else '')",
      "before = _parts_of(rec['blob'])",
@@ -2195,7 +2205,7 @@
      "# alone gave the owner's 0.6.1 test car no tyres. The page says to Replace it",
      "if 'r' in o and mid and _wheel(before) is None and catalog_data()['withheld'].get(mid) == 'no_wheels':",
      "raise _named(SaveError('no_wheels_replace'), car)",
-     "got = _tuned_parts(before, mid, o) if mid else None",
+     "got = _tuned_parts(before, mid, o, _factory_of(rec, _row_preset(st, rs[0]))[1] if 'm' in o else None) if mid else None",
      "raise _named(SaveError('not_in_catalog'), car)",
      "if what.get('look') and _wheel_less(mid, parts):        # review 2: no car without a wheel by a look",
      "raise _named(SaveError('no_wheels'), car)",
@@ -2207,7 +2217,16 @@
      "if parts is None:",
      "raise _named(SaveError('not_in_catalog'), car)",
      "what['armour'] = int(o['b'])",
-     "chosen = what.pop('slots', {})",
+     "chosen, other = what.pop('slots', {}), set()",
+     "if set(o) & {'f', 'd', 't'}:              # 1.2.0: the Car Editor (car_editor)",
+     "e, factory = _factory_of(rec, _row_preset(st, rs[0]))",
+     "ed = _edited(parts, rec['model'], car_kind(e, rec['model']), o, factory, mid)",
+     "if ed is None:",
+     "raise _named(SaveError('not_in_catalog'), car)",
+     "parts, more, other = ed",
+     "what['editor'] = more",
+     "if 't' in o:",
+     "paints[k] = o['t']",
      "raise _named(SaveError('not_in_catalog'), car)",
      "parts, can, why = plate_parts(_plate_entry(rec), parts)",
      "if not can:",
@@ -2218,7 +2237,7 @@
      "raise _named(SaveError('layout_changed'), car)",
      "if len(rs) == 1:",
      "try:",
-     "put, out = _row_plan(st, rs[0], mid, before, parts, chosen)",
+     "put, out = _row_plan(st, rs[0], mid, before, parts, chosen, other, o.get('t'))",
      "except SaveError as e:",
      "raise _named(e, car)",
      "if put or out:",
@@ -2234,13 +2253,14 @@
      "raise _named(SaveError('plate_taken'), names[k])",
      "new_inv, put, out = _tune_rows(inv_txt, new, plans)",
      "if plans:",
-     "_verify_part_rows(inv_txt, new_inv, new, st, done)",
+     "_verify_part_rows(inv_txt, new_inv, new, st, done, paints)",
      "return new_inv, new, {'what': 'tunecars', 'tuned': len(done), 'partRows': [put, out],",
      "'cars': [dict(w, key='%08x' % k, id=_model_id(st['by_key'][k]['model'])) for k, _, _, w in done]}"
     ]
    ],
    "_tuned_parts": [
     [
+     "def _tuned_parts(parts, mid, o):",
      "\"\"\"parts with the tune's rim, paint job and mod parts applied (pick_entry's rules), and what changed; None when a value",
      "does not check for this model.\"\"\"",
      "look = look_parts(o['x'])",
@@ -2282,11 +2302,12 @@
      "return parts, what"
     ],
     [
+     "def _tuned_parts(parts, mid, o, factory=None):",
      "\"\"\"parts with the tune's rim, paint job and mod parts applied (_choices: pick_entry's rules), and what changed ('slots':",
      "the slots chosen, with their words); None when a value does not check for this model.\"\"\"",
      "look = look_parts(o['x'])                 # (review 2: the Stockade's with its known wheel; _tune_cars checks one)",
      "return (_with_rim(mid, look), {'look': True}) if look is not None else None",
-     "got = _choices(parts, mid, o)",
+     "got = _choices(parts, mid, o, factory)",
      "if got is None:",
      "return None",
      "parts, what, slots = got",
@@ -2333,6 +2354,13 @@
     [
      "def _verify_add(old_inv, new_inv, old_veh, new_veh, st, added, reg_tail, par_first=(), leaving=frozenset()):",
      "if sum(1 for x in new['recs'] if x['key'] not in leaving and _squash(a['plate']) in (_squash(x['plate']), _squash(_raw_plate(x['blob'])))) != 1:"
+    ]
+   ],
+   "_verify_tune": [
+    [],
+    [
+     "if not w.get('look') and car_editor.doubled(parts) - car_editor.doubled(_parts_of(a['blob'])):",
+     "raise SaveError('verify_failed')      # 1.2.0: no tune leaves two parts in a place that had one"
     ]
    ],
    "car_look_rec": [
@@ -2450,6 +2478,9 @@
      "'rim': _wheel(parts),",
      "'mods': {s: '%08x' % next(p for p in parts if p in opts) for s, opts in sorted(slots.items()) if any(p in opts for p in parts)},",
      "'armour': car_armour.read(parts),      # 1.1.0 Bulletproof: what the car has now",
+     "# 1.2.0 Car Editor: where the car differs from its factory build, {place: the factory's part or ''}",
+     "'spray': len(rs) == 1 and _sprayed(st, rs[0], _model_id(rec['model'])),      # 1.2.0: no paint finish for it",
+     "'fd': car_editor.differs(parts, _factory_of(rec, _row_preset(st, rs[0]))[1]) if len(rs) == 1 else {},",
      "# 2026-12-13 Car Studio 3D: every part word on it, 8 hex digits each in one text (ui/car3d.js draws the car with them)",
      "'w': ''.join('%08x' % (p & 0xFFFFFFFF) for p in parts)})"
     ]
@@ -2507,7 +2538,6 @@
      "return None",
      "picked.append((slot, h))",
      "if not picked:",
-     "return None",
      "for slot, h in picked:",
      "members = set(slots[slot])",
      "parts = [p for p in parts if p not in members] + [h]",
@@ -2521,7 +2551,7 @@
     [
      "cat = catalog_data()",
      "m = cat['offer'].get(cat['alias'].get(base, base))",
-     "if not eq or k in o or k not in ('r', 'l', 'p', 'm', 'x', 'b'):",
+     "if not eq or k in o or k not in ('r', 'l', 'p', 'm', 'x', 'b', 'f', 'd', 't'):",
      "if look is None or set(o) - {'x', 'b'}:      # 1.1.0: Bulletproof goes with a saved look too",
      "# review 2: the rule of every road car holds for a look too: the Stockade gets its known wheel, a list without one is",
      "# refused (no_wheels, with the car's name)",
@@ -2550,7 +2580,11 @@
      "custom['plateTrial'] = why",
      "if 'b' in o:                                  # 1.1.0: Bulletproof (car_armour)",
      "parts, custom['armour'] = _armoured(m, parts, o['b']), o['b']",
-     "if parts is None:"
+     "if parts is None:",
+     "if set(o) & {'f', 'd', 't'}:                  # 1.2.0: the Car Editor's parts and paint finish (car_editor)",
+     "ed = _edited(parts, m['hash'], body_kind(m), o, b['parts'], m.get('base') or m['id'])",
+     "if ed is None:",
+     "parts, custom['editor'] = ed[0], ed[1]"
     ]
    ],
    "plate_bytes": [
@@ -2692,7 +2726,7 @@
     ],
     [
      "\"\"\"(record key, {r, l, m, p, x, b} raw values) of tune string t, or None when its form does not check.\"\"\"",
-     "if not eq or a in o or a not in ('r', 'l', 'p', 'm', 'x', 'b'):",
+     "if not eq or a in o or a not in ('r', 'l', 'p', 'm', 'x', 'b', 'f', 'd', 't'):",
      "if 'x' in o and set(o) - {'x', 'b'}:"
     ]
    ]
@@ -2908,8 +2942,9 @@
   "neon_vehicles.py": {
    "_armoured": "34a02caf48a4ad018baf7e1cd9476133ab17349a057de6bc19cdedb8ee5ce9a5",
    "_card_name": "a5a5d8901d36a4f63a96d8e360dbc04eb47658ceb8aa784d7adc95221a651fbd",
-   "_choices": "85583bc7b3fb507603bba12c82a99be0d1950e68190f070f564d9d39e9e0bce3",
+   "_choices": "f89fc1a8ed9c3eceb5be06990272db5b17bc2e8bd9033e67cf247c203f459dd7",
    "_closest_build": "464a8334c01d30b8d774c507d93d5b751eb1ade6bcc7a1e877e6135aae597962",
+   "_edited": "fe4a7819246c54453ea41d31a0d2ecc33aca7a62de51da930db49268a834f3b6",
    "_extra_entry": "ca74e3e0c7b8150f5155f080a9c1608a386615f2d59dc011004cabf04d6bac1a",
    "_factory_of": "e2b8237c56b08b9aaefee0d66eb2fddeae6e5cfd651cf380bbd34bb19c984580",
    "_held_entries": "c6e72c3eaf1610d485b50d337a109c2c250200000291d347590ffce91b6c3856",
@@ -2928,14 +2963,16 @@
    "_police_data": "aa7f12a5f1650fed2d309dc742005da3302769eab0cc533ace9e06d502662d2b",
    "_preset_is": "9a92f1a87ddcdc8b7ad21c45b5274bb22e7a15f49af06d5e9928618289b077ac",
    "_row_name": "78ffa5642a9624f1ace7c1ec48c64c80b323b9793e7a34324a41217235acc9bf",
-   "_row_plan": "c757d8213cc7f3ba5ecf37f54fdd531a061b4b1174ad7afd6decfc2f2054245f",
+   "_row_plan": "0a2b525cb3769fa805ca9d2f66407bb02fb03ea4a73a28254f8de502c2a4e68a",
+   "_same_place": "388df931ad775d41f2659953053f146a29dfc69b60d1255c1d824582f4c45a20",
    "_slot_of": "b1aa6e1bbc29a67c608d4027f61872aee078591bc1def9b5ac6c77fe5c59b4c0",
    "_specs_of": "e22779bf057e9795eb776514a7b810e1bd6130d44f8a3f13250a2a94400d5b9f",
+   "_sprayed": "a68dce6c5a83c1e9bb046368ab16acaed494576f11e99a5fe0e595a1bd1d3424",
    "_squash": "1cda945f4bec060b594588b670500cf93d64864738b645658d43b4f69d84111c",
    "_studio_slots": "2830abdbe3d17a9efdeae1d355083ab64fe1c6471735877d8d5e4575b34b556b",
    "_swap_part": "aa6899ed0cfae6ab73c8e15e1d8807d5f0f6a203456469942b263fd909a9ff6c",
    "_tune_rows": "48159642b793836c4af6ed33424ef83cd621c331e4da746c29aead0f61f37cec",
-   "_verify_part_rows": "1b228c22c1d5129991f911697a4feaee2219bf47474407168e75b09f7f52138b",
+   "_verify_part_rows": "4dd230984fe5bb985cd37e3e4e828459341d9ec5151db1ccc671a999353cf08e",
    "_version_of": "b6603c54cef63fd14ce2aa4513e31ff671c554ec060dc1b4531cf99a0070f1f9",
    "_versions": "9c6bde18737bae9b8ecb17dd2b2ac87269d5fe713ec57c5c86617b71cfe255a7",
    "_wheel": "e1d849df89899545486cee5bf1ee0e07daaeb8f05984056c96a51e204fdaf0c2",
@@ -2946,6 +2983,8 @@
    "air_kind": "a72c5f81a9bf0518be18900e73cafcc3a9437d96c1115486c4b8067ec7f5bf62",
    "air_other": "32bcfcd791ef4984267c49c879ce40f4a122e931644864efeda736cb4f2412a9",
    "armour_can": "88e2f1b7cb444491df0904efdbbf39f996bfdfecfc467c01c223c585be3cd045",
+   "body_kind": "4c4031035eb181f54876f48c49916f42b04e163b059c1aebe4eee5e117bb61bf",
+   "car_kind": "cb4a13bd9580ad2fa36cf163558437dfd47e1da1979cb6c3ac6da7e8d586d975",
    "is_air": "2ecf320b5871eaa0ba32db829074b0630bdc422cac53f6f94c8963036e27219a",
    "looks_data": "cb1f0f057260b1bcd1c6b473c2fdffab302f3682a3a104dc6c39b0024df42b54",
    "pack_studio": "676f1c9513f98820b1a094acce36cef98332e84d2981f56ccb1de84d4b63aef3",
@@ -3222,6 +3261,7 @@
    [],
    [
     "import car_armour",
+    "import car_editor",
     "import car_parts",
     "_LOOKS = {}",
     "RIM_ADD = {'stockade': 0xa002985e}",

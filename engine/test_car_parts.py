@@ -369,7 +369,7 @@ def case_rims():
     check(len(three) >= 1 and not bad, 'R 7: a rim pick changes the wheel only; both aerocovers stay', (three[:6], bad[:4]))
     info = {i: nv.studio_info(m) or {} for i, m in off.items()}
     check(any('Spoiler' in x.get('mods', {}) and 'roof_spoiler' in x['mods'] for x in info.values()), 'R 8: spoiler and roof spoiler are two slots')
-    many, n, P = [], 0, nv.car_parts.load(nv._base())
+    many, n, P, also = [], 0, nv.car_parts.load(nv._base()), []
     for i, x in info.items():
         for k, d in (x.get('mods') or {}).items():
             o = next((y for y in d['opts'] if y[0] != d['now']), None)
@@ -379,10 +379,16 @@ def case_rims():
             e = nv.pick_entry('%s|m=%s' % (i, o[0]))
             # every word of that slot, also one this model's list lacks (a stock stitching), so nothing is left in it beside the pick
             here = {int(y[0], 16) for y in d['opts']} | set(nv.car_parts.members(P, nv.rims_data()['mods'][off[i].get('base') or i], k))
+            # 1.2.0 (review): nor a word no list of ours names that the game has in the very same place (car_editor.place_of): 14 picks
+            # left one beside the new part until then. Nothing else goes
+            more = {p for p in off[i]['build']['parts'] if nv.car_editor.place_of(p) and nv.car_editor.place_of(p) == nv.car_editor.place_of(int(o[0], 16))} - here
+            here |= more
+            also += [(i, k)] * bool(more)
             if e is None or sum(1 for p in e['build']['parts'] if p in here) != 1 \
                     or [p for p in e['build']['parts'] if p not in here] != [p for p in off[i]['build']['parts'] if p not in here]:
                 many.append((i, k))
     check(n > 1000 and not many, 'R 8: a pick in any slot of any car (%d) leaves one part in that slot and touches no other' % n, (len(many), many[:6]))
+    check(len(also) == 14, 'R 8: 14 of those picks also take the unnamed part of the same place', also)
 
 
 def case_owned():

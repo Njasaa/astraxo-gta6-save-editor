@@ -67,6 +67,9 @@ NEW_MODULES = {
     # 2026-12-14 Trial: the five murals of the 1010 mission: which go back, which "mark all" leaves alone; only reads.
     # Its own tests: engine/test_murals1010.py; reviewed twice
     'murals1010.py': '0192ae5da10fe3c0af4012222a37c7a27c07d96261c17e13cd1bf8079289a982',
+    # 2026-12-14 Trial: the Car Editor's rules: which part goes on which car, one part a place, the paint finish; writes nothing
+    # itself (neon_vehicles does). Its own tests: engine/test_car_editor.py; reviewed, each finding fixed
+    'car_editor.py': 'e4dbedc488befb04a9c5e2a2d6ee348874c82095fe0f199b6535d1539301f47d',
     # 2026-12-11 Trial: money that shops can spend: what the game keeps where, and the one writer of every money change. Calls
     # Save Garage's money module (engine/sgx). Its own tests: engine/test_bank.py
     'bank.py': '4bc83400cfd5bce37cf3270bc7ed5efe7a62369d5811237f9aafc955a3123fa4',
@@ -113,7 +116,8 @@ NEW_MODULES = {
     # 2026-12-12: studio() and build() take the caller's OE.read of the save (r), so outfit_builder reads it once
     'outfit_studio.py':'c46ab63354dd94992a50e17476639130630bebb1a667eeb4f1b137b76bd4ca34',
     # 2026-12-13 Car Studio 3D (Trial): cars and parts of the same site too (car/, part/, STAND); reviewed
-    'stage3d.py': '5946469b6ddd7dcffdc5c514136e2c28b1e3ae79e27e69e1b489e7e5507085ff',
+    # 2026-12-14: a piece every option of a part's switch shows is always listed (1,700 parts were drawn without one); reviewed
+    'stage3d.py': '9f36fdabbb2e3017f007ec0d42815ef8262f40339e94ac330efeb9c5d69a8d88',
     # 0.8.9 cars: which part fits which slot, its name and its shop item (data: neon/car_parts.json). Its own tests:
     # engine/test_car_parts.py
     # 2026-12-11: a car may name more than one shared list of parts, the game's names (parts, rims), one name once in a list
