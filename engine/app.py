@@ -2392,6 +2392,8 @@ def _tattoo_fail(e):
 # engine/rims/tattoos.json names each picture with its sha256 (rims/tattoos/<tattoo id>.webp) and gives each one's place
 # on the body from Game8's list (the game's files store none). Display only: no pick, check or write reads it.
 TATTOO_ZONES = ('head', 'torso', 'back', 'larm', 'rarm', 'lleg', 'rleg', 'legs')
+TATTOO_CREDIT = 'via Game8.co'                     # Game8's terms: this on each picture, and its page linked (TATTOO_PAGE)
+TATTOO_PAGE = 'https://game8.co/games/GTA-6/archives/640512'
 _TATTOO_PICS = {}
 
 
@@ -2426,7 +2428,7 @@ def tattoos_read(slot_file):
     for o in r.get('offer') or ():
         o['zone'] = tp['zone'].get(o['id'])
         if o['id'] in tp['pics']:
-            o['pic'], o['credit'] = o['id'], 'via Game8'
+            o['pic'], o['credit'] = o['id'], TATTOO_CREDIT
     return r
 
 
@@ -6009,7 +6011,7 @@ COMM_ROUTE = re.compile(r'/pic/k/([0-9a-f]{12})_([0-3])\.webp')     # Community 
 OUTFIT_ROUTE = re.compile(r'/pic/o/([a-z0-9_]{1,48})\.webp')     # Outfits: the owner's own outfit pictures (engine/rims/outfits, his screenshots)
 SHARE_ROUTE = re.compile(r'/pic/share/([a-z0-9_]{1,48})\.webp')  # 0.8.9 Trial: a shared build's picture (engine/rims/shared)
 CLOTH_ROUTE = re.compile(r'/pic/g/([a-z0-9_]{1,48})\.webp')      # Clothing: a style's picture (engine/rims/clothes, via six.mics.dev)
-TAT_ROUTE = re.compile(r'/pic/t/([0-9a-f]{8})\.webp')            # Tattoos: a tattoo's picture (engine/rims/tattoos, via Game8)
+TAT_ROUTE = re.compile(r'/pic/t/([0-9a-f]{8})\.webp')            # Tattoos: a tattoo's picture (engine/rims/tattoos, via Game8.co)
 RIM_ROUTE = re.compile(r'/pic/r/(rim_[a-z0-9_]{1,48})\.webp')     # Car Studio: a rim's thumbnail (engine\rims, via six.mics.dev)
 # 2026-12-10: the page's own files, by their ending. mimetypes asks the Windows registry before its own table, and on
 # some PCs the registry says .js is text/plain (an editor or an old installer wrote that). A browser refuses a module
@@ -6554,6 +6556,8 @@ def credit_url(kind, ident):
     Wiki's file page, GTABase's page, XenoKing's front page (XENOKING_PAGE), each checked against its rule; else None."""
     if kind == 'c':                            # Car Studio car pictures: the car's page on the source
         return 'https://six.mics.dev/vehicles?item=' + ident if neon_vehicles and isinstance(ident, str) and ident in neon_vehicles.cars_data()['cars'] else None
+    if kind == 't':                            # 2026-12-13: the Tattoo editor's link to Game8's tattoo page (its terms)
+        return TATTOO_PAGE if ident == 'game8' else None
     if kind == 'g':                            # 2026-12-10: the credit line of the Clothing and Outfits pages
         return SG_PAGE if ident == 'savegarage' else None
     if kind == 'm':                            # Car Studio tuning parts: the car's page on the source

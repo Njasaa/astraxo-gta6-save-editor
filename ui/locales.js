@@ -1821,3 +1821,29 @@ for (const [id, c] of Object.entries({
   fr:{ttZhead:'Tête et cou',ttZtorso:'Poitrine et ventre',ttZback:'Dos',ttZlarm:'Bras gauche',ttZrarm:'Bras droit',ttZlleg:'Jambe gauche',ttZrleg:'Jambe droite',ttZlegs:'Les deux jambes',ttZnone:'Pas encore d’image',ttZonePicked:'choisis : {n}'},
   ru:{ttZhead:'Голова и шея',ttZtorso:'Грудь и живот',ttZback:'Спина',ttZlarm:'Левая рука',ttZrarm:'Правая рука',ttZlleg:'Левая нога',ttZrleg:'Правая нога',ttZlegs:'Обе ноги',ttZnone:'Пока без картинки',ttZonePicked:'выбрано: {n}'}
 })) Object.assign(window.UI_COPY[id], c);
+// Tattoo editor (2026-12-13): the row button of a tattoo card
+for (const [id, c] of Object.entries({
+  en:{ttBtnAdd:'Add',ttBtnRemove:'Remove',ttBtnUndo:'Undo'},
+  zh:{ttBtnAdd:'添加',ttBtnRemove:'去掉',ttBtnUndo:'撤销'},
+  'zh-TW':{ttBtnAdd:'加入',ttBtnRemove:'去掉',ttBtnUndo:'復原'},
+  ja:{ttBtnAdd:'追加',ttBtnRemove:'消す',ttBtnUndo:'取り消す'},
+  ko:{ttBtnAdd:'추가',ttBtnRemove:'지우기',ttBtnUndo:'취소'},
+  es:{ttBtnAdd:'Añadir',ttBtnRemove:'Quitar',ttBtnUndo:'Deshacer'},
+  'pt-BR':{ttBtnAdd:'Adicionar',ttBtnRemove:'Remover',ttBtnUndo:'Desfazer'},
+  de:{ttBtnAdd:'Hinzufügen',ttBtnRemove:'Entfernen',ttBtnUndo:'Rückgängig'},
+  fr:{ttBtnAdd:'Ajouter',ttBtnRemove:'Retirer',ttBtnUndo:'Annuler'},
+  ru:{ttBtnAdd:'Добавить',ttBtnRemove:'Убрать',ttBtnUndo:'Отменить'}
+})) Object.assign(window.UI_COPY[id], c);
+// Tattoo editor (2026-12-13): the link to Game8's tattoo page (its terms for its pictures)
+for (const [id, c] of Object.entries({
+  en:{ttG8Link:'Tattoo pictures via Game8.co: its list of all tattoos'},
+  zh:{ttG8Link:'纹身图片 via Game8.co：它的全部纹身列表'},
+  'zh-TW':{ttG8Link:'刺青圖片 via Game8.co：它的全部刺青列表'},
+  ja:{ttG8Link:'タトゥー画像 via Game8.co：全タトゥー一覧'},
+  ko:{ttG8Link:'문신 사진 via Game8.co: 전체 문신 목록'},
+  es:{ttG8Link:'Imágenes de tatuajes via Game8.co: su lista de todos los tatuajes'},
+  'pt-BR':{ttG8Link:'Imagens das tatuagens via Game8.co: a lista de todas as tatuagens'},
+  de:{ttG8Link:'Tattoo-Bilder via Game8.co: die Liste aller Tattoos'},
+  fr:{ttG8Link:'Images des tatouages via Game8.co : sa liste de tous les tatouages'},
+  ru:{ttG8Link:'Картинки татуировок via Game8.co: список всех татуировок'}
+})) Object.assign(window.UI_COPY[id], c);

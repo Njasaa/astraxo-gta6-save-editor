@@ -6341,37 +6341,42 @@ async function catalogChecks() {
   h.scenario('edit');
   // 2026-12-13 the Tattoo editor (Trial) replaces the "Tattoo 1..17" list: each character's tattoos by name, ✕ to take one off
   h.click('[data-action="edCat"][data-cat="tattoos"]');
-  { const tt = () => pane('tattoos'), chips = () => tt().querySelectorAll('.tt-chip').map(label), zones = () => tt().querySelectorAll('[data-action="ttZone"]'), adds = () => tt().querySelectorAll('[data-tat-add]');
+  { const tt = () => pane('tattoos'), chips = () => tt().querySelectorAll('.tt-chip'), names = () => chips().map(c=>label(c.querySelector('.ch-name')));
+    const zones = () => tt().querySelectorAll('[data-action="ttZone"]'), adds = () => tt().querySelectorAll('[data-action="ttPick"]');
     const pic = el => el?.querySelector('image')?.attrs.href || '';
-    check(deep(tt()).includes('Tattoo editor') && deep(tt()).includes('Save Garage by NotHGM') && deep(tt()).includes('Trial') && chips().length === 3 && chips()[0].startsWith('Barbed Rose')
+    check(deep(tt()).includes('Tattoo editor') && deep(tt()).includes('Save Garage by NotHGM') && deep(tt()).includes('Trial') && names().join('|') === 'Barbed Rose|Blossoming Snake|Bed of Roses'
       && !deep(tt()).includes('Before 0.4.0 they were called outfits'),
-      'Tattoos: the Tattoo editor (Trial, credited to Save Garage by NotHGM) shows Lucia’s 3 tattoos by name; the old "Tattoo n" list is gone', chips().join('|'));
-    // 2026-12-13 pictures (via Game8) and one drop-down per body part
-    check(tt().querySelectorAll('.tt-chip').every(c=>/^pic\/t\/[0-9a-f]{8}\.webp\?v=t1$/.test(pic(c))) && pic(tt().querySelector('.tt-chip')) === 'pic/t/573121bc.webp?v=t1',
-      'Tattoos: each tattoo worn shows its picture (pic/t/<id>.webp, drawn by picBox)', tt().querySelectorAll('.tt-chip').map(pic).join(' '));
+      'Tattoos: the Tattoo editor (Trial, credited to Save Garage by NotHGM) shows Lucia’s 3 tattoos by name; the old "Tattoo n" list is gone', names().join('|'));
+    // 2026-12-13 the Characters page's cards with pictures, Game8's terms (via Game8.co on each, a link to its page), a drop-down per body part
+    check(tt().querySelectorAll('.tt-chip.ch-card').length === 3 && chips().every(c=>/^pic\/t\/[0-9a-f]{8}\.webp\?v=t1$/.test(pic(c)) && label(c.querySelector('.tt-credit')) === 'via Game8.co' && /owned/i.test(label(c.querySelector('.ch-tag'))))
+      && pic(chips()[0]) === 'pic/t/573121bc.webp?v=t1' && chips().every(c=>c.querySelector('[data-action="ttOff"]')),
+      'Tattoos: each tattoo worn is a card with its picture (pic/t/<id>.webp, by picBox), "via Game8.co" on it, an Owned tag and a Remove button', chips().map(pic).join(' '));
+    { const l = tt().querySelector('[data-action="openCredit"][data-kind="t"][data-id="game8"]');
+      check(!!l && label(l).includes('via Game8.co'), 'Tattoos: the editor links Game8’s tattoo page (its terms; the engine opens it, kind t)', l && label(l)); }
     check(zones().length === 6 && label(zones()[0]).startsWith('Chest & stomach') && label(zones()[5]).startsWith('No picture yet') && !adds().length,
       'Tattoos: the 6 Lucia can add sit in 6 closed body-part drop-downs (Chest & stomach first, No picture yet last), no card drawn yet', zones().map(label).join('|'));
     h.click('[data-action="ttZone"][data-zone="back"]');
-    check(adds().length === 1 && pic(tt().querySelector('.tt-zone .tt-card')) === 'pic/t/57581772.webp?v=t1' && deep(tt()).includes('Amphiptere') && zones()[1].attrs['aria-expanded'] === 'true',
-      'Tattoos: Back opens: Amphiptere with its picture and its tick box', adds().length);
-    { const b = tt().querySelector('[data-tat-add="57581772"]'); b.checked = true; h.dispatch('change', b); }
-    check(chips().length === 4 && chips()[3].includes('Amphiptere') && chips()[3].includes('new') && label(zones()[1]).includes('1'), 'Tattoos: ticked, it joins the tattoos worn as new, and Back counts it', chips().join('|'));
+    check(adds().length === 1 && pic(tt().querySelector('.tt-zone .tt-ch')) === 'pic/t/57581772.webp?v=t1' && deep(tt()).includes('Amphiptere') && zones()[1].attrs['aria-expanded'] === 'true',
+      'Tattoos: Back opens: Amphiptere with its picture and its Add button', adds().length);
+    h.click('[data-action="ttPick"][data-id="57581772"]');
+    check(chips().length === 4 && names()[3] === 'Amphiptere' && /new/i.test(label(chips()[3].querySelector('.ch-tag'))) && chips()[3].querySelector('.ch-tick') && label(zones()[1]).includes('1'),
+      'Tattoos: Add puts it with the tattoos worn, New and ticked, and Back counts it', names().join('|'));
     h.click('[data-action="ttOff"][data-id="57581772"]');
-    check(chips().length === 3 && !adds().some(x=>x.checked), 'Tattoos: ✕ on a new one takes the pick back');
+    check(chips().length === 3 && adds()[0].attrs['aria-pressed'] === 'false', 'Tattoos: Undo on a new one takes the pick back');
     h.click('[data-action="ttZone"][data-zone="back"]');
     check(!adds().length, 'Tattoos: Back closes again');
     { const s = tt().querySelector('#tt-search'); s.value = 'bloom'; h.dispatch('input', s); }
     check(adds().length === 1 && deep(tt()).includes('Blooming Floral'), 'Tattoos: a search opens the drop-down with a match', adds().length);
     { const s = tt().querySelector('#tt-search'); s.value = ''; h.dispatch('input', s); }
     h.click('[data-action="ttOff"][data-id="95ba96a9"]');
-    check(chips()[2].includes('Bed of Roses') && chips()[2].includes('taken off') && tt().querySelector('.tt-chip.gone') && deep(h.doc.getElementById('review-list')).includes('Tattoos for Lucia'),
-      'Tattoos: ✕ marks Bed of Roses "taken off" and the Review names it', chips().join('|'));
+    check(names()[2] === 'Bed of Roses' && label(tt().querySelector('.tt-chip.going .ch-name')) === 'Bed of Roses' && /taken off/i.test(label(chips()[2].querySelector('.ch-tag'))) && deep(h.doc.getElementById('review-list')).includes('Tattoos for Lucia'),
+      'Tattoos: Remove marks Bed of Roses "taken off" and the Review names it', names().join('|'));
     h.click('[data-action="ttOff"][data-id="95ba96a9"]');
-    check(!tt().querySelector('.tt-chip.gone'), 'Tattoos: ↺ keeps it again');
+    check(!tt().querySelector('.tt-chip.going'), 'Tattoos: Undo keeps it again');
     h.click('[data-action="outfitWho"][data-who="1"]');
-    check(chips().length === 1 && chips()[0].startsWith('Alligator (Colored)') && zones().length === 5, 'Tattoos: Jason has his own list, a style in brackets, his 5 to add in 5 drop-downs', chips().join('|'));
+    check(names().join('|') === 'Alligator' && label(chips()[0].querySelector('.ch-mark')).startsWith('Colored') && zones().length === 5, 'Tattoos: Jason has his own list, the style under the name, his 5 to add in 5 drop-downs', names().join('|'));
     h.click('[data-action="ttOff"][data-id="964e87c0"]'); h.click('[data-action="resetAll"]');
-    check(!tt().querySelector('.tt-chip.gone'), 'Undo all: the tattoo picks go too');
+    check(!tt().querySelector('.tt-chip.going'), 'Undo all: the tattoo picks go too');
     h.click('[data-action="outfitWho"][data-who="0"]'); }
   check(q('[data-action="catShow"]') && !q('#veh-grid'),'Before the list is read: "Show the vehicles", no grid (render() reads nothing)');
   h.scenario('about');

@@ -820,7 +820,7 @@ window.SaveDemo = (() => {
     // 2026-12-13 each one's body part and picture, as /api/tattoos adds them from tattoos.json (the nameless one has neither)
     const Z = {'67a18b64':'rarm','e5713183':'rleg','57581772':'back','573121bc':'rarm','95ba96a9':'torso','4ea24b17':'larm','35e91cde':'rleg','d53ea8f9':'torso',
       'b18cfc9a':'head','da40d3d4':'lleg','e86dccee':'rarm','cc7416b3':'back','964e87c0':'torso','fe99d855':'torso'};
-    const offer = O.map(([who,id,name,style])=>({id,who,name,style:style || null,group:id,shelf:true,retired:false,seen:false,way:'experimental',zone:Z[id] || null,...(Z[id] ? {pic:id,credit:'via Game8'} : {})}));
+    const offer = O.map(([who,id,name,style])=>({id,who,name,style:style || null,group:id,shelf:true,retired:false,seen:false,way:'experimental',zone:Z[id] || null,...(Z[id] ? {pic:id,credit:'via Game8.co'} : {})}));
     const have = ids => Object.fromEntries(ids.map((id,j)=>[id,{owned:true,worn:true,flag:j === ids.length - 1}]));
     const ch = (ids, kits) => ({problem:null,detail:null,have:have(ids),other:[],otherHave:{},looks:['13cbed55','2750d0b2','3db5f65a'],lookKits:kits});
     return {feature:'tattoos',risk:'experimental',offer,seenMost:17,kitsMost:60,problem:null,detail:null,

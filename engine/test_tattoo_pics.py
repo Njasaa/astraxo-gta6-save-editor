@@ -27,7 +27,9 @@ check(not wrong, 'every picture\'s bytes are the ones tattoos.json pins (sha256)
 heads = [k for k in pics if (lambda b: not (b[:4] == b'RIFF' and b[8:12] == b'WEBP' and 200 < len(b) < 65536))(open(os.path.join(folder, k + '.webp'), 'rb').read())]
 check(not heads, 'every picture is a WebP of 0.2 to 64 KB (Embellished Line, a thin line, is under 0.5)', heads[:5])
 credits = open(os.path.join(folder, 'CREDITS.txt'), encoding='utf-8').read()
-check('via Game8' in credits and 'NOT covered by this project\'s GPL' in credits, 'CREDITS.txt: the label "via Game8" and that the pictures are not GPL')
+check('"via Game8.co"' in credits and 'NOT covered by this project\'s GPL' in credits, 'CREDITS.txt: Game8\'s terms ("via Game8.co" on each picture) and that the pictures are not GPL')
+check(app.credit_url('t', 'game8') == 'https://game8.co/games/GTA-6/archives/640512' and app.credit_url('t', 'x') is None and app.credit_url('t', None) is None,
+      'the Tattoo editor\'s link opens Game8\'s tattoo page, and only that (Game8\'s terms)')
 tp = app.tattoo_pics()
 check(tp['pics'] == pics and tp['zone'] == zone, 'app.tattoo_pics() loads the same pictures and body parts')
 check(app.TAT_ROUTE.fullmatch('/pic/t/573121bc.webp') and not app.TAT_ROUTE.fullmatch('/pic/t/../x.webp')
@@ -45,8 +47,8 @@ try:
     app._find_slot, app._slot_bytes, app._tattoo_mod = (lambda f: {'file': f}), (lambda s: b''), (lambda: (FakeTT, Exception))
     r = app.tattoos_read('sdimg_SAVEDATASARC0000')
     a, z = r['offer']
-    check(a.get('pic') == '573121bc' and a.get('credit') == 'via Game8' and a.get('zone') == zone['573121bc'],
-          '/api/tattoos: a tattoo with a picture gets pic, the credit "via Game8" and its body part', a)
+    check(a.get('pic') == '573121bc' and a.get('credit') == 'via Game8.co' and a.get('zone') == zone['573121bc'],
+          '/api/tattoos: a tattoo with a picture gets pic, the credit "via Game8.co" and its body part', a)
     check('pic' not in z and 'credit' not in z and z.get('zone') is None, '/api/tattoos: one without gets no picture and no body part', z)
 finally:
     app._find_slot, app._slot_bytes, app._tattoo_mod = real
