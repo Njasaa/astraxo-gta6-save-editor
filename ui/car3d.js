@@ -1239,7 +1239,7 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
           } finally { if (f === sharp) mark(false); }
           if (!mine()) return {ok: false};
           this.carNow = car.hash; this.car = car; this.planNow = p;
-          if (!again) { this.v.open = this.v.openTo = 0; this.v.swing(); this.colours(G.swatches(car.v, p.n, 26)); this.room(); this.view(this.viewName || 'front', 0); this.v.setSpin(this.opt.spin); void this.v.roomOn(this.opt.room, car.room); }
+          if (!again) { this.v.open = this.v.openTo = 0; this.v.swing(); this.colours(G.swatches(car.v, p.n, 26), look.fixed); this.room(); this.view(this.viewName || 'front', 0); this.v.setSpin(this.opt.spin); void this.v.roomOn(this.opt.room, car.room); }
           else if (!r.same && lights) this.v.setSirens(true);        // the same car, sharper: the camera, the colour, the doors and the lights stay
           const dressed = !i && again && look.focus && this.v.finishAt ? this.v.finishAt.get(look.focus) : null;
           const lit = !i && again && look.focus ? [...this.v.kids.values()].filter(x => x.f.part === look.focus).map(x => x.obj) : [];
@@ -1337,8 +1337,14 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
       }
     }
     // the colours the game has for this car, and one of your own: only to look at
-    colours(list) {
+    colours(list, fixed) {
       const box = this.$('.c3-cols'), W = this.W, row = document.createElement('div'), note = document.createElement('small');
+      if (fixed) {        // 1.1.0: an aircraft keeps its own colour: no colours to try, one line why
+        box.textContent = ''; box.setAttribute('aria-label', W.colour); note.className = 'c3-fixed';
+        note.innerHTML = ICONS.info + '<span></span>'; note.querySelector('span').textContent = fixed;
+        box.append(note); this.colourList = [];
+        return;
+      }
       box.textContent = ''; box.setAttribute('aria-label', W.colour);
       note.innerHTML = ICONS.info + '<span></span>'; note.querySelector('span').textContent = W.colourNote; note.title = W.colourTip;
       for (const c of list) {
@@ -1530,7 +1536,7 @@ ${kind === 3 ? `  vec2 g = p / ${size} / 2.6, c = floor(g); float best = 9.0, v 
     if (key !== P.key) {
       const last = newPick(same ? P.pick : null, pick);
       Object.assign(P, {key, car, pick});
-      void P.stage.show({id: h.id, kind: h.cls, words: h.words, pick, rims: h.rims, now: h.now, finish: h.finish, ride: h.ride, colour: h.colour, focus: last.part, whole: last.whole, names: h.names, place: h.place});
+      void P.stage.show({id: h.id, kind: h.cls, words: h.words, pick, rims: h.rims, now: h.now, finish: h.finish, ride: h.ride, colour: h.colour, fixed: h.fixed, focus: last.part, whole: last.whole, names: h.names, place: h.place});
     }
     // another group of parts, or one place opened: the camera goes there
     const tab = h.tab, slot = h.slot || '';

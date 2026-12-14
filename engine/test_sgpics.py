@@ -1,5 +1,6 @@
 """Pictures of clothes from savegarage.dev (engine/sgpics.py): the switch per build, the guard, the checks, the cache. A
 loopback server plays the site: the real one is never contacted. Run: python engine/test_sgpics.py"""
+import hashlib
 import http.server
 import json
 import os
@@ -239,6 +240,12 @@ try:
 except OSError:
     files = []
 files = files if len(files) > 50 else [str(p.relative_to(HERE.parent)) for p in HERE.parent.rglob('*.webp')]
+# 1.1.0: the tattoo pictures are Game8's, named by the tattoo: only those tattoos.json lists, byte for byte (test_tattoo_pics has the rest)
+tt = json.loads((HERE / 'rims' / 'tattoos.json').read_text('utf-8'))
+ours = {'engine/rims/tattoos/%s.webp' % i for i, sha in tt['pics'].items()
+        if hashlib.sha256((HERE / 'rims' / 'tattoos' / (i + '.webp')).read_bytes()).hexdigest() == sha} if tt['source']['page'].startswith('https://game8.co/') else set()
+check(len(ours) == len(tt['pics']) > 500, 'the tattoo pictures are the ones of tattoos.json, from Game8')
+files = [f for f in files if f.replace('\\', '/') not in ours]
 check(not [f for f in files if re.search(r'(^|[\\/])[0-9a-f]{8}\.webp$', f) or 'thumbs/lucia' in f or 'thumbs/jason' in f or 'sgpics/' in f], 'no picture file of his is in the source')
 web.shutdown(); srv.shutdown(); tmp.cleanup()
 print('%s: test_sgpics, %d checks, %d failed' % ('FAIL' if BAD else 'PASS', OK + BAD, BAD))

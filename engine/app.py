@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.0.9'
+VERSION = '1.1.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -2037,11 +2037,11 @@ def load_account(sess, acc):
     stage('ready')
 
 
-def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None):
+def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None):
     """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
     The page opens the autosave, which is what Continue loads."""
     if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
-        if oe or pocket or completion or trophies:   # these parts are for a PS5 user's own save: refused, never dropped
+        if oe or pocket or completion or trophies or tattoos:   # these parts are for a PS5 user's own save: refused, never dropped
             raise Fail('bad_request')
         if not OWNER_BUILD:
             raise Fail('bad_slot')
@@ -2059,7 +2059,8 @@ def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophie
     pol = policy_now()                  # 0.4.0: one policy for the whole Prepare
     check_changes(slot, changes, pol)
     _patch_one(slot, changes, pol, oe, **({'pocket': pocket} if pocket else {}),
-               **({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}))
+               **({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}),
+               **({'tattoos': tattoos} if tattoos else {}))
     if any(isinstance(c, dict) and c.get('src') == 'variants' and int(c.get('newValue') or 0) > int(c.get('value') or 0)
            for c in changes):
         _variants_other_saves(slot)
@@ -2181,6 +2182,8 @@ def _doctor_line(x):
         return 'Save Doctor (Trial): tracker taken out of %s (%d word, %d row)' % (x['car'], x['words'], x['rows'])
     if x['kind'] == 'wheels':                        # 0.5.8: this entry has no 'who' (KeyError 'who' in 0.5.7)
         return 'Save Doctor (Trial): wheels put back on %s' % x['car']
+    if x['kind'] == 'aircraft':                      # 1.1.0: an aircraft the game cannot deliver
+        return 'Save Doctor (Trial): original build put back on %s' % x['car']
     if x['kind'] == 'hidden':                        # 2026-12-06: bought clothes the wardrobe hid, shown again
         return 'Save Doctor (Trial): %s - %d hidden piece(s) of clothing shown in the wardrobe' % (x['who'], x['shown'])
     if x['kind'] == 'variants':                      # 0.7.6: owned weapon variants put in the unlock lists (no 'who': KeyError in 0.7.4/0.7.5)
@@ -2227,7 +2230,7 @@ APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released'
 FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
 
 
-def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None):
+def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None):
     stage('patching')
     pol = pol or policy_now()
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
@@ -2248,12 +2251,17 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
         mp, todo = None, changes
     # 0.7.6: the Outfit editor's slots after the other changes (same upload); 2026-12-11 (fourth review) when that order is
     # refused, the editor's places the list does not write go first (_editor_first)
+    todo, tt_why = _list_tattoos_fit(first, todo, tattoos)    # 2026-12-14: the old list's tattoos, only those that can be worn too
     data, plog, oe_n, todo = _list_and_editor(first, todo, oe, mp)
+    data = _list_tattoos_wear(data, todo)
     data, pk_n = _pocket_apply(data, pocket)   # 2026-12-08: pocket items (Adrenaline, Zombix ...), Save Garage's, Trial
+    data, tt_n = _tattoos_apply(data, tattoos, pol)   # 2026-12-13: tattoos by name, added or taken off, Save Garage's, Trial
     data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays
-    if not plog and not oe_n and not pk_n and not cp_n and not tr_n:
+    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n:
+        if tt_why:                       # only the tattoo set was asked for, and none of it fits: say why
+            raise Fail('tattoo_refused', 'Tattoo set: %s.' % '; '.join(tt_why))
         raise Fail('no_change')
-    if oe_n or pk_n or cp_n or tr_n:
+    if oe_n or pk_n or cp_n or tr_n or tt_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
         _check_size(slot, data)
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
@@ -2295,6 +2303,7 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
                  + ([{'kind': 'completion', 'from': 0, 'to': cp_n}] if cp_n else []) + done
                  + ([{'kind': 'outfit_editor', 'from': 0, 'to': oe_n}] if oe_n else [])
                  + ([{'kind': 'pocket', 'from': 0, 'to': pk_n}] if pk_n else [])
+                 + ([{'kind': 'tattoos', 'from': 0, 'to': tt_n}] if tt_n else [])
                  + ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else []))
 
 
@@ -2363,6 +2372,241 @@ def _pocket_apply(data, pocket):
     for x in plog:
         log('Pocket items (Trial, Save Garage by NotHGM): %s %s -> %s' % (x.get('label'), x.get('from'), x.get('to')))
     return out, len(plog)
+
+
+# 2026-12-13 Tattoo editor (Trial): each character's tattoos by name, added or taken off. Save Garage's tattoos feature
+# (engine/sgx/tattoos.py, by NotHGM, GPL-3.0) writes a tattoo the way the game writes a bought one, the inventory row and
+# the kit in the looks together (owned and worn are one state in the game), reads the result back and writes nothing it
+# refuses. Taking one off was never seen in a game save: experimental. /api/tattoos reads them (read only); /api/patch's
+# optional 'tattoos' {'add': [{'owner', 'item'}], 'remove': [...]} is applied after the pocket items, in the same upload.
+TATTOO_SAY = {'tattoo_layout': "this save's tattoos are not laid out as expected", 'not_offered': 'that tattoo is not offered',
+              'item_limit': 'the save holds too many items to add more', 'guid_overflow': 'no room for a new item number',
+              'verify_failed': 'the check after the change did not match', 'bad_request': 'the change was not understood'}
+
+
+# 2026-12-14 how many things (Items) a character may carry. Save Garage stops an add at 5,792 (its money.ITEM_MAX and
+# ITEM_HEADROOM). The owner's PS5 loads and saves Lucia with more: ten days of the game's own autosaves hold 7,163 to 7,217
+# (TATTOO_ITEMS_SEEN), and no other part of this editor refuses for it while trials are open (_log_items). So their stop
+# is not asked for a tattoo, only there (their files stay as they are); _tattoo_items_rule is the rule instead.
+TATTOO_ITEMS_SEEN = 7217
+
+
+class _TattooItems:
+    """Save Garage's items module as its tattoos module sees it: everything as it is, but item_over never stops an add."""
+
+    def __init__(self, mod):
+        self._mod = mod
+
+    def __getattr__(self, name):
+        return getattr(self._mod, name)
+
+    @staticmethod
+    def item_over(n, add):
+        return False
+
+
+def _tattoo_mod():
+    from sgx import featurelib, tattoos
+    if not isinstance(tattoos.items, _TattooItems):
+        tattoos.items = _TattooItems(tattoos.items)
+    return tattoos, featurelib.FeatureError
+
+
+def _tattoo_items_rule(data, out, pol):
+    """The Items rule for new tattoos, as for the editor's other new things: the policy's most refuses (a policy without
+    Test mode), none (trials open) is a note in Show details past TATTOO_ITEMS_SEEN."""
+    before, after = _items_of(data), _items_of(out)
+    imax = (pol.get('items') or {'max': ITEMS_MAX}).get('max') if pol else None
+    for n, (a, c) in enumerate(zip(before, after)):
+        if c <= a:
+            continue
+        if imax is not None and c > imax:
+            raise Fail('tattoo_refused', 'Tattoos: %s (%s would carry %d Items, the most is %d).' % (
+                TATTOO_SAY['item_limit'], ('Lucia', 'Jason')[n], c, imax))
+        if c > TATTOO_ITEMS_SEEN:
+            log('note: %s carries %d Items with the new tattoos; the most the game was seen saving is %d (not refused: trials are open)' % (
+                ('Lucia', 'Jason')[n], c, TATTOO_ITEMS_SEEN))
+
+
+def _tattoo_fail(e):
+    detail = getattr(e, 'detail', None)
+    return Fail('tattoo_refused', 'Tattoos: %s%s.' % (TATTOO_SAY.get(str(e), str(e)), (' (%s)' % detail) if detail else ''))
+
+
+# 2026-12-13 the tattoos' pictures and body parts (Game8, game8.co, used with permission, credited in About & credits):
+# engine/rims/tattoos.json names each picture with its sha256 (rims/tattoos/<tattoo id>.webp) and gives each one's place
+# on the body from Game8's list (the game's files store none). Display only: no pick, check or write reads it.
+TATTOO_ZONES = ('head', 'torso', 'back', 'larm', 'rarm', 'lleg', 'rleg', 'legs')
+TATTOO_CREDIT = 'via Game8.co'                     # Game8's terms: this on each picture, and its page linked (TATTOO_PAGE)
+TATTOO_PAGE = 'https://game8.co/games/GTA-6/archives/640512'
+_TATTOO_PICS = {}
+
+
+def tattoo_pics():
+    """engine/rims/tattoos.json, loaded once: {'pics': {tattoo id: sha256}, 'zone': {tattoo id: TATTOO_ZONES}}; an entry of
+    another shape is left out, a missing or damaged file gives none."""
+    if not _TATTOO_PICS:
+        pics, zone = {}, {}
+        try:
+            root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
+            d = json.loads((root / 'rims' / 'tattoos.json').read_text(encoding='utf-8'))
+            pics = {k: v for k, v in (d.get('pics') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and re.fullmatch(r'[0-9a-f]{64}', str(v))}
+            zone = {k: v for k, v in (d.get('zone') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and v in TATTOO_ZONES}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        _TATTOO_PICS.update(pics=pics, zone=zone)
+    return _TATTOO_PICS
+
+
+def tattoos_read(slot_file):
+    """/api/tattoos: each character's tattoos and the ones its parlours sell, by name (read only); each offered tattoo
+    with its picture ('pic', its id, and 'credit') and body part ('zone') when tattoos.json has them. Each character also
+    with 'items', how many things it carries, and 'itemsMost', the most the game was seen saving (the page warns past it)."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    TT, FE = _tattoo_mod()
+    raw = _slot_bytes(slot)
+    try:
+        r = TT.read(raw)
+    except FE as e:
+        raise _tattoo_fail(e)
+    from sgx import money as sg_money
+    counts = sg_money.item_counts(raw)      # {} for a save it cannot read: no number, so no warning
+    r['itemsMost'] = TATTOO_ITEMS_SEEN
+    for who, c in r['characters'].items():
+        c['items'] = counts.get({'lucia': 0, 'jason': 1}.get(who))
+    tp = tattoo_pics()
+    for o in r.get('offer') or ():
+        o['zone'] = tp['zone'].get(o['id'])
+        if o['id'] in tp['pics']:
+            o['pic'], o['credit'] = o['id'], TATTOO_CREDIT
+    return r
+
+
+# 2026-12-14 (the review of the Tattoo editor). A tattoo a character has but does not wear is a row alone, at the end of the
+# inventory and never the flagged one: the game keeps the tattoo rows together, the last one flagged (sgx/tattoos.py). So
+# one that is put on is taken out first and then added, and it is written the way the game writes a bought one.
+def _tattoos_put(TT, data, adds, removes=()):
+    """(new bytes, what was added, what was taken off) of {'owner', 'item'} picks. Nothing is written when a step is
+    refused. A row taken out only to be written again is not counted as taken off."""
+    have = TT.read(data)['characters']
+    state = lambda x: (have.get(x['owner']) or {}).get('have', {}).get(x['item']) or {'owned': False, 'worn': False}
+    half = [x for x in adds if state(x)['owned'] and not state(x)['worn']]
+    again = {(x['owner'], x['item']) for x in half}
+    out, off = TT.apply(data, {'remove': half + [x for x in removes if x not in half]}) if half or removes else (data, [])
+    out, on = TT.apply(out, {'add': list(adds)}) if adds else (out, [])
+    return out, on, [x for x in off if (x['character'], x['item']) not in again]
+
+
+def _tattoos_many(TT, data, out):
+    """A note in Show details when a character now wears more tattoos, or more pieces, than a game save ever had."""
+    a, b = TT.read(data)['characters'], TT.read(out)['characters']
+    for who in TT.WHO:
+        if a[who]['problem'] or b[who]['problem']:
+            continue
+        n, m = (sum(v['worn'] for h in ('have', 'otherHave') for v in c[who][h].values()) for c in (a, b))
+        if m > n and (m > TT.SEEN_MOST or b[who]['lookKits'] > TT.KITS_MOST):
+            log('note: %s wears %d tattoos now (%d pieces in the look); the most seen in a game save is %d (%d pieces). Some may not show.' % (
+                TT.NAME[who], m, b[who]['lookKits'], TT.SEEN_MOST, TT.KITS_MOST))
+
+
+# 2026-12-14 The old tattoo list (money's kind 'outfit': 17 for Lucia, 16 for Jason; "Tattoo set" and Max everything still
+# use it) writes only the inventory row, so the character had the tattoo and did not wear it (31 had, 15 worn on the
+# owner's Jason). The game never writes one without the other, and such rows broke the tattoo parlours (tattoos.py). So
+# each tattoo of the list is put on as well, as many as a game save was seen to hold (17 tattoos, 60 pieces in the look:
+# with far too many on, none showed), and a character whose looks cannot be read gets none of the list.
+def _list_tattoos(changes):
+    """[(inventory, idx, change)] of the old list's tattoos this Prepare adds."""
+    return [(c.get('inv'), c.get('idx'), c) for c in changes or () if isinstance(c, dict) and c.get('src') == 'outfit'
+            and type(c.get('value')) is int and type(c.get('newValue')) is int and c['newValue'] > c['value']]
+
+
+def _list_tattoos_fit(data, changes, picks=None):
+    """(the changes without the old list's tattoos that are not written, [why]): those of a character whose tattoos cannot
+    be written whole (early in the Prologue the base look holds nothing yet) and those past the most seen at once; both
+    are said in Show details. One the Tattoo editor adds in this Prepare too (picks) is left to it, so it counts once."""
+    mine = _list_tattoos(changes)
+    if not mine:
+        return changes, []
+    TT, _ = _tattoo_mod()
+    r, why, out = TT.read(data), [], []
+    ids = {(x['inv'], x['idx']): x['item'] for x in money.scan(data)['items'] if x['kind'] == 'outfit'}
+    picks = picks if isinstance(picks, dict) else {}          # one that is not understood is refused later (_tattoos_apply)
+    pick = {k: {(x.get('owner'), str(x.get('item')).lower()) for x in (picks[k] if isinstance(picks.get(k), list) else []) if isinstance(x, dict)}
+            for k in ('add', 'remove')}
+    for n, who in enumerate(TT.WHO):
+        rows = [(ids.get((i, k)), c) for i, k, c in mine if i == n]
+        c = r['characters'].get(who) or {'problem': True}
+        if not rows:
+            continue
+        if r['problem'] or c['problem']:
+            out += [x for _, x in rows]
+            why.append('%s has no look tattoos can go on yet' % TT.NAME[who])
+            continue
+        worn = {h for k in ('have', 'otherHave') for h, v in c[k].items() if v['worn']}
+        grew = len({h for w, h in pick['add'] if w == who} - worn) - len({h for w, h in pick['remove'] if w == who} & worn)
+        room = min(TT.SEEN_MOST - len(worn), TT.KITS_MOST - c['lookKits']) - grew
+        left = 0
+        for item, x in rows:
+            if (who, item) in pick['add']:
+                out.append(x)
+            elif item and item not in worn:
+                if room > 0:
+                    room -= 1
+                else:
+                    out.append(x)
+                    left += 1
+        if left:
+            why.append('%d of %s\'s are left out: the tattoo set stops at %d tattoos worn at once, the most seen in a game save' % (left, TT.NAME[who], TT.SEEN_MOST))
+    for x in why:
+        log('Tattoo set: %s' % x)
+    return [c for c in changes if not any(c is x for x in out)], why
+
+
+def _list_tattoos_wear(data, changes):
+    """The save with the old list's new tattoos worn too, not only had, each written as the game writes a bought one."""
+    mine = _list_tattoos(changes)
+    if not mine:
+        return data
+    TT, FE = _tattoo_mod()
+    have = TT.read(data)['characters']
+    ids = {(x['inv'], x['idx']): x['item'] for x in money.scan(data)['items'] if x['kind'] == 'outfit'}
+    add = []
+    for n, k, _ in mine:
+        item, who = ids.get((n, k)), TT.WHO[n]
+        hv = (have.get(who) or {}).get('have', {}).get(item)
+        if hv and hv['owned'] and not hv['worn']:
+            add.append({'owner': who, 'item': item})
+    if not add:
+        return data
+    try:
+        out, on, _ = _tattoos_put(TT, data, add)
+    except FE as e:
+        raise _tattoo_fail(e)
+    log('Tattoos (Trial, Save Garage by NotHGM): %d of the tattoo set are worn too' % len(on))
+    _tattoos_many(TT, data, out)
+    return out
+
+
+def _tattoos_apply(data, tattoos, pol=None):
+    """(new bytes, number of tattoos added or taken off) for the Prepare's 'tattoos'; logs each one."""
+    if not tattoos:
+        return data, 0
+    TT, FE = _tattoo_mod()
+    try:
+        adds, removes = ([{'owner': w, 'item': '%08x' % h} for w, h in x] for x in TT._choice(tattoos))   # checked there: bad_request, not_offered
+        out, on, off = _tattoos_put(TT, data, adds, removes)
+    except FE as e:
+        raise _tattoo_fail(e)
+    if not on and not off:               # every pick was there already (added) or gone already (taken off)
+        return data, 0
+    _tattoo_items_rule(data, out, pol)
+    for verb, done in (('added', on), ('taken off', off)):
+        for x in done:
+            log('Tattoos (Trial, Save Garage by NotHGM): %s %s for %s' % (verb, TT.label_of(int(x['item'], 16)), TT.NAME[x['character']]))
+    _tattoos_many(TT, data, out)
+    return out, len(on) + len(off)
 
 
 # 2026-12-10 Completion tab (Trial; the owner: "i want all of these from his source ... in completion tab ... and credit
@@ -3614,6 +3858,14 @@ def car_looks():
     return {'looks': [x for x in _looks_read() if x['model'] in offer]}
 
 
+def _look_flies(lk):
+    """1.1.0: an aircraft's look with parts no build of that aircraft has is not kept (neon_vehicles.air_foreign: the game
+    could not deliver it)."""
+    m = neon_vehicles.catalog_data()['offer'].get(lk['id'])
+    if m is not None and neon_vehicles.air_foreign(m['hash'], neon_vehicles.look_parts(lk['parts']) or ()):
+        raise Fail('save_aircraft_parts', lk['name'])
+
+
 def car_look_save(source_id, key, name=None):
     """/api/car_look_save {source, k[, name]}: keep the look of car k of a Save Swap source (read only)."""
     src = next((s for s in swap_sources() if s['id'] == str(source_id or '')), None)
@@ -3625,6 +3877,7 @@ def car_look_save(source_id, key, name=None):
         lk = None
     if not lk:
         raise Fail('bad_request', 'The look of this car cannot be copied.')
+    _look_flies(lk)
     with LOCK:
         looks = _looks_read()
         same = next((x for x in looks if x['model'] == lk['id'] and x['parts'] == lk['parts']), None)
@@ -3644,6 +3897,7 @@ def car_look_import(text):
     lk = neon_vehicles.car_look_file(text)
     if not lk:
         raise Fail('bad_request', 'This car file cannot be read, or its car is not in this editor.')
+    _look_flies(lk)
     with LOCK:
         looks = _looks_read()
         same = next((x for x in looks if x['model'] == lk['id'] and x['parts'] == lk['parts']), None)
@@ -5929,6 +6183,7 @@ COMM_ROUTE = re.compile(r'/pic/k/([0-9a-f]{12})_([0-3])\.webp')     # Community 
 OUTFIT_ROUTE = re.compile(r'/pic/o/([a-z0-9_]{1,48})\.webp')     # Outfits: the owner's own outfit pictures (engine/rims/outfits, his screenshots)
 SHARE_ROUTE = re.compile(r'/pic/share/([a-z0-9_]{1,48})\.webp')  # 0.8.9 Trial: a shared build's picture (engine/rims/shared)
 CLOTH_ROUTE = re.compile(r'/pic/g/([a-z0-9_]{1,48})\.webp')      # Clothing: a style's picture (engine/rims/clothes, via six.mics.dev)
+TAT_ROUTE = re.compile(r'/pic/t/([0-9a-f]{8})\.webp')            # Tattoos: a tattoo's picture (engine/rims/tattoos, via Game8.co)
 RIM_ROUTE = re.compile(r'/pic/r/(rim_[a-z0-9_]{1,48})\.webp')     # Car Studio: a rim's thumbnail (engine\rims, via six.mics.dev)
 # 2026-12-10: the page's own files, by their ending. mimetypes asks the Windows registry before its own table, and on
 # some PCs the registry says .js is text/plain (an editor or an old installer wrote that). A browser refuses a module
@@ -6473,6 +6728,8 @@ def credit_url(kind, ident):
     Wiki's file page, GTABase's page, XenoKing's front page (XENOKING_PAGE), each checked against its rule; else None."""
     if kind == 'c':                            # Car Studio car pictures: the car's page on the source
         return 'https://six.mics.dev/vehicles?item=' + ident if neon_vehicles and isinstance(ident, str) and ident in neon_vehicles.cars_data()['cars'] else None
+    if kind == 't':                            # 2026-12-13: the Tattoo editor's link to Game8's tattoo page (its terms)
+        return TATTOO_PAGE if ident == 'game8' else None
     if kind == 'g':                            # 2026-12-10: the credit line of the Clothing and Outfits pages
         return SG_PAGE if ident == 'savegarage' else None
     if kind == 'm':                            # Car Studio tuning parts: the car's page on the source
@@ -6720,8 +6977,13 @@ class H(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(p.data)
 
-    def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False):
-        if standout:                               # 0.8.4: a standout photo: only one standouts.json names, its bytes as checked
+    def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False, tattoo=False):
+        if tattoo:                                 # a tattoo's picture: only one tattoos.json names, its bytes as checked
+            h = tattoo_pics()['pics'].get(stem)
+            r = {'sha256': h} if h else None
+            root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
+            f = root / 'rims' / 'tattoos' / (stem + '.webp') if r else None
+        elif standout:                               # 0.8.4: a standout photo: only one standouts.json names, its bytes as checked
             h = neon_vehicles.standout_pics().get(stem) if neon_vehicles else None
             r = {'sha256': h} if h else None
             f = Path(neon_vehicles._base()) / 'standouts' / (stem + '.webp') if r else None
@@ -6833,6 +7095,9 @@ class H(BaseHTTPRequestHandler):
         own = OUTFIT_ROUTE.fullmatch(path)
         if own:                                  # Outfits: an own outfit's picture rims/outfits.json names, its bytes as checked
             return self._send_rim(own.group(1), outfit=True)
+        tat = TAT_ROUTE.fullmatch(path)
+        if tat:                                  # 2026-12-13 Tattoos: a picture tattoos.json names, its bytes as checked (sha256)
+            return self._send_rim(tat.group(1), tattoo=True)
         cloth = CLOTH_ROUTE.fullmatch(path)
         if cloth:                                # Clothing: a style picture clothes.json names, its bytes as checked (sha256)
             return self._send_rim(cloth.group(1), cloth=True)
@@ -6975,8 +7240,9 @@ class H(BaseHTTPRequestHandler):
                     lib['library']['name'] = str(body.get('libName') or '')[:60]
                     lib['library']['mode'] = 'new' if body.get('libMode') == 'new' else 'overwrite'   # owner's ask: Save overwrites by default
                 changes, oe, pk = body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None
-                cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all four here
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr))})
+                cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all five here
+                tt = body.get('tattoos') or None
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt))})
             if not STATE['console']:
                 raise Fail('no_console')
             if path == '/api/choose_account':    # answer "Choose a console user" during a download
@@ -7111,7 +7377,8 @@ class H(BaseHTTPRequestHandler):
                 slot, changes, oe, pk = body['slot'], body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None
                 cp = body.get('completion') or None
                 tr = body.get('trophies') or None    # 2026-12-10 Trial: trophies by name (engine/trophies.py)
-                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr))})
+                tt = body.get('tattoos') or None     # 2026-12-13 Trial: tattoos by name (Save Garage's tattoos.py)
+                return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt))})
             if path == '/api/completion':        # 2026-12-10 Trial: Save Garage's Completion tab reads a save (read only)
                 return self._send(200, completion_tab.read(_completion_raw(body.get('slot'))))
             if path == '/api/completion_again':  # the finished lines that would still change (read only)
@@ -7122,6 +7389,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, trophies_read(body.get('slot')))
             if path == '/api/pocket':            # 2026-12-08 Trial: Save Garage's pocket items (Adrenaline, Zombix ...), read only
                 return self._send(200, pocket_read(body.get('slot')))
+            if path == '/api/tattoos':           # 2026-12-13 Trial: Save Garage's tattoos, each character's by name, read only
+                return self._send(200, tattoos_read(body.get('slot')))
             if path == '/api/outfit_editor':     # 0.7.6 Trial: Save Garage's Outfit editor reads the outfit slots (read only)
                 return self._send(200, outfit_editor_read(body.get('slot')))
             if path == '/api/outfit_editor_check':   # 0.7.6 Trial: checks an outfit edit, nothing written
@@ -7216,6 +7485,12 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.1.0': [   # 2026-12-14, the owner about the Tattoo editor lm3dptfy sent (pull request 10): "we need it", "Yes add it"
+        ('New', 'Tattoo editor (Trial): add or take off tattoos by name, with pictures, for Lucia and Jason.'),
+        # the same day: "add this from save garage the bulletproof for the cars!", and a user's blue LAZER ("also fix this")
+        ('New', 'Bulletproof cars (Trial): in the Car Studio, for a new car or one you have. With Save Garage by NotHGM.'),
+        ('Fixed', 'The tattoo set: your character now wears the tattoos too, up to 17 at once.'),
+        ('Fixed', 'A jet with colors or parts of another vehicle may not be delivered. Save Doctor now finds it and puts it right.')],
     '1.0.9': [   # 2026-12-14, the owner: "paint and finish ... ride height not working ... plate number are not working ... fix it"
         ('Fixed', 'Short plates, like ABCDE, are now saved the way the game shows them. Type your plate again.'),
         ('Improved', 'Car Studio (Trial): finishes and ride height now show in 3D.')],

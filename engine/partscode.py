@@ -726,12 +726,13 @@ def build_code(b, pick):
     """2026-12-13, Car Studio 3D (Trial), /api/share_build_code: car_code of a car as it stands in the Car Studio now, with
     the picks that are not in the save yet. pick: the Car Studio's own text (ui/app.js studioPick), '<catalog id>|r=..|l=..|m=..'
     or '<id>|x=<a shared build>' for a new car, '<record key>|...' for a car of save b; alone without a pick. A typed plate (p)
-    is left out: a parts code has none. 'key' is None for a new car. Refuses as car_code does, and what the Car Studio
+    and Bulletproof (b, 1.1.0) are left out: a parts code has neither (armour is no slot of a shop; a whole car code,
+    sharecodes.car_code, carries it). 'key' is None for a new car. Refuses as car_code does, and what the Car Studio
     itself would not take (bad_request)."""
     if not isinstance(pick, str) or len(pick) > MAX_TEXT:
         raise _err('bad_request', 'pick')
     head, *opts = pick.split(nv.CUSTOM_SEP)
-    opts = [x for x in opts if not x.startswith('p=')]
+    opts = [x for x in opts if not x.startswith(('p=', 'b='))]
     text = nv.CUSTOM_SEP.join([head] + opts)
     car = new_car(head)
     if car is not None:

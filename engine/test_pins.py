@@ -126,7 +126,9 @@ NEW_MODULES = {
     # make the long outfit code with its encode_sg1, as before; vehiclecode.py: 1.57.0's standoutdata holds its new build
     # (the SGV1 writer still leaves it out), and the upgrades' words are no model's own body part, as in 1.57.0
     # 2026-12-13 Car Studio 3D: build_code (the code of a build not saved yet) and fits(also); only reads; reviewed
-    'partscode.py':'225018e496bc52252a2dbf658d41c310789778fbfe924d4c3b0aa6d4e42de1b5',
+    # 2026-12-14 Bulletproof (Trial): the code of a build leaves the Bulletproof choice out, as the typed plate (a parts code
+    # names no armour); test_car_armour, reviewed
+    'partscode.py':'66760c93388f9be99662bc8bd4e2734afbcf4317449a90f3e44b52986451b836',
     'sharefiles.py': 'b61629258a06d52041605cc87109a2185148c850cc580f0da0c8e0475b532b17',
     # 0.8.9 Trial: share codes (the owner, 2026-12-10). sharecodes.py reads pasted SG1/SGV1 codes and makes the code of an
     # outfit or car of the open save (writes nothing); vehiclecode.py is a modified part of Save Garage 1.56.0's
@@ -139,7 +141,11 @@ NEW_MODULES = {
     # (car). The checks a code goes through stay as they were. Same test file
     # 2026-12-12 Trial, in the owner's build only (merged_on): MERGED CARS. A car of its model with a few body parts of
     # other cars (made by merging in the game) keeps its pick; partsCheck.merged counts them. Same test files
-    'sharecodes.py': 'e646ec5bbed6a48d64840180244610ea9ea192b0f98b0eb46617829b61a6e357',
+    # 2026-12-14: the code of an aircraft with parts no build of it has gives no pick (neon_vehicles.air_foreign)
+    'sharecodes.py': '301b9ea5bd2cb0bf49316fb098e6921d74ab436981a2454d8a5dadddc30553ef',
+    # 2026-12-14 Trial: the armour parts of a bulletproof car (adapted from Save Garage 1.61.0, GPL-3.0): read and put, no save
+    # is touched here. Its own tests: engine/test_car_armour.py; reviewed three times
+    'car_armour.py': '10dadeb37437cfbfed82564f061e965381793f927871bfcc86162e920cf3f5b9',
     'vehiclecode.py': '0e5cc98b357fce8476891a56c7f4a971dfe7840b943ba9c39f16c78fdf39bd1c',
     # 2026-12-10 Trial, in the owner's build only: Play as Mandy. play_as.py writes the look into Lucia's entry of
     # PlayerAppearance and checks the result before it returns it; play_as_looks.py is its data (tools/gen_play_as.py

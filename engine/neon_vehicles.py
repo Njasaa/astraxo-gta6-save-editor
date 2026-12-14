@@ -49,6 +49,7 @@ Nothing here changes money.py.
 """
 import hashlib, json, os, re, struct, sys, zlib
 
+import car_armour
 import car_parts
 import money
 from money import SaveError, joaat
@@ -2193,16 +2194,24 @@ def pick_entry(i):
     o = {}
     for x in opts:
         k, eq, v = x.partition('=')
-        if not eq or k in o or k not in ('r', 'l', 'p', 'm', 'x'):
+        if not eq or k in o or k not in ('r', 'l', 'p', 'm', 'x', 'b'):
             return None
         o[k] = v
     if 'x' in o:                                  # 2026-12-07: a saved look, the whole parts list of a car from a save
         look = look_parts(o['x'])
-        if look is None or len(o) != 1:
+        if look is None or set(o) - {'x', 'b'}:      # 1.1.0: Bulletproof goes with a saved look too
             return None
         # review 2: the rule of every road car holds for a look too: the Stockade gets its known wheel, a list without one is
         # refused (no_wheels, with the car's name)
-        e = dict(m, build=dict(m['build'], parts=_with_rim(m.get('base') or m['id'], look), sure=False), custom={'look': True}, pick=i)
+        parts, custom = _with_rim(m.get('base') or m['id'], look), {'look': True}
+        if 'b' in o:
+            # 0 too: the shared build may have armour; a one-off shared under its model's id keeps its own factory armour
+            parts, custom['armour'] = _armoured(m, parts, o['b'], own=True, factory=_closest_build(m, parts)), o['b']
+            if parts is None:
+                return None
+        e = dict(m, build=dict(m['build'], parts=parts, sure=False), custom=custom, pick=i)
+        if air_foreign(m['hash'], look):              # 1.1.0: an aircraft with another vehicle's or colour's parts never comes
+            return dict(e, refused='aircraft_parts')
         return dict(e, refused='no_wheels') if _no_wheel(e) else e
     b = m['build']
     got = _choices(b['parts'], m.get('base') or m['id'], o)
@@ -2219,7 +2228,122 @@ def pick_entry(i):
         custom['plate'] = plate.decode('ascii')
         if why:
             custom['plateTrial'] = why
+    if 'b' in o:                                  # 1.1.0: Bulletproof (car_armour)
+        parts, custom['armour'] = _armoured(m, parts, o['b']), o['b']
+        if parts is None:
+            return None
     return dict(m, build=dict(b, parts=parts, sure=False), custom=custom, pick=i)
+
+
+# ---------------- bulletproof and aircraft (1.1.0, 2026-12-14) ----------------
+# classes with no glass and no body round the driver, and three vehicles that are no car (car_armour)
+NO_ARMOUR_CLASS = ('boat', 'bicycle', 'motorcycle', 'plane', 'helicopter')
+NO_ARMOUR = ('apc', 'rhino', 'mobilityscooter')
+
+
+def armour_can(m):
+    """True when catalog entry m can be made bulletproof: a road car with wheels (every armoured build of the game is one)."""
+    if not m or (m.get('build') or {}).get('air') or (m.get('base') or m.get('id')) in NO_ARMOUR:
+        return False
+    kind = CLASS_MAP.get(m.get('base_class'), 'other') if m.get('unique_of') else _cls(m)
+    return kind not in NO_ARMOUR_CLASS and _wheel(m['build']['parts']) is not None
+
+
+def _armoured(m, parts, v, own=False, factory=None):
+    """`parts` of a car of entry m with the Bulletproof choice v ('1' or '2'; '0', back to the factory's, only for an owned
+    car or a shared build), or None when it does not check. factory: its own build's parts (_factory_of), else entry m's."""
+    if v not in (('0', '1', '2') if own else ('1', '2')) or not armour_can(m):
+        return None
+    return car_armour.put(parts, int(v), m['build']['parts'] if factory is None else factory)
+
+
+def _factory_of(rec, preset):
+    """(entry, its factory part list) of an owned car for Bulletproof. The row's preset says which build it is; a car whose row
+    has none (preset 0: a Gauntlet one-off read as the plain Gauntlet, whose own window armour Off would take) is the build of
+    its model that differs least from what it wears. The Elegy's widebody (a model of its own no list can add) is an Elegy."""
+    cat = catalog_data()
+    e = _version_of(rec, preset)
+    if e is None:
+        x = car_parts.load(_base())['extra'].get(rec['model'])
+        e = cat['offer'].get(x['base']) if x is not None else None
+        return e, (e or {'build': {'parts': ()}})['build']['parts']
+    if preset and _preset_is(e, preset):
+        return e, e['build']['parts']
+    return e, _closest_build(e, _parts_of(rec['blob']) or ())
+
+
+def _closest_build(e, parts):
+    """The part list of the build of entry e's model that differs least from `parts` (armour aside); e's own on a tie."""
+    bare = lambda ps: {p & 0xffffffff for p in ps} - car_armour.WORDS
+    have = bare(parts)
+    builds = [e['build']['parts']] + [m['build']['parts'] for m in catalog_data()['offer'].values() if m['hash'] == e['hash']] \
+        + [x['parts'] for (h, _), x in looks_data()['looks'].items() if h == e['hash']]
+    return min(builds, key=lambda ps: len(have ^ bare(ps)))
+
+
+# 2026-12-14 (stormfinder09 on Discord: a P-996 LAZER added stock came; after its colour was changed the app said "we
+# couldn't deliver your vehicle", and his other cars got stuck until he reloaded). An aircraft is called under a borrowed
+# road car's name and only its record says what comes. In the 385 saves on the owner's PC every aircraft on the phone list
+# holds its own build's parts and nothing else (52 rows of 4 models). So a whole parts list for an aircraft may hold only
+# words the game's own builds of that model have; another colour's paint words are none of them. The two words the game
+# itself put on an aircraft it delivered or parked there are known by model.
+AIR_GAME_WORDS = {'polmav': (0x63cbd1d8,), 'mallard': (0x05c29383,)}
+_AIR_WORDS = {}
+_CAR_WORDS = set()
+
+
+def air_other(model, parts):
+    """The words of air_foreign(model, parts) that are known parts of another vehicle. For an aircraft that is or was out (the
+    game wrote its record: all nine sections), where a word no list knows can be one the game itself put there, as the two of
+    AIR_GAME_WORDS are."""
+    bad = air_foreign(model, parts)
+    if bad and not _CAR_WORDS:
+        cat, rd = catalog_data(), rims_data()
+        for m in cat['offer'].values():
+            _CAR_WORDS.update(p & 0xffffffff for p in m['build']['parts'])
+        for x in looks_data()['looks'].values():
+            _CAR_WORDS.update(p & 0xffffffff for p in x['parts'])
+        for ps, _ in looks_data()['stock'].values():
+            _CAR_WORDS.update(p & 0xffffffff for p in ps)
+        _CAR_WORDS.update(rd['rims'])
+        for i in rd['liveries']:
+            _CAR_WORDS.update(rd['liveries'][i])
+        for slots in rd['mods'].values():
+            for opts in slots.values():
+                _CAR_WORDS.update(opts)
+    return [w for w in bad if w & 0xffffffff in _CAR_WORDS]
+
+
+def is_air(model):
+    """True for the model hash of an aircraft of the catalog (one called under a borrowed name)."""
+    return any(m['hash'] == model and m['build'].get('air') for m in catalog_data()['offer'].values())
+
+
+def air_foreign(model, parts):
+    """The words of `parts` that are no part of any build the lists have of aircraft `model` (hash): [] for a sound one, and
+    for a model that is no aircraft."""
+    if not is_air(model):
+        return []
+    if model not in _AIR_WORDS:
+        cat, rd, cp = catalog_data(), rims_data(), car_parts.load(_base())
+        own = set(TRACKER_PARTS) | {0x499debec, 0x6cfddd3e}      # Save Garage 1.54.0: the aircraft's and the military tracker
+        ids = {m.get('base') or m['id'] for m in cat['offer'].values() if m['hash'] == model}
+        for m in cat['offer'].values():
+            if m['hash'] == model:
+                own.update(p & 0xffffffff for p in m['build']['parts'])
+        for (h, _), x in looks_data()['looks'].items():
+            if h == model:
+                own.update(p & 0xffffffff for p in x['parts'])
+        for i in ids:
+            own.update((looks_data()['stock'].get(i) or ((), None))[0])
+            own.update(rd['liveries'].get(i, ()))
+            own.update(AIR_GAME_WORDS.get(i, ()))
+            mine = rd['mods'].get(i, {})
+            for s in mine:
+                own.update(mine[s])
+                own.update(car_parts.members(cp, mine, s))
+        _AIR_WORDS[model] = frozenset(own)
+    return [p for p in parts if (p & 0xffffffff) not in _AIR_WORDS[model]]
 
 
 _CARS = {}
@@ -2293,6 +2417,7 @@ def studio_info(m):
             'paintsOk': ['%08x' % p for p in paints if p in proof.get(car_parts.LIVERY, ())],
             'paintNames': {'%08x' % p: cp['paint_names'][p] for p in paints if p in cp['paint_names']},
             'plate': {'ok': plate_ok, 'why': plate_no},
+            'armour': dict(car_armour.read(m['build']['parts']), can=armour_can(m)),      # 1.1.0 Bulletproof
             'mods': mods, 'car': {'pic': pic, 'w': cd['w'].get(pic) or [48, 78], 'b': cd['b'].get(pic) or [10, 20, 90, 80],
                                   'w2': cd['w2'].get(pic) or [90, 60], 'd': cd['d'].get(pic) or 12,
                                   'body': pic in cd['body'], 'rf': cd['rf'].get(pic), 'rr': cd['rr'].get(pic),
@@ -3457,13 +3582,14 @@ def own_copies(st, m):
                     'rim': _wheel(parts),
                     'paint': next(('%08x' % p for p in parts if p in lv), None),
                     'mods': {s: '%08x' % next(p for p in parts if p in opts) for s, opts in sorted(slots.items()) if any(p in opts for p in parts)},
+                    'armour': car_armour.read(parts),      # 1.1.0 Bulletproof: what the car has now
                     # 2026-12-13 Car Studio 3D: every part word on it, 8 hex digits each in one text (ui/car3d.js draws the car with them)
                     'w': ''.join('%08x' % (p & 0xFFFFFFFF) for p in parts)})
     return out
 
 
 def tune_entry(t):
-    """(record key, {r, l, m, p} raw values) of tune string t, or None when its form does not check."""
+    """(record key, {r, l, m, p, x, b} raw values) of tune string t, or None when its form does not check."""
     if not isinstance(t, str):
         return None
     key, *opts = t.split(CUSTOM_SEP)
@@ -3473,10 +3599,10 @@ def tune_entry(t):
     o = {}
     for x in opts:
         a, eq, v = x.partition('=')
-        if not eq or a in o or a not in ('r', 'l', 'p', 'm', 'x'):
+        if not eq or a in o or a not in ('r', 'l', 'p', 'm', 'x', 'b'):
             return None
         o[a] = v
-    if 'x' in o and len(o) != 1:
+    if 'x' in o and set(o) - {'x', 'b'}:
         return None
     return k, o
 
@@ -3674,6 +3800,14 @@ def _tune_cars(inv_txt, veh_txt, tunes, leaving=()):
         parts, what = got
         if what.get('look') and _wheel_less(mid, parts):        # review 2: no car without a wheel by a look
             raise _named(SaveError('no_wheels'), car)
+        if what.get('look') and air_foreign(rec['model'], parts):      # 1.1.0: see air_foreign
+            raise _named(SaveError('aircraft_parts'), car)
+        if 'b' in o:                              # 1.1.0: Bulletproof (car_armour); 0 goes back to the factory's armour
+            e, factory = _factory_of(rec, _row_preset(st, rs[0]))
+            parts = _armoured(e, parts, o['b'], own=True, factory=factory)
+            if parts is None:
+                raise _named(SaveError('not_in_catalog'), car)
+            what['armour'] = int(o['b'])
         chosen = what.pop('slots', {})
         plate = None
         if 'p' in o:

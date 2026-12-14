@@ -122,7 +122,7 @@ def main():
     try:
         # ---------------------------------------------------------------------------------------- A policy
         print('A. policy', flush=True)
-        check(app.VERSION == '1.0.9', 'VERSION is 1.0.9')
+        check(app.VERSION == '1.1.0', 'VERSION is 1.1.0')
         on_disk = json.loads(app.tested_path().read_text('utf-8'))
         check(not any(on_disk['release'].values()) and on_disk['trials_for_users'] is False and on_disk['items'] == {'rule': 'new', 'max': 5832}
               and on_disk['preset_kinds'] == [] and on_disk['body_sets'] is False
@@ -182,7 +182,7 @@ def main():
         rows = st['slots'][0]['items']
         kinds = {i['kind'] for i in rows}
         check(NEW <= kinds, 'Test mode: the rows of the new kinds (read again under the new policy)', kinds & NEW)
-        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '1.0.9'
+        check(st['catalog']['ok'] and st['catalog']['version'] and st['catalog']['vehicles'] == 194 and st['version'] == '1.1.0'
               and 'policySig' not in st['slots'][0], 'state: catalog summary, version; no policySig', st['catalog'])
         pr = next(i for i in rows if i['kind'] == 'presets' and i['inv'] == 0)
         check(pr['free'] == sum(pr['freeByKind'].values()) and pr['max'] == pr['value'] + pr['free'], 'presets row: free counts both kinds in Test mode', pr)
@@ -229,7 +229,8 @@ def main():
             check(len(v['items']) == 472 and sum('_so_' in x['id'] for x in v['items']) == 92 and sum('_u_' in x['id'] for x in v['items']) == 149 and all(set(x) == VK for x in v['items'])
                   and sum(1 for x in v['items'] if x['police']) == 18 and all((x['sub'] is not None) == (x['cls'] == 'police') for x in v['items'])
                   # 'own' (2026-12-03): the owned copies the Car Studio can change, only on an owned car, in their shape
-                  and all(isinstance(x['own'], list) and (x['owned'] or not x['own']) and all(set(o) == {'k', 'plate', 'plateWhy', 'plateTrial', 'rim', 'paint', 'mods', 'w'} for o in x['own']) for x in v['items']) and v['phone']['released'] and v['phone']['rule'] == 'rows',
+                  and all(isinstance(x['own'], list) and (x['owned'] or not x['own']) and all(set(o) == {'k', 'plate', 'plateWhy', 'plateTrial', 'rim', 'paint', 'mods', 'w', 'armour'}   # 1.1.0: 'armour', Bulletproof
+                          and set(o['armour']) == {'glass', 'tyres', 'body', 'weak', 'level', 'ok'} for o in x['own']) for x in v['items']) and v['phone']['released'] and v['phone']['rule'] == 'rows',
                   'vehicles, released for users: 472 cars (0.8.9: 213 + 72 looks + 149 unique + 18 police and emergency configurations + 20 standouts (0.8.4); twins once, 0.6.5: the 6 police builds the game deletes are withheld) in the contract\'s shape (0.4.0-police: + the tempesta and 2 police '
                   'versions)', len(v['items']))
             gn = {x['id']: (x['game'], x['ver']) for x in v['items']}

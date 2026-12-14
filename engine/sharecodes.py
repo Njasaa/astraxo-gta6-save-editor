@@ -446,7 +446,8 @@ def _vehicle_info(car, code):
     plate_words = sum(1 for w in words if w in nv.PLATE_TEXT_WORDS)
     # the writer leaves every plate text word out, so a code made of nothing else would give a car with no parts at all (no
     # other pick can do that: builds and saved looks come from real cars): no pick, look_refused (review 2026-12-11)
-    ok = why is None and len(words) > plate_words and nv.look_parts(parts) is not None and nv.pick_entry(pick) is not None
+    ok = why is None and len(words) > plate_words and nv.look_parts(parts) is not None and nv.pick_entry(pick) is not None \
+        and not nv.air_foreign(mh, words)         # 1.1.0: an aircraft in another colour never comes (look_refused)
     # the parts of a pasted car (the docstring, _parts_check): body parts of other cars that are not a merged car's, or no
     # car of this model at all -> no pick. Not for a ready build of ours (the lead, 2026-12-11, on the N.O.O.S.E Comet: "leave it as it is
     # for now")

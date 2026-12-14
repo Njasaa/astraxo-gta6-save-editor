@@ -58,6 +58,13 @@ What it looks for, and the evidence (research on the 283 distinct saves on the o
     rows, 7 of Lucia's pieces at 0), no game-written save. Only garments this editor's wardrobe offers count
     (neon_variants._garments: never a piercing, phone item or the game's default pieces); luxury watches (their own
     check, 2.) and story clothes (1.) are left to their checks. Only state 0 is raised; other states stay.
+ 7. An aircraft the game may not deliver (kind 'aircraft', a problem; fix: its own build again; 1.1.0, 2026-12-14,
+    stormfinder09 on Discord: a P-996 LAZER on the phone list came stock; after its colour was changed, "we couldn't
+    deliver your vehicle", and his other cars got stuck until he reloaded). Our reading, his save was not seen: an
+    aircraft on the phone list that holds parts no build of its model has (nv.air_foreign). When it is or was out (the
+    game then writes all nine sections of its record, and may add words of its own), only known parts of another vehicle
+    count (nv.air_other), and it is left out of Fix all. The 57 aircraft in the 391 saves on the owner's PC have none. The fix writes the part list this
+    editor adds that aircraft with; every other section of its record stays.
 
 "Stuck on a mission?" (STUCK) puts the same findings under the mission or situation they can block.
 Our own code; only the facts above were taken from Save Garage (credited in NOTICE.md)."""
@@ -165,7 +172,7 @@ class DoctorError(M.SaveError):
     pass
 
 
-ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|size|variants|broken:[a-z]+:\d+)\Z')   # scan()'s finding ids
+ID_FORM = re.compile(r'(story:[a-z0-9]+:[01]|watch:[01]|hidden:[01]|tracker:(g\d+|[0-9a-f]{8})|wheels:[0-9a-f]{8}|aircraft:[0-9a-f]{8}|size|variants|broken:[a-z]+:\d+)\Z')   # scan()'s finding ids
 
 
 def need(n):
@@ -423,8 +430,45 @@ def _wheels(st):
     return out, plans
 
 
+def _aircraft(st):
+    """7. in the docstring: (findings, plans for _rewheel). 'why' 'shared' / 'other_build': listed, no automatic fix."""
+    if st.get('why') == 'layout' or not st.get('cols'):
+        return [], {}
+    where = nv._where(st['invs'][0], st)
+    out, plans = [], {}
+    for r in range(st['rows']):
+        key = st['row_keys'][r]
+        rec = st['by_key'].get(key) if key else None
+        if rec is None or not nv._tunable(rec, {key}) or where[r][0] not in ('personal', 'pool'):
+            continue
+        parts = nv._parts_of(rec['blob'])
+        # one that is or was out: only known parts of another vehicle count (nv.air_other), and as the game may have changed it
+        # there itself, it has its own Fix button and no place in Fix all
+        home = rec['layout'] in nv.REC_LAYOUTS
+        bad = nv.air_foreign if home else nv.air_other
+        if not parts or not bad(rec['model'], parts):
+            continue
+        e = nv._version_of(rec, nv._row_preset(st, r))
+        b = (e or {}).get('build') or {}
+        new = nv._no_plate_words([p for p in b.get('parts') or () if p != nv.OMITTED_PART])
+        if new:                                   # a word the game itself puts on this model stays
+            new = new + [p for p in parts if p & 0xffffffff in nv.AIR_GAME_WORDS.get(nv._model_id(rec['model']), ()) and p not in new]
+        why = None
+        if sum(1 for k in st['row_keys'] if k == key) != 1 or sum(1 for x in st['recs'] if x['key'] == key) != 1:
+            why = 'shared'
+        elif not new or rec['spec'] != b.get('spec'):
+            why = 'other_build'
+        pid = 'aircraft:%08x' % key
+        out.append({'id': pid, 'kind': 'aircraft', 'level': 'problem', 'who': None, 'car': nv._name(e) if e else None,
+                    'carId': (e or {}).get('id'), 'where': where[r][0],
+                    'fix': why is None, 'auto': why is None and home, 'why': why})
+        if why is None:
+            plans[pid] = {'key': key, 'parts': new}
+    return out, plans
+
+
 def _rewheel(inv_txt, veh_txt, plans):
-    """Give each planned car's record its planned part list (the catalog build and its own tracker parts, see _wheels;
+    """Give each planned car's record its planned part list (the catalog build and its own tracker parts, see _wheels and _aircraft;
     length and CRC follow, every other section of the record and every other record as it was). Checked."""
     st = nv._state(inv_txt, veh_txt)
     if st['why'] == 'layout':
@@ -551,6 +595,9 @@ def _read(b, room=None):
         wheels, wplans = _wheels(st)
         problems += wheels
         plans.update(wplans)
+        air, aplans = _aircraft(st)
+        problems += air
+        plans.update(aplans)
     except M.SaveError:
         pass
     plans.update(bplans)
@@ -589,7 +636,7 @@ def _read(b, room=None):
         stuck.append({'key': k, 'kind': s['kind'], 'name': MISSION[k][1] if k in MISSION else None,
                       'done': missions.get(k), 'ids': ids})
     order = {'problem': 0, 'tip': 1}
-    problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'wheels', 'story', 'hidden', 'variants', 'tracker', 'watch').index(p['kind'])))
+    problems.sort(key=lambda p: (order[p['level']], ('broken', 'size', 'aircraft', 'wheels', 'story', 'hidden', 'variants', 'tracker', 'watch').index(p['kind'])))
     count, tips = sum(1 for p in problems if p['level'] == 'problem'), sum(1 for p in problems if p['level'] == 'tip')
     checks = [{'key': k, 'n': sum(1 for p in problems if p['kind'] in kinds),
                'bad': sum(1 for p in problems if p['kind'] in kinds and p['level'] == 'problem')} for k, kinds in CHECKS
@@ -613,7 +660,7 @@ def _score(problems):
 
 
 # What the report lists as checked, each with the finding kinds it covers (the page names them).
-CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('wardrobe', ('hidden',)), ('variants', ('variants',)), ('cars', ('tracker',)),
+CHECKS = (('structure', ('broken',)), ('story', ('story',)), ('wardrobe', ('hidden',)), ('variants', ('variants',)), ('cars', ('tracker', 'aircraft')),
           ('wheels', ('wheels',)), ('watch', ('watch',)), ('size', ('size',)))
 
 
@@ -827,7 +874,7 @@ def fix(b, ids, room=None):
     veh = secs[i_veh]
     if cars:
         txt, veh = _untrack(txt, veh, cars)
-    wheels = [plans[p['id']] for p in todo if p['kind'] == 'wheels']
+    wheels = [plans[p['id']] for p in todo if p['kind'] in ('wheels', 'aircraft')]
     if wheels:
         veh = _rewheel(txt, veh, wheels)
     shown = set()
@@ -860,7 +907,7 @@ def fix(b, ids, room=None):
         if q is None:
             continue
         # still listed: only a clothing finding may stay, holding exactly the pieces that were kept (worn, in an outfit)
-        if p['kind'] in ('tracker', 'wheels', 'broken', 'hidden', 'variants') or q['take'] or q['n'] != p['kept']:
+        if p['kind'] in ('tracker', 'wheels', 'aircraft', 'broken', 'hidden', 'variants') or q['take'] or q['n'] != p['kept']:
             raise DoctorError('verify_failed')
     before = {p['id'] for p in res['problems']}
     if any(p['id'] not in before for p in again['problems']):
@@ -869,8 +916,8 @@ def fix(b, ids, room=None):
         if p['kind'] == 'tracker':
             log.append({'what': 'doctor', 'kind': 'tracker', 'id': p['id'], 'car': p['car'], 'words': p['words'],
                         'rows': p['rows'], 'trial': True})
-        elif p['kind'] == 'wheels':
-            log.append({'what': 'doctor', 'kind': 'wheels', 'id': p['id'], 'car': p['car'], 'trial': True})
+        elif p['kind'] in ('wheels', 'aircraft'):
+            log.append({'what': 'doctor', 'kind': p['kind'], 'id': p['id'], 'car': p['car'], 'trial': True})
         elif p['kind'] == 'broken':
             log.append({'what': 'doctor', 'kind': 'broken', 'id': p['id'], 'part': p['what'], 'inv': p['inv'], 'n': p['n'],
                         'trial': True})

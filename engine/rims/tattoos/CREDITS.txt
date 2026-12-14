@@ -1,0 +1,13 @@
+Tattoo pictures in this folder: from Game8's "List of All Tattoos" for GTA 6 (https://game8.co/games/GTA-6/archives/640512),
+(c) Game8 / Game8 Inc. The tattoos they show are Grand Theft Auto VI content, (c) Rockstar Games / Take-Two Interactive.
+Used in the AstraXO GTA VI Save Editor with Game8's permission, given to the contributor on 2026-12-13 by Game8 staff (on
+Discord), on the terms that each picture is shown with "via Game8.co" and that the page where the pictures show links directly
+to Game8's tattoo page (the Tattoo editor does both; also About & credits and NOTICE.md). They are NOT covered by this project's GPL licence and may not be reused elsewhere
+without Game8's permission.
+
+Fetched 2026-12-13: each picture of that list whose character and name (with its style: Colored, Shaded or Outline) match a
+tattoo of the parlours' stock (engine/sgx/tattoodata.py), 588 of Game8's 596; 6 matched past a typo in Game8's name (Batle
+Royale, Feline Warrios, Mempo & Katanas, Nails (Outine), Si Vis Pace, Para Bellum, Staked Skulls) and 4 by hand (Jason's
+Hammerhead (Colored/Outline/Shaded) are his Hammerhead Shark, his Anchor is Anchor (Colored)). Each one made a 160 px WebP
+(quality 80) and named by the tattoo's item id. engine/rims/tattoos.json names every file with its sha256, and gives each
+tattoo's place on the body as Game8 lists it (the game's files store none; Game8's Torso is one group, chest and stomach).

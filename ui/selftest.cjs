@@ -437,6 +437,34 @@ async function carReviewChecks() {
     const valiant = p.A('.vf-row').filter(r=>deep(r.querySelector('b')).includes('Valiant Tempesta'));
     check(valiant.length === 2 && deep(valiant[0]) !== deep(valiant[1]) && valiant.some(r=>deep(r).includes(p.EN.vfPoliceNoBar)),'Two versions with one name say what each one is');
     check(deep(valiant.find(r=>!deep(r).includes(p.EN.vfPoliceNoBar)).querySelector('.vf-cap')).includes(p.EN.vfPhotoNormal) && deep(valiant.find(r=>deep(r).includes(p.EN.vfPoliceNoBar)).querySelector('.vf-cap')).includes(p.EN.vfPhotoPolice),'A shared photo says whose it is: the normal car, the police car'); });
+  // 1.1.0 Bulletproof (Trial, from Save Garage 1.61.0 by NotHGM): its own tab, only on a car the engine says can have it
+  { const arm = (level, more = {}) => ({glass:level > 0,tyres:level > 0,body:level > 0,weak:false,level,ok:true,...more}), TAB = '[data-action="studioTab"][data-tab="armour"]';
+    await part('1.1.0 bulletproof', async() => { const p = await open(({of}) => { of('tempesta').studio.armour = {...arm(0),can:true}; of('emerus').studio.armour = {...arm(0),can:true}; of('emerus').own[0].armour = arm(0,{glass:true,tyres:true,weak:true}); of('emerus').own[1].armour = arm(1); });
+      const on = () => p.A('.st-arm').filter(x=>x.attrs['aria-pressed'] === 'true').map(x=>x.attrs['data-v']).join(), body = () => deep(p.Q('.st-body')), done = () => p.click('[data-action="studioDone"]');
+      await p.add('tempesta'); await p.studio('[data-action="studioOpen"][data-id="tempesta"]','armour');
+      check(p.A('.st-arm').map(x=>x.attrs['data-v']).join() === '0,1,2' && on() === '0' && p.A('.st-arm').map(x=>!!x.querySelector('.trial-chip')).join() === 'false,true,true' && body().includes(p.EN.stArmBy) && p.EN.stArmBy.includes('Save Garage by NotHGM') && body().includes(p.EN.stArmNote),'Bulletproof: Off, Bulletproof and Max, Off is what a new car has, the other two are Trials, Save Garage and its testers are named');
+      await p.click('#st-arm-2'); check(on() === '2' && p.Q(TAB).querySelector('.st-dot') && deep(p.Q('.st-side')).includes(p.EN.stArmMax),'A click picks it: the tab has its dot and Your build names it');
+      await p.click('#st-arm-0'); check(on() === '0' && !p.Q(TAB).querySelector('.st-dot'),'Off takes the pick back');
+      await p.click('#st-arm-1'); await done();
+      await p.studio('[data-action="studioOpen"][data-own="000000aa"]','armour');
+      check(body().includes(p.EN.stArmGlass) && body().includes(p.EN.stArmTyres) && body().includes(p.EN.stArmWeak) && on() === '0','A car of your own with factory armor says what it has already'); await p.click('#st-arm-1'); await done();
+      await p.studio('[data-action="studioOpen"][data-own="000000bb"]','armour'); check(on() === '1','A car that is bulletproof already shows it'); await p.click('#st-arm-0'); check(p.Q(TAB).querySelector('.st-dot') && deep(p.Q('.st-side')).includes(`${p.EN.stArmour}: ${p.EN.stArmOff}`),'and it can be taken off again'); await done();
+      check(deep(p.Q('#review-list')).includes(`Tempesta (${p.EN.stArmOn})`) && deep(p.Q('#review-list')).includes('Trial'),'Review names the pick and marks it a Trial', deep(p.Q('#review-list')).slice(0, 600));
+      const ch = (await p.prepare()).filter(c=>c.src === 'phone'), all = k => ch.flatMap(c=>c[k] || []).sort().join();
+      check(all('pick') === 'tempesta|b=1' && all('tune') === '000000aa|b=1,000000bb|b=0','Prepare sends b=1 for a new car, b=1 and b=0 for your own', JSON.stringify(ch)); });
+    // review 2: a shared build that is bulletproof shows it, and Off takes it away on a new car too
+    await part('1.1.0 bulletproof shared build', async() => { const x = '0000000ab8f23806814a5969701436fdf9951ee206f8b9a9';
+      const src = fs.readFileSync(path.join(here,'app.js'),'utf8'), a = src.indexOf('  const ARM_WORDS = '), of = new Function(src.slice(a, src.indexOf('  const armourNow = ', a)) + '; return armourOf;')();
+      check(JSON.stringify(of(x)) === JSON.stringify({glass:true,tyres:true,body:true,weak:false,level:2,ok:true}) && of(x.slice(0, 24) + 'f9951ee2').level === 1 && of('cdfb47ab').weak && of('06f8b9a9').weak && of('0000000a').level === 0 && !of('814a5969701436fd').ok && !of('cdfb47abdb37e224').ok && !of('b8f23806b8f23806').ok && of('814a5969').ok,'A shared build is read for its armor as the engine reads one'); });
+    await part('1.1.0 no bulletproof', async() => { const p = await open(({of}) => { of('tempesta').studio.armour = {...arm(0),can:false}; of('emerus').studio.armour = {...arm(0,{ok:false}),can:true}; });
+      await p.add('tempesta'); await p.click('[data-action="studioOpen"][data-id="tempesta"]'); check(p.A('.st-tab').length > 2 && !p.Q(TAB),'A vehicle that cannot have it has no Bulletproof tab'); await p.click('[data-action="studioDone"]');
+      await p.click('[data-action="studioOpen"][data-own="000000aa"]'); check(p.Q('[data-action="studioTab"][data-tab="plate"]') && !p.Q(TAB),'nor has a car with armor parts the editor cannot read'); });
+    await part('1.1.0 bulletproof words', async() => { const C = createHarness().sandbox, EN = C.UI_COPY.en, keys = ['stArmour','stArmIntro','stArmOff','stArmOffD','stArmOn','stArmOnD','stArmMax','stArmMaxD','stArmNow','stArmHas','stArmGlass','stArmTyres','stArmWeak','stArmNote','stArmBy','stAirColour','docAirT','docAirD','docDo_aircraft'];
+      for (const lang of Object.keys(C.UI_LANGUAGES)) { const T = C.UI_COPY[lang]; check(keys.every(k=>T[k] && (lang === 'en' || k === 'stArmMax' || T[k] !== EN[k])) && T.stArmBy.includes('NotHGM') && T.stArmHas.includes('{list}') && T.docAirT.includes('{car}') && T.errors.save_aircraft_parts && (lang === 'en' || T.errors.save_aircraft_parts !== EN.errors.save_aircraft_parts),`${lang}: Bulletproof and the aircraft lines have their own words`, keys.filter(k=>!T[k] || (lang !== 'en' && T[k] === EN[k])).join()); } });
+    // a user on Discord, 2026-12-14: a LAZER in another colour was not delivered
+    await part('1.1.0 aircraft colour', async() => { const p = await open(({of}) => { of('tempesta').air = 'plane'; }); await p.add('tempesta'); await p.click('[data-action="studioOpen"][data-id="tempesta"]');
+      check(deep(p.Q('.st-cols-note')).includes(p.EN.stAirColour) && !p.A('.st-col').length && !p.A('[data-action="studioCol"]').length,'An aircraft has no colours to try: it keeps its own, and the Studio says why');
+      const q = await open(); await q.add('tempesta'); await q.click('[data-action="studioOpen"][data-id="tempesta"]'); check(q.A('[data-action="studioCol"]').length > 3 && deep(q.Q('.st-cols-note')).includes('not saved'),'A car keeps its preview colours'); }); }
   await part('13 plate unproven', async() => { const p = await open(({of}) => { of('tempesta').studio.plate = {ok:true,why:'plate_unproven'}; }); await p.add('tempesta'); await p.studio('[data-action="studioOpen"][data-id="tempesta"]');
     check(p.Q('#studio-plate') && deep(p.Q('.st-plate-trial')).includes('No save here holds this car with a typed plate yet. The text you type is kept; the plate design and frame come from similar cars. Not tested on a PS5 yet.'),'A new car whose plate parts come from cars like it (plate_unproven): the plate tab says so, a Trial');
     const q = await open(); await q.add('tempesta'); await q.studio('[data-action="studioOpen"][data-id="tempesta"]');
@@ -774,6 +802,9 @@ async function explorePackChecks() {
   check(EN.errors.save_explore_locked === 'WAiNK scans are locked for this save: finish the story and collect Wyman’s 5 cars first. Nothing was changed.' && EN.errors.save_explore_failed === 'A Trial feature could not be applied to this save. Nothing was changed.','Exploration pack error texts in English, as written');
   // About & credits names Whiteshark
   h.scenario('about');
+  // 2026-12-14 the Tattoo editor names who wrote it, Save Garage and Game8 (the pictures themselves carry no label: the owner, 2026-12-03)
+  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Tattoo editor (Trial)') && a.includes('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0') && a.includes('used with their permission and shown with “via Game8.co”: they are not under the GPL') && a.includes('via Game8'),'About & credits names lm3dptfy, Save Garage and Game8 for the Tattoo editor'); }
+  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Bulletproof cars (Trial)') && a.includes('Save Garage 1.61.0 by NotHGM') && ['RH-J3','LeeXDA21','KillerBoy001'].every(n=>a.includes(n)) && a.includes('github.com/NotHGM/save-garage/issues/370'),'About & credits names Save Garage, NotHGM and the players who tested the bulletproof cars'); }
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Exploration pack (Trial)') && a.includes('written by Whiteshark (github.com/whiteshark-1975), GPL-3.0, and adapted for this editor (engine/contrib)'),'About & credits names Whiteshark for the Exploration pack'); }
   // real transport (memory only): Prepare sends Unique cars as the usual 0 -> 1 row change
   const real = createHarness(false); await flush();
@@ -3496,6 +3527,11 @@ async function doctorChecks() {
   check(deep(cards[2]).includes(tv(EN.docTrackT,{car:'Dinka Chavos XS'})) && deep(cards[2]).includes('NE 15th Street Garage') && cards[2].querySelector('[data-action="docFix"]'),
     'Demo: the tracker card names the car and its garage, with Fix');
   check(!cards[3].querySelector('[data-action="docFix"]') && deep(cards[3]).includes(EN.docTrackPark), 'Demo: a car not parked in a garage has no Fix, it says park it first');
+  // 1.1.0: an aircraft in a colour or with parts it never has in the game
+  { const r = createHarness(), base = r.sandbox.SaveDemo, air = {id:'aircraft:817c87a6',kind:'aircraft',level:'problem',who:null,car:'Hauners P-996 LAZER',carId:'lazer',where:'phone',fix:true,auto:true,why:null};
+    r.sandbox.SaveDemo = {...base, create:id => { const f = base.create(id); if (id === 'doctor') f.doctor.data.problems.unshift(air); return f; }}; r.scenario('doctor');
+    const c = r.root.querySelectorAll('.doc-card').find(x=>deep(x).includes('LAZER'));
+    check(c && deep(c).includes(tv(EN.docAirT,{car:'Hauners P-996 LAZER'})) && deep(c).includes(EN.docAirD) && deep(c.querySelector('.doc-more')).includes(EN.docDo_aircraft) && c.querySelector('[data-action="docFix"]'), 'Save Doctor: an aircraft the game cannot deliver is named, says why, and Fix puts its own build back'); }
   check(cards[4].querySelector('[data-action="docFix"]')?.textContent === EN.docTakeOut && deep(cards[4]).includes(tv(EN.docWatchT,{who:'Jason',n:3})), 'Demo: the watch tip says Take them out');
   // 3. Stuck on a mission?
   const chips = h.root.querySelectorAll('.doc-chip');
@@ -6472,7 +6508,91 @@ async function catalogChecks() {
   check(!q('#unlocks-picked') && !newRows().length && scCount() === '35/40' && addBtn() && label(addBtn()).includes('5 free'),'Undo all: the phone list picks go too (room 5 again)');
   // ---- Tattoos, About & credits, the Done page, a list that could not be read
   h.scenario('edit');
-  check(pane('tattoos').querySelectorAll('.gun-name').map(label).slice(0,3).join('|') === 'Tattoo 1|Tattoo 2|Tattoo 3' && deep(pane('tattoos')).includes('Before 0.4.0 they were called outfits'),'Tattoos: "Tattoo n", and the note that they were called outfits');
+  // 2026-12-13 the Tattoo editor (Trial) replaces the "Tattoo 1..17" list: each character's tattoos by name, ✕ to take one off
+  h.click('[data-action="edCat"][data-cat="tattoos"]');
+  { const tt = () => pane('tattoos'), chips = () => tt().querySelectorAll('.tt-chip'), names = () => chips().map(c=>label(c.querySelector('.ch-name')));
+    const zones = () => tt().querySelectorAll('[data-action="ttZone"]'), adds = () => tt().querySelectorAll('[data-action="ttPick"]');
+    const pic = el => el?.querySelector('image')?.attrs.href || '';
+    check(deep(tt()).includes('Tattoo editor') && deep(tt()).includes('Save Garage by NotHGM') && deep(tt()).includes('Trial') && names().join('|') === 'Barbed Rose|Blossoming Snake|Bed of Roses'
+      && !deep(tt()).includes('Before 0.4.0 they were called outfits'),
+      'Tattoos: the Tattoo editor (Trial, credited to Save Garage by NotHGM) shows Lucia’s 3 tattoos by name; the old "Tattoo n" list is gone', names().join('|'));
+    // 2026-12-13 the Characters page's cards with pictures, Game8's terms (via Game8.co on each, a link to its page), a drop-down per body part
+    check(tt().querySelectorAll('.tt-chip.ch-card').length === 3 && chips().every(c=>/^pic\/t\/[0-9a-f]{8}\.webp\?v=t1$/.test(pic(c)) && label(c.querySelector('.tt-credit')) === 'via Game8.co' && /owned/i.test(label(c.querySelector('.ch-tag'))))
+      && pic(chips()[0]) === 'pic/t/573121bc.webp?v=t1' && chips().every(c=>c.querySelector('[data-action="ttOff"]')),
+      'Tattoos: each tattoo worn is a card with its picture (pic/t/<id>.webp, by picBox), "via Game8.co" on it, an Owned tag and a Remove button', chips().map(pic).join(' '));
+    { const l = tt().querySelector('[data-action="openCredit"][data-kind="t"][data-id="game8"]');
+      check(!!l && label(l).includes('via Game8.co'), 'Tattoos: the editor links Game8’s tattoo page (its terms; the engine opens it, kind t)', l && label(l)); }
+    check(zones().length === 6 && label(zones()[0]).startsWith('Chest & stomach') && label(zones()[5]).startsWith('No picture yet') && !adds().length,
+      'Tattoos: the 8 Lucia can add sit in 6 closed body-part drop-downs (Chest & stomach first, No picture yet last), no card drawn yet', zones().map(label).join('|'));
+    h.click('[data-action="ttZone"][data-zone="back"]');
+    check(adds().length === 1 && pic(tt().querySelector('.tt-zone .tt-ch')) === 'pic/t/57581772.webp?v=t1' && deep(tt()).includes('Amphiptere') && zones()[1].attrs['aria-expanded'] === 'true',
+      'Tattoos: Back opens: Amphiptere with its picture and its Add button', adds().length);
+    h.click('[data-action="ttPick"][data-id="57581772"]');
+    check(chips().length === 4 && names()[3] === 'Amphiptere' && /new/i.test(label(chips()[3].querySelector('.ch-tag'))) && chips()[3].querySelector('.ch-tick') && label(zones()[1]).includes('1'),
+      'Tattoos: Add puts it with the tattoos worn, New and ticked, and Back counts it', names().join('|'));
+    h.click('[data-action="ttOff"][data-id="57581772"]');
+    check(chips().length === 3 && adds()[0].attrs['aria-pressed'] === 'false', 'Tattoos: Undo on a new one takes the pick back');
+    h.click('[data-action="ttZone"][data-zone="back"]');
+    check(!adds().length, 'Tattoos: Back closes again');
+    { const s = tt().querySelector('#tt-search'); s.value = 'bloom'; h.dispatch('input', s); }
+    check(adds().length === 1 && deep(tt()).includes('Blooming Floral'), 'Tattoos: a search opens the drop-down with a match', adds().length);
+    { const s = tt().querySelector('#tt-search'); s.value = ''; h.dispatch('input', s); }
+    h.click('[data-action="ttOff"][data-id="95ba96a9"]');
+    check(names()[2] === 'Bed of Roses' && label(tt().querySelector('.tt-chip.going .ch-name')) === 'Bed of Roses' && /taken off/i.test(label(chips()[2].querySelector('.ch-tag'))) && deep(h.doc.getElementById('review-list')).includes('Tattoos for Lucia'),
+      'Tattoos: Remove marks Bed of Roses "taken off" and the Review names it', names().join('|'));
+    h.click('[data-action="ttOff"][data-id="95ba96a9"]');
+    check(!tt().querySelector('.tt-chip.going'), 'Tattoos: Undo keeps it again');
+    h.click('[data-action="outfitWho"][data-who="1"]');
+    check(names().join('|') === 'Alligator' && label(chips()[0].querySelector('.ch-mark')).startsWith('Colored') && zones().length === 6, 'Tattoos: Jason has his own list, the style under the name, his 6 to add in 6 drop-downs', names().join('|'));
+    // 2026-12-14 owned, not worn (the old list wrote them so): a box of their own, never under "wears now"; Put on adds the look
+    const isNew = c => /new/i.test(label(c.querySelector('.ch-tag')));
+    { const idle = () => tt().querySelectorAll('.tt-idle'), iname = () => idle().map(c=>label(c.querySelector('.ch-name'))).join('|'), sum = () => label(tt().querySelector('.unlock-sum')), rev = () => deep(h.doc.getElementById('review-list'));
+      check(iname() === 'Giddy Up|Wings of Freedom' && idle().every(c=>/not worn/i.test(label(c.querySelector('.ch-tag')))) && deep(tt()).includes('Jason has these, but does not wear them') && sum() === 'Jason has 1 tattoos after this',
+        'Tattoos: the 2 Jason only owns have a box of their own and are not counted as worn', iname() + ' / ' + sum());
+      h.click('[data-action="ttOn"][data-id="1650852d"]');
+      check(iname() === 'Wings of Freedom' && names().join('|') === 'Alligator|Giddy Up' && isNew(chips()[1]) && sum() === 'Jason has 2 tattoos after this' && rev().includes('Giddy Up'),
+        'Tattoos: Put on moves one to the tattoos worn, and the Review names it', names().join('|'));
+      h.click('[data-action="ttOff"][data-id="1650852d"]');
+      check(idle().length === 2 && chips().length === 1 && !tt().querySelector('.going') && !rev().includes('Giddy Up'), 'Tattoos: Undo on it takes the pick back, it is not taken out of the save');
+      h.click('[data-action="ttOff"][data-id="1650852d"]');
+      check(idle().length === 2 && /taken off/i.test(label(idle()[0].querySelector('.ch-tag'))) && !idle()[0].querySelector('[data-action="ttOn"]') && idle()[1].querySelector('[data-action="ttOn"]') && label(tt().querySelector('[data-action="ttOnAll"]')) === 'Put all on (1)', 'Tattoos: Remove on one only owned marks it taken off; Put all on leaves it out', iname());
+      h.click('[data-action="ttOnAll"]');
+      check(iname() === 'Giddy Up' && names().join('|') === 'Alligator|Wings of Freedom' && !deep(tt()).includes('The most we have seen'), 'Tattoos: Put all on takes the rest; no thing is added, so no word about a full save', names().join('|')); }
+    h.click('[data-action="ttOff"][data-id="964e87c0"]'); h.click('[data-action="resetAll"]');
+    check(!tt().querySelector('.going') && tt().querySelectorAll('.tt-idle').length === 2, 'Undo all: the tattoo picks go too');
+    // the tattoo set (the category's card, and Max everything) shows in the editor: ticked there, taken back there
+    { h.click('[data-action="outfitWho"][data-who="0"]'); const full = () => deep(tt()).includes('Lucia will carry'), sets = h.doc.querySelector('[data-feature="tattoos"]');
+      check(deep(sets).includes('Tattoo set: 17 for Lucia, 16 for Jason') && deep(sets).includes('Trial'), 'Tattoos: the tattoo set says what it is and that it is a Trial', deep(sets));
+      h.click('[data-action="toggleFeature"][data-feature="tattoos"]');
+      check(chips().length === 5 && chips().slice(3).every(isNew) && names()[3] === 'Sitting Mermaid' && full(), 'Tattoos: the set’s 2 for Lucia join her tattoos as new, and the page says how full her save gets (7,218 of 7,217 seen)', names().join('|'));
+      { const r = h.doc.getElementById('review-list'), l = r.querySelectorAll('li').filter(x=>label(x).includes('Sitting Mermaid')); check(l.length === 1 && l[0].querySelector('.trial') && deep(r).includes('Trial'), 'Tattoos: the Review marks each tattoo of the set as a Trial', l.map(label).join('|')); }
+      h.click('[data-action="ttOff"][data-id="1f3c29c6"]');
+      check(chips().length === 4 && !full() && h.doc.querySelector('[data-feature="tattoos"]').attrs['aria-pressed'] === 'false', 'Tattoos: one of the set taken back: at the most seen, no warning, and the set is no longer all on', names().join('|'));
+      h.click('[data-action="resetAll"]'); check(chips().length === 3, 'Undo all: the set goes too'); }
+    // 2026-12-14 the engine's own lists, changed for each question: what is sent, the set's limit, both warnings, another look
+    { const J = x => JSON.parse(JSON.stringify(x)), run = async (edit, now) => { const sent = [], r = createHarness(false), server = J(D.create('edit').state), tats = J(D.tattoos()); await flush(); edit(tats.characters);
+        const s1 = server.slots.find(s=>s.items.some(i=>i.kind === 'outfit' && !i.value)); if (now) s1.items.push({src:'characters',inv:0,idx:0,kind:'characters',name:'Look of Lucia',value:0,max:1,now,clothes:true,problem:null});
+        r.sandbox.fetch = async (url, options = {}) => { if (options.method === 'POST') { sent.push({url, body:JSON.parse(options.body || '{}')}); if (url === '/api/tattoos') return {ok:true,json:async()=>J(tats)}; if (url === '/api/patch') return {ok:true,json:async()=>({job:1})}; return {ok:true,json:async()=>({})}; }
+          return {ok:true,json:async()=>J(server)}; };
+        await r.timeouts.pop().fn(); await flush();
+        r.click('[data-action="edCat"][data-cat="tattoos"]'); for (let k = 0; k < 4; k++) await flush();
+        return {r, sent, T:()=>r.root.querySelector('#tattoos'), rv:()=>deep(r.doc.getElementById('review-list')), chips:()=>r.root.querySelectorAll('.tt-chip').map(c=>label(c.querySelector('.ch-name')))}; };
+      const wear = (c, n, worn = true) => { for (let k = 0; k < n; k++) c.have['ee0000' + String(10 + k)] = {owned:true, worn, flag:false}; };
+      { const x = await run(()=>{}); x.r.click('[data-action="ttZone"][data-zone=""]'); x.r.click('[data-action="ttPick"][data-id="1f3c29c6"]'); const one = x.chips().length;
+        x.r.click('[data-action="toggleFeature"][data-feature="tattoos"]');
+        check(one === 4 && x.chips().length === 5 && x.chips().filter(y=>y === 'Sitting Mermaid').length === 1, 'Tattoos: picked by name and in the set: shown once', x.chips().join('|'));
+        x.r.click('[data-action="patch"]'); await flush(); const b = x.sent.find(p=>p.url === '/api/patch')?.body, lu = (b?.changes || []).filter(c=>c.src === 'outfit' && c.inv === 0);
+        check(b && JSON.stringify(b.tattoos) === JSON.stringify({add:[{owner:'lucia',item:'1f3c29c6'}]}) && lu.length === 1, 'Tattoos: Prepare sends it once, as the pick by name, and the set’s other one as before', JSON.stringify(b?.tattoos) + ' ' + JSON.stringify(lu)); }
+      { const x = await run(c=>wear(c.lucia, 13)); x.r.click('[data-action="toggleFeature"][data-feature="tattoos"]');
+        check(x.chips().length === 17 && deep(x.T()).includes('The tattoo set stops for Lucia at 17 tattoos at once') && x.rv().includes('The tattoo set stops for Lucia at 17') && !deep(x.T()).includes('More than 17'), 'Tattoos: the set stops at the most ever seen (17 worn), and the page and the Review say so', x.chips().length);
+        x.r.click('[data-action="resetAll"]'); check(!deep(x.T()).includes('The tattoo set stops'), 'Undo all: the note goes too'); }
+      { const x = await run(c=>wear(c.jason, 17, false)); x.r.click('[data-action="outfitWho"][data-who="1"]'); x.r.click('[data-action="ttOnAll"]'); x.r.click('[data-action="outfitWho"][data-who="0"]');
+        check(!deep(x.T()).includes('More than 17') && x.rv().includes('Jason: More than 17 tattoos at once'), 'Tattoos: more than 17 for Jason is also said in the Review, whoever is shown', x.rv().slice(0, 400)); }
+      { const x = await run(()=>{}, 'npc'); check(deep(x.T()).includes('Lucia wears another character’s look now'), 'Tattoos: with another character’s look on, the page says where the tattoos go');
+        const y = await run(()=>{}, 'own'); check(!deep(y.T()).includes('another character’s look'), 'Tattoos: with the own look, no such note'); }
+      { const x = await run(c=>{ c.lucia.have = {'573121bc':{owned:true,worn:false,flag:false}}; }); check(deep(x.T()).includes('Lucia wears no tattoo now') && !deep(x.T()).includes('has no tattoos yet'), 'Tattoos: none worn but one owned: not "no tattoos yet"'); } }
+    h.click('[data-action="outfitWho"][data-who="1"]');
+    h.click('[data-action="outfitWho"][data-who="0"]'); }
   check(q('[data-action="catShow"]') && !q('#veh-grid'),'Before the list is read: "Show the vehicles", no grid (render() reads nothing)');
   h.scenario('about');
   { const t = deep(q('.main-card')); check(['via GTA Wiki','via XenoKing','(c) GTABase.com','github.com/NeonTideVI/neon-tide','OnlyMoisties/gta6-native-db','DurtyFree/gta-vi-data-dumps','Rockstar Games','GPL'].every(s=>t.includes(s)),'About & credits: the three picture labels, Neon Tide, OnlyMoisties, DurtyFree, Rockstar, the GPL'); }
@@ -8169,17 +8289,18 @@ async function shareCodesChecks() {
   { const D0 = createHarness().sandbox, sent = [];
     const SANR = picks[0].read, X = SANR.pick.split('|x=')[1], NPARTS = X.length / 8, SHARED = `Shared build (${NPARTS} parts)`;
     // mod(veh, st) changes the vehicle catalog (a full phone list, an owned Sanchez) and the state of that harness
-    const carHarness = async (mod = ()=>{}) => {
+    const carHarness = async (mod = ()=>{}, read = SANR, parts = false) => {
       const st = D0.SaveDemo.create('edit').state, veh = JSON.parse(JSON.stringify(D0.SaveDemo.catalog('vehicles',0,'vehicles',st.policy)));
       veh.items.push({...JSON.parse(JSON.stringify(veh.items.find(i=>i.id === 'akane'))), id:'sanchez', name:'Maibatsu Sanchez', maker:'Maibatsu', cls:'motorcycle', pic:'sanchez'});
       mod(veh, st);
-      const r = withShare(createHarness(false)); await flush();
+      const r = withShare(createHarness(false)); if (parts) new vm.Script(fs.readFileSync(path.join(here,'share-parts.js'),'utf8'),{filename:'share-parts.js'}).runInContext(r.sandbox); await flush();
       const ok = x => ({ok:true, json:async()=>JSON.parse(JSON.stringify(x))});
       r.sandbox.fetch = async(url, options = {})=>{
         if (options.method !== 'POST') return ok(st);
         const body = JSON.parse(options.body || '{}'); sent.push({url, body});
         if (url === '/api/catalog') return ok(body.kind === 'vehicles' ? veh : D0.SaveDemo.catalog(body.kind, body.inv, 'edit', st.policy));
-        if (url === '/api/share_read') return ok(SANR);
+        if (url === '/api/share_read') return ok(read);
+        if (url === '/api/share_parts_fit') return ok({cars:[{id:'sanchez', set:{m:{Spoiler:'5f0a0001'}}, used:[{slot:'Spoiler', h:'5f0a0001', now:false}], left:[]}]});
         if (url === '/api/share_car_code') return ok({code:'SGV1-' + body.key, short:null, trial:true});
         if (url === '/api/studio') return ok(D0.SaveDemo.studio());
         if (url === '/api/patch') return ok({job:'job1'});
@@ -8215,6 +8336,19 @@ async function shareCodesChecks() {
       check(!T.build().includes(SHARED) && T.build().includes('Spoiler: Spoiler 12'),'Share codes (shared build): a mod picked in Car Studio replaces the shared build, and the build says so');
       await T.close();
       check(JSON.stringify(await phonePick(r)) === JSON.stringify(['sanchez|m=5f0a0001']),'Share codes (shared build): Prepare then sends the own pick, not the shared parts'); }
+    // 1.1.0: a shared build that is bulletproof: the Studio shows its level, Off goes beside it (x and b=0), and an own pick
+    // after that takes both away: the engine takes Off only for a shared build or a car of your own
+    { const ARMS = 'b8f23806814a5969f9951ee2', can = veh => { veh.items.at(-1).studio = {...veh.items.at(-1).studio, armour:{can:true,glass:false,tyres:false,body:false,weak:false,level:0,ok:true}}; }, own = {...SANR, pick:`sanchez|x=${X}${ARMS}`, parts:X + ARMS};
+      for (const mine of [false, true, 'code']) { const r = await carHarness(can, own, mine === 'code'), T = tools(r), on = () => [...r.root.querySelectorAll('.st-arm')].filter(x=>x.getAttribute('aria-pressed') === 'true').map(x=>x.getAttribute('data-v')).join();
+        await add(r); await T.studio(); r.click('[data-action="studioTab"][data-tab="armour"]'); await settle();
+        check(on() === '1','Share codes (shared build): a bulletproof build shows Bulletproof as its own', on());
+        r.click('[data-action="studioArmour"][data-v="0"]'); await settle(); check(on() === '0' && T.build().includes(`${EN.stArmour}: ${EN.stArmOff}`),'Share codes (shared build): Off takes its armor away and keeps the build', T.build());
+        if (mine === true) await T.mod('5f0a0001');
+        if (mine === 'code') {             // second review: a parts code pasted there left that Off behind, and the engine refused the car
+          r.click('[data-action="shpTake"]'); await settle(); const box = r.root.querySelector('#shp-take'); box.value = 'SGP3-x'; r.dispatch('input', box); r.click('[data-action="shpTakeIn"]'); await settle();
+          check(T.build().includes('Spoiler: Spoiler 12') && !T.build().includes(SHARED) && !T.build().includes(EN.stArmOff),'Share codes (shared build): a parts code pasted there replaces the build and its Off', T.build()); }
+        await T.close(); const got = JSON.stringify(await phonePick(r));
+        check(got === JSON.stringify([mine ? 'sanchez|m=5f0a0001' : `sanchez|x=${X}${ARMS}|b=0`]),`Share codes (shared build): Prepare sends ${mine ? 'the own pick without that Off' : 'the build with b=0'}`, got); } }
     // Reset clears it; Remove takes the shared build out with the car: added again by hand, the car goes in plain
     { const r = await carHarness(), T = tools(r);
       await add(r); await T.studio(); r.click('[data-action="studioReset"]'); await settle();
