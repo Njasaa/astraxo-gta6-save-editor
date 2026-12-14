@@ -32,6 +32,7 @@ no weapon is gone (and every character our own reader sees weapons for is checke
 the collectibles the editor leaves to the game were not marked (_coll_verify; the repairs: exactly his keys back).
 """
 import money
+import murals1010
 
 PART_NAMES = {
     'stunts': 'Stunts', 'compendium': 'Compendium', 'discovery': 'Map discoveries', 'challenges': 'Challenges',
@@ -94,6 +95,7 @@ def read(b):
             out[key] = fn()
         except Exception as e:               # one part a save cannot show (an early save) leaves the rest working
             out[key], errors[key] = None, repr(e)[:200]
+    _offer_murals(b, out)
     out['errors'] = errors
     return out
 
@@ -159,12 +161,42 @@ def _edits(b, pick):
     return edits
 
 
+# 2026-12-14: offering the 1010 mission again puts its murals back (engine/murals1010.py)
+def _offer_murals(b, out):
+    ev, st = murals1010.collab(out.get('missedEvents')), _coll_state(b)
+    if ev is not None and st is not None:
+        murals1010.offer(ev, st[0])
+
+
+def _murals_back(b, pick):
+    """The murals this pick sets back on save b, [] when it does not offer the mission again."""
+    if not ((pick or {}).get('missedEvents') or {}).get('collab1010'):
+        return []
+    st = _coll_state(b)
+    return murals1010.reset_keys(st[0], murals1010.state(b)) if st else []
+
+
+def _reset_murals(b, keys):
+    """(bytes, log) with these murals not found."""
+    from sgx import collectibles2 as c2, featurelib as fl
+    if not keys:
+        return b, []
+    s = fl.Save(b)
+    t = s.text(c2.SEC)
+    tabs = c2._tables(t)
+    at = [i for k in keys for i in tabs['U']['pos'][k]]
+    s.set_text(c2.SEC, c2._write(t, tabs, {('U', c): {i: b'0' for i in at} for c in (c2.K_TIME, c2.K_FLAGS)}))
+    return s.build(), [{'what': 'murals_1010_reset', 'murals': len(keys)}]
+
+
 def _run(b, pick):
     """savedit.apply for a pick; his refusals as a CompletionError that names the part."""
     sv = _sg()
     edits = _edits(b, pick)
     try:
-        return sv.apply(b, edits)
+        nb, log = sv.apply(b, edits)
+        nb, more = _reset_murals(nb, _murals_back(b, pick))
+        return nb, log + more
     except money.SaveError:
         raise
     except Exception as e:
@@ -270,6 +302,7 @@ def _coll_verify(old, new, pick):
         reset |= {k & 0xffffffff for k in c2.WYMAN_SHELLS_ALL if c2._swept(to, U, k, stamps)}
     hw = [h for h in c2._hideout_watches(to, so, stamps) if h['swept'] and not h['taken']] if 'hideout_watches' in rep else []
     reset |= {c2.WATCHES[h['watch']] & 0xffffffff for h in hw}
+    reset |= set(_murals_back(old, pick))        # its murals go back with the 1010 mission
     reset_at = {to[U]['pos'][k][0] for k in reset}
     for name in ('U', 'I'):
         for i, (a, b) in enumerate(zip(fo[name], fn[name])):

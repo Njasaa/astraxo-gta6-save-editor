@@ -41,7 +41,7 @@ def saves():
                     yield p, b
 
 M32, M64 = 0xffffffff, 0xffffffffffffffff
-counts, gave, patched = {}, 0, 0
+counts, gave, patched, waited = {}, 0, 0, 0
 for p, b in saves():
     try:
         ents, secs, *_ = money._load(b)
@@ -52,9 +52,19 @@ for p, b in saves():
     if r['state'] != 'ok':
         continue
     check(len(r['garages']) == len(P.GARAGES), 'every garage listed', p)
-    lack = [g['id'] for g in r['garages'] if not g['owned']]
+    wait = [g['id'] for g in r['garages'] if g.get('wait')]          # 2026-12-14: the 1010 garage waits for its mission
+    check(wait in ([], ['6a1e2fa5']) and not any(g['owned'] for g in r['garages'] if g.get('wait')), 'only the 1010 garage waits', p)
+    if wait:
+        waited += 1
+        try:
+            P.apply(b, wait)
+            check(False, 'the 1010 garage without its mission is refused', p)
+        except P.PropertyError as e:
+            check(str(e) == 'mission_first', 'the 1010 garage without its mission is refused', p)
+    give = [g['id'] for g in r['garages'] if not g.get('wait')]
+    lack = [g['id'] for g in r['garages'] if not g['owned'] and not g.get('wait')]
     if not lack:
-        check(P.apply(b, [g['id'] for g in r['garages']]) == (b, []), 'nothing written when all owned', p)
+        check(P.apply(b, give) == (b, []), 'nothing written when all owned', p)
         continue
     i_inv, i_st = money._sec(ents, money.SEC_INV), money._sec(ents, money.SEC_STAT)
     invs0 = money._invs(secs[i_inv])
@@ -63,9 +73,9 @@ for p, b in saves():
     store = [x for x in m0 if x[money.K_ITEM] & M32 == P.PROPERTY_STORAGE][0][money.K_GUID]
     st0 = money._stat_table(secs[i_st]).get((money.G_INT32, P.PROPERTIES_OWNED, 0, money.STORY))
     un0 = neon_variants._lists(ents, secs)
-    out, log = P.apply(b, [g['id'] for g in r['garages']])
+    out, log = P.apply(b, give)
     r2 = P.read(out)
-    check(r2['state'] == 'ok' and r2['owned'] == len(P.GARAGES), 'all owned after', p)
+    check(r2['state'] == 'ok' and r2['owned'] == len(P.GARAGES) - len(wait), 'all owned after', p)
     ents2, secs2, *_ = money._load(out)
     inv1 = money._invs(secs2[i_inv])[0]
     m1 = money._rows(inv1, money.K_MAIN)
@@ -97,12 +107,12 @@ for p, b in saves():
     changed = {i for i, (x, y) in enumerate(zip(secs, secs2)) if x != y}
     check(changed <= {i_inv, i_st} | {v[0] for v in un0.values()}, 'only inventory, stats and unlock lists', p)
     check(money._invs(secs2[i_inv])[1:] == invs0[1:], "Jason's inventory unchanged", p)
-    check(P.apply(out, [g['id'] for g in r['garages']]) == (out, []), 'second apply changes nothing', p)
+    check(P.apply(out, give) == (out, []), 'second apply changes nothing', p)
     gave += 1
     if patched < 3:
         rows = [i for i in money.scan(b)['items'] if i['kind'] == 'properties']
         check(len(rows) == 1 and rows[0]['value'] == r['owned'] and rows[0]['max'] == len(P.GARAGES), 'scan offers the row', p)
-        o2, l2 = money.patch(b, [dict(rows[0], newValue=len(P.GARAGES), ids=lack)])
+        o2, l2 = money.patch(b, [dict(rows[0], newValue=len(P.GARAGES) - len(wait), ids=lack)])
         check(o2 == out and l2[-1]['what'] == 'properties' and l2[-1]['trial'] is True, 'patch writes the same save', p)
         one = lack[:1]
         o3, _ = money.patch(b, [dict(rows[0], newValue=rows[0]['value'] + 1, ids=one)])
@@ -115,6 +125,7 @@ try:
 except P.PropertyError:
     check(True, 'unknown id refused')
 check(gave > 0, 'at least one save was given garages', counts)
+check(waited > 0, 'at least one save where the 1010 garage waits', counts)
 print('saves by state:', counts, 'given:', gave)
 print('%d passed, %d failed' % (len(PASS), len(FAIL)))
 sys.exit(1 if FAIL else 0)

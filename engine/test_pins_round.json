@@ -1355,7 +1355,8 @@
      "found, raise their checklist percentages to 100 and the overall figure with them. Read back and checked.\"\"\"",
      "todo = _coll_open(tabs)",
      "todo = todo if nv >= findable else todo[:nv - found]",
-     "log.append({'what': 'collectibles', 'added': len(todo)})"
+     "log.append({'what': 'collectibles', 'added': len(todo)})",
+     "if found + len(todo) < findable:"
     ],
     [
      "\"\"\"Mark `nv - value` more collectibles found (every one the editor may mark when nv is the max), as the game writes",
@@ -1364,12 +1365,16 @@
      "are left to the game no checklist line is raised, as for every part-way add before (not seen on a PS5 yet: whether",
      "the game then shows the finished lines, such as the hoops, as full by itself).\"\"\"",
      "try:",
-     "todo = _coll_open(tabs, _coll_gate(ents, secs)[0])",
+     "import murals1010",
+     "murals = murals1010.held(ents, secs)",
+     "todo = _coll_open(tabs, _coll_gate(ents, secs)[0], murals)",
      "except ImportError:",
      "raise SaveError('layout_changed')",
      "held = findable - found - len(todo)",
      "todo = todo if nv >= found + len(todo) else todo[:nv - found]",
-     "log.append(dict({'what': 'collectibles', 'added': len(todo)}, **({'held': held} if held else {})))"
+     "log.append(dict({'what': 'collectibles', 'added': len(todo)}, **({'held': held} if held else {})))",
+     "left = sum(1 for n, k in enumerate(tabs['U'][K_CKEYS]) if k & 0xffffffff in murals and not tabs['U'][K_CFLAGS][n])",
+     "if found + len(todo) + left < findable:      # an open 1010 mission's murals are no part of the lines (murals1010.py)"
     ]
    ],
    "_coll_open": [
@@ -1379,14 +1384,15 @@
      "if k & 0xffffffff not in COLL_SKIP and not tabs[name][K_CFLAGS][n]]"
     ],
     [
-     "def _coll_open(tabs, scans_open=False):",
+     "def _coll_open(tabs, scans_open=False, held=frozenset()):",
      "\"\"\"[(table, position)] of every entry the editor may mark found and that is not found yet, in table order (unique",
      "first): never one of Wyman's cars, their wreck shells or a hideout's watch, and a key of the scan family only with the",
-     "scan gate open (_coll_guard).\"\"\"",
+     "scan gate open (_coll_guard); never one of `held` (the 1010 mission's murals while it is open, murals1010.py).\"\"\"",
      "scans, wyman = _coll_guard()",
      "if k & 0xffffffff not in COLL_SKIP and not tabs[name][K_CFLAGS][n]",
      "and k & 0xffffffff not in wyman and k & 0xffffffff not in COLL_SHELLS",
-     "and k & 0xffffffff not in COLL_HIDEOUT_WATCHES and (scans_open or k & 0xffffffff not in scans)]"
+     "and k & 0xffffffff not in COLL_HIDEOUT_WATCHES and (scans_open or k & 0xffffffff not in scans)",
+     "and k & 0xffffffff not in held]"
     ]
    ],
    "_garage_spots": [
@@ -1426,7 +1432,9 @@
      "tabs = _collectibles(secs[_sec(ents, SEC_COLL)])",
      "found, findable = _coll_count(tabs)",
      "gate, waiting = _coll_gate(ents, secs)",
-     "can = len(_coll_open(tabs, gate))",
+     "import murals1010",
+     "murals = murals1010.held(ents, secs)",
+     "can = len(_coll_open(tabs, gate, murals))",
      "row = {'src': 'collect', 'inv': 0, 'idx': 0, 'kind': 'collect', 'name': 'Collectibles', 'value': found, 'max': found + can}",
      "if found + can < findable:",
      "scans = _coll_guard()[0]",
@@ -1434,6 +1442,8 @@
      "if k & 0xffffffff in keys and not tabs[name][K_CFLAGS][n])",
      "row.update(held=findable - found - can, heldScans=0 if gate else left(scans), heldShells=left(COLL_SHELLS),",
      "heldWatches=left(COLL_HIDEOUT_WATCHES), waiting=waiting)",
+     "if gate and left(murals):            # with the gate shut they are among heldScans",
+     "row['heldMurals'] = left(murals)",
      "return [row]",
      "except (SaveError, KeyError, IndexError, TypeError, ValueError, ImportError):"
     ]
@@ -1445,6 +1455,7 @@
      "def stat(si, old, new):",
      "secs[i_stat] = _set(secs[i_stat], _stat_span(secs[i_stat]), si, old, new)",
      "add_wardrobe.append((it['inv'], frozenset(int(i) for i in ch['pick'])))",
+     "if not isinstance(ids, list) or not ids or not all(isinstance(x, str) for x in ids)                     or any(x not in {g['id'] for g in it['garages']} for x in ids)                     or ch['newValue'] != it['value'] + len(set(ids) - own):",
      "if it['kind'] in ACCOUNTS:",
      "secs[i_inv] = _set_account(secs[i_inv], it['inv'], it['kind'], nv)",
      "else:",
@@ -1514,6 +1525,7 @@
      "# 2026-12-10: a Mud Club stall piece before Thrillbillies is refused, the whole change with it",
      "stall_refuse(ents, secs, it['inv'], [ward_cat[k][0] for k in ward_picks if 0 <= k < len(ward_cat)])",
      "add_wardrobe.append((it['inv'], ward_picks))",
+     "if not isinstance(ids, list) or not ids or not all(isinstance(x, str) for x in ids)                     or any(x not in {g['id'] for g in it['garages'] if not g.get('wait')} for x in ids)                     or ch['newValue'] != it['value'] + len(set(ids) - own):",
      "continue",
      "if it['kind'] in EXPLORE_KINDS:          # 2026-12-10 Trial: written last, on the finished save (explore_trials)",
      "if ch['newValue'] not in (0, 1):",
@@ -1922,6 +1934,29 @@
      "if g['item'] not in have and g['item'] in lock:",
      "x['locked'] = 'thrillbillies'",
      "x.update(family_fields(g['item']))         # 2026-12-10: family, colour name, rgb (display only), where the hash matches"
+    ]
+   ]
+  },
+  "neon_properties.py": {
+   "apply": [
+    [
+     "PropertyError('unknown' | 'layout' | 'verify_failed'), writing nothing.\"\"\""
+    ],
+    [
+     "PropertyError('unknown' | 'layout' | 'mission_first' | 'verify_failed'), writing nothing.\"\"\"",
+     "if SOUTHSIDE in give and _mission_first(b):",
+     "raise PropertyError('mission_first')"
+    ]
+   ],
+   "read": [
+    [
+     "\"\"\"{'state': 'ok' | 'layout', 'owned': n, 'garages': [{id, name, owned, how, area, spots, get}]}\"\"\""
+    ],
+    [
+     "\"\"\"{'state': 'ok' | 'layout', 'owned': n, 'garages': [{id, name, owned, how, area, spots, get}]}; 'wait': True on a garage that is not given yet (_mission_first)\"\"\"",
+     "for g in gs:",
+     "if g['id'] == '%08x' % SOUTHSIDE and not g['owned'] and _mission_first(b):",
+     "g.update(wait=True, get='Do the 1010 mission first: Completion, Missed events')"
     ]
    ]
   },
@@ -2867,6 +2902,9 @@
    "sg_codes": "ebe2078666af6af49cfededa0a5e69662880378cf7b185e85f711ea6b4ce52eb",
    "story_looks": "c313a0dcb3b2c8584581eedab736e677a388923c8a2d0f2fe7164aced004e784"
   },
+  "neon_properties.py": {
+   "_mission_first": "90e4d80324abc19804f5612b3c0d68a3a0c631125bf319e90893fe067f176505"
+  },
   "neon_vehicles.py": {
    "_armoured": "34a02caf48a4ad018baf7e1cd9476133ab17349a057de6bc19cdedb8ee5ce9a5",
    "_card_name": "a5a5d8901d36a4f63a96d8e360dbc04eb47658ceb8aa784d7adc95221a651fbd",
@@ -3161,6 +3199,12 @@
     "ALLOW_LIFTS = ('unowned_garment', 'unverified_garment')",
     "_SG_EV = []",
     "_BLOCKED = {}"
+   ]
+  ],
+  "neon_properties.py": [
+   [],
+   [
+    "SOUTHSIDE = 0x6a1e2fa5"
    ]
   ],
   "neon_upgrades.py": [

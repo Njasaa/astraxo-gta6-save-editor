@@ -64,6 +64,9 @@ ROUND_0_6_4 = {   # 0.6.4's round (BASE 0.6.3), kept for the record: those lines
 # ROUND: a module that is not in BASE and not here, or whose bytes differ from the hash here, is a difference no test
 # expects. tools\pins_round.py leaves a module named here alone. Each next update (BASE moved): empty it.
 NEW_MODULES = {
+    # 2026-12-14 Trial: the five murals of the 1010 mission: which go back, which "mark all" leaves alone; only reads.
+    # Its own tests: engine/test_murals1010.py; reviewed twice
+    'murals1010.py': '0192ae5da10fe3c0af4012222a37c7a27c07d96261c17e13cd1bf8079289a982',
     # 2026-12-11 Trial: money that shops can spend: what the game keeps where, and the one writer of every money change. Calls
     # Save Garage's money module (engine/sgx). Its own tests: engine/test_bank.py
     'bank.py': '4bc83400cfd5bce37cf3270bc7ed5efe7a62369d5811237f9aafc955a3123fa4',
@@ -80,7 +83,8 @@ NEW_MODULES = {
     # 2026-12-10 Trial: Save Garage's Completion tab (engine/sgx does the writing). Its own tests: engine/test_completion.py
     # 2026-12-11 (1.57.0): no Apply again for the stunt ticks, the range rewards and Bret (NOT_AGAIN); the scan gate of its
     # collectibles check stays story plus Wyman (money.SCAN_GATE)
-    'completion.py':'fe1b8bef610c7ffd846e49b7a17165f4c6c8e610bbb139b70f2a9fcffd51d717',
+    # 2026-12-14 Trial: offering the 1010 mission again puts its five murals back (murals1010.py); test_murals1010, reviewed
+    'completion.py':'5303506a9e1e4fcf8a40d0dc510b39eb09c1703020fdd6cc806af12449c590ab',
     # 2026-12-10 Inspect save (the owner's idea; read only): what a save holds, for its page and "Copy as text".
     # Reviewed twice (second check: safe to add). Its own tests: engine/test_inspect_save.py
     # 2026-12-11: a rim is shown by the game's own name, ours behind it; BuckMe's pending money and the bed stash by name

@@ -394,12 +394,12 @@
     const held = Number(r.held) || 0;
     if (held <= 0) return '';
     if (r.heldScans == null) return `${money(held)} left for the game to keep missions safe (Wyman’s cars and locked WAiNK scans)`;
-    const scans = Math.max(0, Math.min(held, Number(r.heldScans) || 0)), rest = held - scans;
+    const scans = Math.max(0, Math.min(held, Number(r.heldScans) || 0)), murals = Math.max(0, Math.min(held - scans, Number(r.heldMurals) || 0)), rest = held - scans - murals;
     const shells = Math.max(0, Math.min(rest, Number(r.heldShells) || 0)), watches = Math.max(0, Math.min(rest - shells, Number(r.heldWatches) || 0)), cars = rest - shells - watches;
     const why = (r.waiting || []).map(w=>({story:'finish the story (100%)', wyman:'collect Wyman’s 5 cars'})[w]).filter(Boolean);
     const parts = [cars > 0 && (cars === 5 ? 'Wyman’s 5 cars' : `${money(cars)} of Wyman’s cars`),
       shells > 0 && `${money(shells)} ${shells === 1 ? 'wreck' : 'wrecks'} for Wyman’s cars`, watches > 0 && `${money(watches)} ${watches === 1 ? 'watch' : 'watches'} in gang hideouts you have not cleared`,
-      scans > 0 && `${money(scans)} WAiNK scans, locked ${why.length ? 'until you ' + why.join(' and ') : 'because the story state of this save could not be read'}`].filter(Boolean);
+      scans > 0 && `${money(scans)} WAiNK scans, locked ${why.length ? 'until you ' + why.join(' and ') : 'because the story state of this save could not be read'}`, murals > 0 && `${money(murals)} ${murals === 1 ? 'mural' : 'murals'} of the 1010 mission you have open`].filter(Boolean);
     return `${money(held)} left for the game to keep missions safe: ${parts.length > 2 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts.join(' and ')}`;
   }
   function kindLabel(kind) { if (NEW_KIND_LABEL[kind]) return t(NEW_KIND_LABEL[kind]); if (kind === 'pending' || kind === 'stash') return t(kind === 'stash' ? 'mnyStash' : 'mnyPending'); if (kind === 'tattoos') return t('ttTitle'); return ({named:'Outfit list',skill:'Skill',ammo:'Ammo',ammotypes:'Ammo types',wardrobe:'Clothing',gun:'Weapon',car:'Car',fog:'Map',tracker:'Trackers',variants:'Weapon variants',goldcamo:'Gold + camo',medals:'Medals',clothesshown:'Clothes shown',properties:'Garages',upgrades:'Car upgrades',profile:'Criminal profile',rellock:'Relationship',health:'Health',armour:'Body armor',focus:'Focus meter',relationship:'Relationship',record:'Clean record',gangops:'Gang operations',clean:'Scars & grime',collect:'Collectibles',carfix:'Car repair',swap:'Save swap',outfit:'Outfit',trophyset:'Trophies & challenges',uniquecars:'Unique cars',stunts:'Stunts',waink:'WAiNK scans',activities:'Activities',fishing:'Fishing log',explore:'Explore everything',completion:'Completion',trophies:'Trophies by name',pocket:'Pocket items',outfit_editor:'Outfit editor',playas:'Play as'})[kind] || t(kind === 'bank' ? 'mnyBank' : kind === 'savings' ? 'mnySavings' : kind === 'cash' ? 'cash' : 'other'); }   // 2026-12-11 the Money page's names
@@ -2307,6 +2307,7 @@
     if (f.id === 'cars') return ((Number(currentSlot()?.garageFree) || 0) > 0 && featureItems(f).some(c=>!c.value)) || !!carFix();
     if (f.id === 'money') return window.MoneyPage.open(moneyHost());
     if (f.id === 'wardrobe' && [0, 1].some(n=>{ const g = rowOf('garments', n), p = rowOf('presets', n); return (g && g.value < g.max) || (p && p.max > p.value); })) return true;
+    if (f.id === 'properties') return featureItems(f).some(i=>(i.garages || []).some(g=>!g.owned && !g.wait));   // a waiting garage alone is nothing to add
     return featureItems(f).some(i=>i.value < (rowMaxValue(i) ?? i.value));
   }
   function setFeature(id, on) {
@@ -2325,7 +2326,7 @@
     }
     const rows = featureItems(f);
     if (id === 'upgrades') { upFill(on); return; }
-    if (id === 'properties') { const r = rows[0]; propPick.clear(); if (on && r) for (const g of r.garages) if (!g.owned) propPick.add(g.id); propSync(); return; }
+    if (id === 'properties') { const r = rows[0]; propPick.clear(); if (on && r) for (const g of r.garages) if (!g.owned && !g.wait) propPick.add(g.id); propSync(); return; }
     if (id === 'money') { window.MoneyPage[on ? 'maxAll' : 'undoAll'](moneyHost()); return; }   // 2026-12-11: every amount to the most shops can spend (ui/money-page.js)
     for (const i of rows) {
       // 0.5.1: a row two features share (the cheat set: Cheats and All trophies) stays raised while the other one is on
@@ -3676,7 +3677,7 @@
   const vehSide = () => { const l = vehSides(); return l.includes(vehUi.side) ? vehUi.side : l[0]; };
   const gxWord = (k, v) => window.GaragePage ? window.GaragePage.tx({lang}, k, v) : k;
   function vehTabs() {
-    const at = vehSide(), P = phoneNow(), props = propRow(), n = {garage:vehCat() ? gpLayout().size : 0, app:vehCat() ? `${P.after}/${P.limit}` : 0, ups:Math.max(0, upLeft() - upCount()), props:props ? props.max - props.value : 0, comm:window.CommunityCars?.count() || 0};
+    const at = vehSide(), P = phoneNow(), props = propRow(), n = {garage:vehCat() ? gpLayout().size : 0, app:vehCat() ? `${P.after}/${P.limit}` : 0, ups:Math.max(0, upLeft() - upCount()), props:props ? (props.garages || []).filter(g=>!g.owned && !g.wait).length : 0, comm:window.CommunityCars?.count() || 0};
     const tab = (side, ic, word) => `<button type="button" role="tab" class="cc-tab${at === side ? ' on' : ''}" id="veh-side-${side}" data-action="vehSide" data-side="${side}" aria-selected="${at === side}" aria-controls="veh-pane-${side}">${icon(ic)}<span>${esc(word)}</span>${n[side] ? `<small>${esc(String(n[side]))}</small>` : ''}</button>`;
     const T = {garage:['folder', gxWord('tabGarage')], app:['phone', gxWord('tabApp')], ups:['bolt', gxWord('tabUps')], props:['key', gxWord('tabProps')], comm:['sparkle', t('ccName')]};
     return `<div class="cc-tabs gx-tabs" role="tablist" aria-label="${esc(t('tabVehicles'))}">${vehSides().map(x=>tab(x, ...T[x])).join('')}</div>`;
@@ -6718,7 +6719,7 @@
     if (action === 'upPick' && !blocked()) { const k = el.dataset.key, u = el.dataset.up, c = upCars().find(x=>x.key === k), x = upPick.get(k) || new Set(); if (!c) return; if (x.has(u)) x.delete(u); else if (upFree(c).includes(u)) x.add(u); upPick.set(k, x); upSync(); render(); return; }
     if (action === 'upAll' && !blocked()) { upFill(upCount() !== upLeft()); render(); return; }
     if (action === 'propPick' && !blocked()) { const id = el.dataset.id; if (propPick.has(id)) propPick.delete(id); else propPick.add(id); propSync(); render(); return; }
-    if (action === 'propAll' && !blocked()) { const r = propRow(); const lack = r ? r.garages.filter(g=>!g.owned).map(g=>g.id) : []; const all = lack.length && lack.every(id=>propPick.has(id)); propPick.clear(); if (!all) lack.forEach(id=>propPick.add(id)); propSync(); render(); return; }
+    if (action === 'propAll' && !blocked()) { const r = propRow(); const lack = r ? r.garages.filter(g=>!g.owned && !g.wait).map(g=>g.id) : []; const all = lack.length && lack.every(id=>propPick.has(id)); propPick.clear(); if (!all) lack.forEach(id=>propPick.add(id)); propSync(); render(); return; }
     if (action === 'trialZone') { trialOpen = !trialOpen; trialAt = Date.now(); render(); return; }   // 0.5.1: fold / unfold New features
     if (action === 'toggleFeature' && !blocked()) {
       const id = el.dataset.feature;

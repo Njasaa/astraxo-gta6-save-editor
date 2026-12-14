@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.1.0'
+VERSION = '1.1.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -7485,6 +7485,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.1.1': [   # 2026-12-14, Whiteshark: the 1010 post can be brought back, "but NOT if you already unlocked all scans"
+        ('Fixed', 'The 1010 mission (Trial): bringing it back now also puts its 5 murals back, so you can photograph them again. With Whiteshark.'),
+        ('Improved', 'The 1010 garage now waits until you finish its mission.')],
     '1.1.0': [   # 2026-12-14, the owner about the Tattoo editor lm3dptfy sent (pull request 10): "we need it", "Yes add it"
         ('New', 'Tattoo editor (Trial): add or take off tattoos by name, with pictures, for Lucia and Jason.'),
         # the same day: "add this from save garage the bulletproof for the cars!", and a user's blue LAZER ("also fix this")

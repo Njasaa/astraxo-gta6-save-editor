@@ -2056,15 +2056,16 @@ def _coll_gate(ents, secs):
         return False, []
 
 
-def _coll_open(tabs, scans_open=False):
+def _coll_open(tabs, scans_open=False, held=frozenset()):
     """[(table, position)] of every entry the editor may mark found and that is not found yet, in table order (unique
     first): never one of Wyman's cars, their wreck shells or a hideout's watch, and a key of the scan family only with the
-    scan gate open (_coll_guard)."""
+    scan gate open (_coll_guard); never one of `held` (the 1010 mission's murals while it is open, murals1010.py)."""
     scans, wyman = _coll_guard()
     return [(name, n) for name in ('U', 'I') for n, k in enumerate(tabs[name][K_CKEYS])
             if k & 0xffffffff not in COLL_SKIP and not tabs[name][K_CFLAGS][n]
             and k & 0xffffffff not in wyman and k & 0xffffffff not in COLL_SHELLS
-            and k & 0xffffffff not in COLL_HIDEOUT_WATCHES and (scans_open or k & 0xffffffff not in scans)]
+            and k & 0xffffffff not in COLL_HIDEOUT_WATCHES and (scans_open or k & 0xffffffff not in scans)
+            and k & 0xffffffff not in held]
 
 
 def _coll_count(tabs):
@@ -2241,7 +2242,9 @@ def collectible_items(ents, secs):
         tabs = _collectibles(secs[_sec(ents, SEC_COLL)])
         found, findable = _coll_count(tabs)
         gate, waiting = _coll_gate(ents, secs)
-        can = len(_coll_open(tabs, gate))
+        import murals1010
+        murals = murals1010.held(ents, secs)
+        can = len(_coll_open(tabs, gate, murals))
         row = {'src': 'collect', 'inv': 0, 'idx': 0, 'kind': 'collect', 'name': 'Collectibles', 'value': found, 'max': found + can}
         if found + can < findable:
             scans = _coll_guard()[0]
@@ -2249,6 +2252,8 @@ def collectible_items(ents, secs):
                                     if k & 0xffffffff in keys and not tabs[name][K_CFLAGS][n])
             row.update(held=findable - found - can, heldScans=0 if gate else left(scans), heldShells=left(COLL_SHELLS),
                        heldWatches=left(COLL_HIDEOUT_WATCHES), waiting=waiting)
+            if gate and left(murals):            # with the gate shut they are among heldScans
+                row['heldMurals'] = left(murals)
         return [row]
     except (SaveError, KeyError, IndexError, TypeError, ValueError, ImportError):
         return []
@@ -2267,7 +2272,9 @@ def _apply_collectibles(ents, secs, it, nv, log):
     if found != it['value']:
         raise SaveError('stale_item')
     try:
-        todo = _coll_open(tabs, _coll_gate(ents, secs)[0])
+        import murals1010
+        murals = murals1010.held(ents, secs)
+        todo = _coll_open(tabs, _coll_gate(ents, secs)[0], murals)
     except ImportError:
         raise SaveError('layout_changed')
     held = findable - found - len(todo)
@@ -2310,7 +2317,8 @@ def _apply_collectibles(ents, secs, it, nv, log):
     _check(txt, new, change)
     secs[i] = new
     log.append(dict({'what': 'collectibles', 'added': len(todo)}, **({'held': held} if held else {})))
-    if found + len(todo) < findable:
+    left = sum(1 for n, k in enumerate(tabs['U'][K_CKEYS]) if k & 0xffffffff in murals and not tabs['U'][K_CFLAGS][n])
+    if found + len(todo) + left < findable:      # an open 1010 mission's murals are no part of the lines (murals1010.py)
         return
     # every collectible found: the checklist lines for them to 100, the overall figure up by 1% of each line's rise
     si = _sec(ents, SEC_STAT)
@@ -2639,7 +2647,7 @@ def patch(b, changes, policy=None):
         if it['kind'] == 'properties':           # 2026-12-04 Trial: written last, on the finished save (neon_properties)
             ids = ch.get('ids')
             own = {g['id'] for g in it['garages'] if g['owned']}
-            if not isinstance(ids, list) or not ids or not all(isinstance(x, str) for x in ids)                     or any(x not in {g['id'] for g in it['garages']} for x in ids)                     or ch['newValue'] != it['value'] + len(set(ids) - own):
+            if not isinstance(ids, list) or not ids or not all(isinstance(x, str) for x in ids)                     or any(x not in {g['id'] for g in it['garages'] if not g.get('wait')} for x in ids)                     or ch['newValue'] != it['value'] + len(set(ids) - own):
                 raise SaveError('stale_item')
             want_props += [x for x in ids if x not in own and x not in want_props]
             continue

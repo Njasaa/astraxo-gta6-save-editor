@@ -130,7 +130,10 @@ def apply(b, choice=None):
 
     now = coll._save_time(s) or int(time.time())
     # SCAN146 does not contain Wyman car/shell keys; belt-and-suspenders filter anyway.
-    scan_keys = [k for k in coll.SCAN146 if not (skip_wyman and k in NEVER_WYMAN)]
+    # Astra XO 2026-12-14: while the 1010 mission is open its five murals stay to photograph (murals1010.py)
+    import murals1010
+    held = frozenset(murals1010.MURALS) if murals1010.state(b) == "opened" else frozenset()
+    scan_keys = [k for k in coll.SCAN146 if not (skip_wyman and k in NEVER_WYMAN) and k not in held]
     keys = [(fl.hexid(k), k) for k in scan_keys]
     edits, log = {}, []
     marked = coll._mark(
@@ -142,7 +145,7 @@ def apply(b, choice=None):
 
     # Percent rows — checklist WAiNK + underwater
     # Astra XO: only with all 146 found (an entry the game holds in another state is kept, and then the lines stay)
-    all_found = coll._all_found(tabs, edits, "U", coll.SCAN146)
+    all_found = coll._all_found(tabs, edits, "U", [k for k in coll.SCAN146 if k not in held])   # the murals are no part of the two lines
     if all_found:
         for line in ("waink", "underwater"):
             if not st.set(TP, checklist.BY_KEY[line]["qual"], 100.0, "WAiNK / underwater completion"):

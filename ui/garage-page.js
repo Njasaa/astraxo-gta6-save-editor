@@ -222,17 +222,17 @@
   // ---- the More garages tab: the garages the save does not have yet (a press opens the door: it comes in), then the ones it has
   function props(h) {
     const row = h.propRow(); if (!row) return '';
-    const M = read(h), lack = row.garages.filter(g=>!g.owned), mine = row.garages.filter(g=>g.owned), all = lack.length > 0 && lack.every(g=>h.propPick.has(g.id)), money = n => Number(n).toLocaleString('en-US');
-    const card = (g, i) => {
+    const M = read(h), lack = row.garages.filter(g=>!g.owned && !g.wait), mine = row.garages.filter(g=>g.owned), all = lack.length > 0 && lack.every(g=>h.propPick.has(g.id)), money = n => Number(n).toLocaleString('en-US');
+    const card = (g, i) => {   // g.wait (the engine): not given yet, its line says what comes first
       const on = h.propPick.has(g.id), G = M.base.find(x=>x.prop && x.prop === g.id), first = G ? M.spots.find(s=>s.G === G.g && s.tok) : null;
       const ride = first ? picture(h, entry(h, first), {H:56, floor:.86, fill:.78, tall:.66}, false) : {ride:'', back:''}, n = Math.max(0, Math.min(12, Number(g.spots) || 0));
-      const body = `<span class="gx-sign"><b>${h.esc(g.name)}</b></span><span class="gx-hole">${ride.back}${ride.ride}<i class="gx-roll"></i>${g.owned ? '' : `<span class="gx-key">${h.icon(on ? 'check' : 'plus')}${te(h, on ? 'adding' : 'add')}</span>`}</span>`
+      const body = `<span class="gx-sign"><b>${h.esc(g.name)}</b></span><span class="gx-hole">${ride.back}${ride.ride}<i class="gx-roll"></i>${g.owned || g.wait ? '' : `<span class="gx-key">${h.icon(on ? 'check' : 'plus')}${te(h, on ? 'adding' : 'add')}</span>`}</span>`
         + `<span class="gx-foot">${n ? `<span class="gx-dots" aria-hidden="true">${'<i class="on"></i>'.repeat(n)}</span><span>${te(h, n === 1 ? 'oneSpot' : 'nSpots', {n})}</span>` : ''}<em class="${g.owned ? 'prop-own free' : ''}">${te(h, g.owned ? 'owned' : 'how_' + (['buy', 'story', 'reward', 'bonus'].includes(g.how) ? g.how : 'unknown'))}</em></span><span class="gx-info"><b>${h.esc(g.area || '')}</b><small>${h.esc(g.get || '')}</small></span>`;
-      return `<li class="prop-row${g.owned ? ' owned' : ''}${on ? ' on' : ''}">${g.owned ? `<span class="gx-door mine ${tone(G ? M.base.indexOf(G) : i)}">${body}</span>` : `<button type="button" class="gx-door prop-pick ${tone(i)}${on ? ' on' : ' empty'}" data-action="propPick" data-id="${h.esc(g.id)}" aria-pressed="${on}" ${h.blocked() ? 'disabled' : ''}>${body}</button>`}</li>`; };
+      return `<li class="prop-row${g.owned ? ' owned' : ''}${on ? ' on' : ''}">${g.owned ? `<span class="gx-door mine ${tone(G ? M.base.indexOf(G) : i)}">${body}</span>` : `<button type="button" class="gx-door prop-pick ${tone(i)}${on ? ' on' : ' empty'}" data-action="propPick" data-id="${h.esc(g.id)}" aria-pressed="${on}" ${h.blocked() || g.wait ? 'disabled' : ''}>${body}</button>`}</li>`; };
     const group = (word, list) => list.length ? `<section class="gx-hall"><header class="gx-h"><h4>${te(h, word)}</h4>${count(h, list.length)}</header><ul class="gx-props">${list.map(card).join('')}</ul></section>` : '';
     const cta = lack.length ? `<button type="button" class="gx-btn gx-upall gx-big${all ? ' on' : ''}" data-action="propAll" data-feature="properties" ${h.blocked() ? 'disabled' : ''}>${h.icon(all ? 'check' : 'plus')}<span>${te(h, all ? 'propsClear' : 'propsAll')}</span><small>${lack.length}</small></button>` : '';
     const full = row.max > 0 ? Math.min(1, row.value / row.max) : 1;
-    return `<section class="gx" id="prop-panel"><header class="gx-head gx-slim"><div class="gx-title"><h3>${te(h, 'tabProps')}</h3><p>${te(h, 'propsLead', {u:money(row.value), n:money(row.max)})} ${trial(h)}</p><i class="gx-bar"><i style="transform:scaleX(${full.toFixed(3)})"></i></i></div>${cta}</header>${group('propsNew', lack)}${group('propsMine', mine)}</section>`;
+    return `<section class="gx" id="prop-panel"><header class="gx-head gx-slim"><div class="gx-title"><h3>${te(h, 'tabProps')}</h3><p>${te(h, 'propsLead', {u:money(row.value), n:money(row.max)})} ${trial(h)}</p><i class="gx-bar"><i style="transform:scaleX(${full.toFixed(3)})"></i></i></div>${cta}</header>${group('propsNew', row.garages.filter(g=>!g.owned))}${group('propsMine', mine)}</section>`;
   }
 
   // ---- the card of one car

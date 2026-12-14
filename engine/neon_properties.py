@@ -85,8 +85,19 @@ def _ctx(b):
     return ents, secs, gaps, head, tail, i_inv, invs, inv, storage[0][money.K_GUID]
 
 
+SOUTHSIDE = 0x6a1e2fa5
+
+
+def _mission_first(b):
+    """2026-12-14: the 1010 garage (Southside Storage) is the prize of the '1010 x Grotti Collab' mission. A player's game
+    crashed with the garage and no mission (Whiteshark; the cause is not proven), so it is given only once that mission is
+    done, read as Save Garage reads it (its closing post). True: not yet, or the save does not tell."""
+    import murals1010
+    return murals1010.state(b) != 'done'
+
+
 def read(b):
-    """{'state': 'ok' | 'layout', 'owned': n, 'garages': [{id, name, owned, how, area, spots, get}]}"""
+    """{'state': 'ok' | 'layout', 'owned': n, 'garages': [{id, name, owned, how, area, spots, get}]}; 'wait': True on a garage that is not given yet (_mission_first)"""
     try:
         _, _, _, _, _, _, _, inv, _ = _ctx(b)
         have = _owned(inv)
@@ -94,6 +105,9 @@ def read(b):
         return {'state': 'layout', 'owned': 0, 'garages': []}
     gs = [{'id': '%08x' % k, 'name': n, 'owned': k in have, 'how': how, 'area': area, 'spots': spots, 'get': get}
           for k, (n, _, _, how, area, spots, get) in GARAGES.items()]
+    for g in gs:
+        if g['id'] == '%08x' % SOUTHSIDE and not g['owned'] and _mission_first(b):
+            g.update(wait=True, get='Do the 1010 mission first: Completion, Missed events')
     return {'state': 'ok', 'owned': sum(g['owned'] for g in gs), 'garages': gs}
 
 
@@ -130,7 +144,7 @@ def _write_row(txt, guid, parent_idx, item, slot):
 
 def apply(b, ids):
     """ids: property ids (int or 8 hex) to give; owned ones are skipped. -> (new bytes, log). Raises
-    PropertyError('unknown' | 'layout' | 'verify_failed'), writing nothing."""
+    PropertyError('unknown' | 'layout' | 'mission_first' | 'verify_failed'), writing nothing."""
     want = []
     for x in ids:
         k = int(x, 16) if isinstance(x, str) else x
@@ -143,6 +157,8 @@ def apply(b, ids):
     give = [k for k in want if k not in have]
     if not give:
         return b, []
+    if SOUTHSIDE in give and _mission_first(b):
+        raise PropertyError('mission_first')
     old = list(secs)
     txt = secs[i_inv]
     used = money._used_guids(invs)
