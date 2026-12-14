@@ -69,7 +69,7 @@ NEW_MODULES = {
     'murals1010.py': '0192ae5da10fe3c0af4012222a37c7a27c07d96261c17e13cd1bf8079289a982',
     # 2026-12-14 Trial: the Car Editor's rules: which part goes on which car, one part a place, the paint finish; writes nothing
     # itself (neon_vehicles does). Its own tests: engine/test_car_editor.py; reviewed, each finding fixed
-    'car_editor.py': 'e4dbedc488befb04a9c5e2a2d6ee348874c82095fe0f199b6535d1539301f47d',
+    'car_editor.py': 'e3ed5f40f3504761eae4a1f4672480d2b87bb9186be38a083ec111cc820ce70b',
     # 2026-12-11 Trial: money that shops can spend: what the game keeps where, and the one writer of every money change. Calls
     # Save Garage's money module (engine/sgx). Its own tests: engine/test_bank.py
     'bank.py': '4bc83400cfd5bce37cf3270bc7ed5efe7a62369d5811237f9aafc955a3123fa4',

@@ -14,6 +14,7 @@ with their engine, one owner per PS5 port, no crash dialog, cleanup before each 
       paid-by-content check of a free upload's files, which engine\test_paid_by_content.py checks)
   T13 frozen backups, and the parts of app.py this round must not change
   T15 (needs --exe) the exe imports its own modules, not files dropped beside them; Astra XO only without the flag file
+  T16 (needs --exe) the exe reads the data of the Car Editor and the cars
 
 Safety: no PS5, no LAN, no GarlicSaves. Loopback and spare ports only (41xxx-43xxx), never 1004-1006. Data and logs go to
 a temp folder, never to the editor's real data folder. The test stops only processes it started (by their handle, or by
@@ -1549,8 +1550,72 @@ def t15_frozen_imports(exe):
           'T15 the path: base_library.zip, the exe\'s archive, then the rest, the data folders last', rep.get('path'))
 
 
+# ================= T16: the exe finds the data of the editor (needs --exe) =================
+DATA_PROBE = '''"""GTA6SaveEditor.exe --mod gse_data_probe (test_lifecycle T16): what the built program reads of its own data."""
+import json, os
+rep = {}
+try:
+    import shutil
+    import garlic
+    from poc import dt_resign
+    rep['curl'] = [shutil.which('curl'), garlic.Garlic(server='http://127.0.0.1:9', proxy='').curl, dt_resign.CURL_BIN]
+    import car_editor, neon_vehicles as nv
+    page = car_editor.page()
+    rep['page'] = len(page or b'')
+    rep['models'] = len(car_editor.load()['cars'])
+    rep['car'] = len((car_editor.car('buffalo6') or {}).get('w') or '')
+    rep['offer'] = len(nv.catalog_data()['offer'])
+    look = next(x for x in json.loads(page)['looks'] if x[0] == 'police')
+    words = [look[3][k:k + 8] for k in range(0, len(look[3]), 8)]
+    e = nv.pick_entry('buffalo6|f=' + ','.join(words))
+    rep['police'] = e is not None and all(int(w, 16) in [p & 0xffffffff for p in e['build']['parts']] for w in words)
+except BaseException:
+    import traceback
+    rep['error'] = traceback.format_exc()[-1500:]
+with open(os.environ['PROBE_OUT'], 'w', encoding='utf-8') as f:
+    json.dump(rep, f)
+'''
+
+
+def t16_frozen_data(exe):
+    """2026-12-14: 1.2.0 went out with a Car Editor that could not read its parts ("catalog_missing"): the file was in the build,
+    but car_editor.py looked for it beside the module, which is no folder in a built program. Every test ran from the source.
+    So the exe itself is asked, in a temp home folder: the page's data, one car, and a one-click look on it."""
+    dst = TMP / 't16' / 'GTA6SaveEditor'
+    shutil.copytree(Path(exe).parent, dst)
+    (dst / '_internal' / 'vendor' / 'gse_data_probe.py').write_text(DATA_PROBE)
+    home, out = TMP / 't16' / 'home', TMP / 't16' / 'probe.json'
+    for d in ('Local', 'Roaming', 'temp'):
+        (home / d).mkdir(parents=True, exist_ok=True)
+    env = clean_env()
+    env.update(USERPROFILE=str(home), LOCALAPPDATA=str(home / 'Local'), APPDATA=str(home / 'Roaming'), TEMP=str(home / 'temp'),
+               TMP=str(home / 'temp'), PROBE_OUT=str(out))
+    other = TMP / 't16' / 'other'                # a curl that is not Windows' own, first in PATH (test_garlic_reach R21)
+    other.mkdir()
+    (other / 'curl.cmd').write_text('@exit /b 1\n')
+    path = next((k for k in env if k.upper() == 'PATH'), 'PATH')
+    env[path] = str(other) + os.pathsep + env.get(path, '')
+    p = start([dst / 'GTA6SaveEditor.exe', '--mod', 'gse_data_probe'], cwd=str(TMP), env=env, stdin=subprocess.DEVNULL,
+              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
+    try:
+        piped = p.communicate(timeout=120)[0]
+    except subprocess.TimeoutExpired:
+        stop(p)
+        piped = 'no answer in 120 s'
+    try:
+        rep = json.loads(out.read_text('utf-8'))
+    except (OSError, ValueError) as e:
+        rep = {'error': 'no report (%r): %s' % (e, piped[-800:])}
+    check(rep.get('page', 0) > 500000 and rep.get('models') == 324, 'T16 the exe reads the parts of the Car Editor', rep)
+    check(rep.get('offer', 0) > 400 and rep.get('car', 0) > 100, 'T16 and the cars with their parts', rep)
+    check(rep.get('police') is True and not rep.get('error'), 'T16 and puts the police look on a car', rep)
+    c = [str(x).lower() for x in rep.get('curl') or ['', '', '']]
+    check(c[0].startswith(str(other).lower()) and c[1] == c[2] and c[1].endswith('system32\\curl.exe'),
+          'T16 with another curl first in PATH the exe uses Windows\' own for GarlicSaves (1.2.1)', rep.get('curl'))
+
+
 # ================= main =================
-TESTS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12', 'T13', 'T15']
+TESTS = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12', 'T13', 'T15', 'T16']
 
 
 def main():
@@ -1596,11 +1661,11 @@ def main():
             try:
                 {'T1': t1_bind_matrix, 'T2': t2_rebind, 'T3': t3_two_helpers, 'T5': lambda: t5_engine_death(exe), 'T6': t6_layers,
                  'T7': t7_watchdog, 'T8': t8_cleanup, 'T9': t9_one_helper, 'T10': t10_race, 'T11': t11_mapping,
-                 'T12': t12_protocol, 'T13': t13_untouched, 'T15': lambda: exe and t15_frozen_imports(exe),
+                 'T12': t12_protocol, 'T13': t13_untouched, 'T15': lambda: exe and t15_frozen_imports(exe), 'T16': lambda: exe and t16_frozen_data(exe),
                  'T4': lambda: (t4_dead_pipe(), t4_engine_crash(), t4_scrub(), exe and t4_window_control(), exe and t4_dead_pipe(exe),
                                 exe and t4_frozen_errors(exe))}[name]()
-                if name in ('T4', 'T15') and not exe:
-                    print('     %s skipped: no --exe given' % ('T4c-e' if name == 'T4' else 'T15'))
+                if name in ('T4', 'T15', 'T16') and not exe:
+                    print('     %s skipped: no --exe given' % ('T4c-e' if name == 'T4' else name))
             except Exception:
                 import traceback
                 check(False, '%s raised' % name, traceback.format_exc()[-1500:])

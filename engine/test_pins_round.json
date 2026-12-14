@@ -1205,12 +1205,14 @@
   "garlic.py": {
    "Garlic": [
     [
+     "self.curl = shutil.which('curl') or 'curl'",
      "try:",
      "cmd = [self.curl, '-sS', '-m', '10', '-o', os.devnull, '-w', '%{http_code}']",
      "r = subprocess.run(cmd + [self.server + '/'], capture_output=True, timeout=15, creationflags=NOWIN)",
      "return r.stdout.strip() == b'200'"
     ],
     [
+     "self.curl = find_curl()",
      "self.server_down = False        # 1.0.1: the last reachable() said no because GarlicSaves' own server failed (HTTP 5xx)",
      "\"\"\"Does GarlicSaves answer? The page's network check and the first step of a download. Needs no key.",
      "0.9.5 (2026-12-12): asks GarlicSaves' public statistics, /api/v1/stats (JSON, no key, the address GarlicTransfer",
@@ -1250,8 +1252,11 @@
     ]
    ],
    "Garlic.__init__": [
-    [],
     [
+     "self.curl = shutil.which('curl') or 'curl'"
+    ],
+    [
+     "self.curl = find_curl()",
      "self.server_down = False        # 1.0.1: the last reachable() said no because GarlicSaves' own server failed (HTTP 5xx)"
     ]
    ],
@@ -2884,6 +2889,9 @@
    "trophies_read": "0719a449d7ee03e52271787359fd68a48b8d03c9d5646f60aadbe6899c870c89",
    "tz_guess_view": "a1396fd5a9af03a981e44022c714ea135393e0c931d4fe55b0776f0e73d6f2f5",
    "uploaded": "0097a06c548c6b3f62d9e8a8f359c0e1fad5a8866eb23bd538f6c13cbe8ed04b"
+  },
+  "garlic.py": {
+   "find_curl": "9f4ae5b3a803f60081dc3ce1fbe9eb4c4f56f411c21ffe58d8c5eba7b778e674"
   },
   "money.py": {
    "_buildless": "a219d719609b9427800c64c9740d30b7268e0c430d749d0ffacf189c55f4e1e1",

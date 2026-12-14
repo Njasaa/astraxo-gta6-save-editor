@@ -149,13 +149,24 @@ def _key40(r):
     return b''.join(parts) if [len(p) for p in parts] == [16, 16, 4, 4] else None
 
 
+def find_curl():
+    """The curl to run. Windows: its own (System32) first, then the one in PATH. 1.2.1 (2026-12-14, a user on v1.6.86 could not log
+    in): a curl of Cygwin or MSYS2 earlier in PATH takes the { } out of what we give it, so '%{http_code}' came back as
+    '%http_code': no login ("invalid literal for int()") and "Cannot reach the decryption service". Mac and Linux: as before."""
+    if os.name == 'nt':
+        own = os.path.join(os.environ.get('SystemRoot') or r'C:\Windows', 'System32', 'curl.exe')
+        if os.path.isfile(own):
+            return own
+    return shutil.which('curl') or 'curl'
+
+
 class Garlic:
     def __init__(self, server=None, key=None, proxy=None):
         self.server = (server or DEFAULT_SERVER).rstrip('/')
         self.key = key or ''            # '': no key on this PC (need_key); app.py sets it when one is saved, used at once
         self.tokens = {}
         self.proxy = proxy if proxy is not None else self.detect_proxy()
-        self.curl = shutil.which('curl') or 'curl'
+        self.curl = find_curl()
         self.server_down = False        # 1.0.1: the last reachable() said no because GarlicSaves' own server failed (HTTP 5xx)
         self.refused_until = 0.0        # time.monotonic(): GarlicSaves turned a new job down lately, derive makes no job but its first
 

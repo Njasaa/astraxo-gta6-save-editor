@@ -36,6 +36,11 @@ def entries():
 
 def data():
     print('-- A the data')
+    sys._MEIPASS = str(HERE / 'x')              # a built program keeps the data under _MEIPASS/engine (1.2.0 missed it there)
+    try:
+        check(ce._base() == nv._base() == str(HERE / 'x' / 'engine'), 'A the folder of the data in a built program', ce._base())
+    finally:
+        del sys._MEIPASS
     d, home = ce.load(), ce.load()['home']
     check(len(d['cars']) == 324 and len(home) > 20000, 'A 324 models, over 20,000 parts', (len(d['cars']), len(home)))
     bad = nv.TRACKER_PARTS | {nv.MARKER_PART, nv.OMITTED_PART, money.joaat('null')} | car_armour.WORDS

@@ -33,8 +33,12 @@ and the page said "Check your network or proxy"): server_down says the check sai
   R18 the same Garlic, down and then back: server_down True, then False
   R19 nothing listens (R6, offline): not server_down (the page keeps "check your network")
   R20 the same Garlic, down and then offline, or down and then behind the browser check: server_down False again
+1.2.1 (2026-12-14, a user on v1.6.86: "Cannot reach the decryption service" and no login): a curl of Cygwin or MSYS2 earlier in
+PATH takes the { } out of its arguments, so '%{http_code}' came back as '%http_code'.
+  R21 Windows: with such a curl first in PATH the editor takes Windows' own; control: the one from PATH says not reachable
+  R22 no curl in System32: the one in PATH, else plain 'curl'
 """
-import importlib.util, json, os, socket, subprocess, sys, threading, time
+import importlib.util, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
@@ -244,6 +248,31 @@ def main():
     seen.append((g.reachable(), g.server_down))
     check(seen == [(False, True), (False, False), (False, True), (False, False)],
           'R20 the same Garlic: down, then the browser check (not down), down again, then offline (not down)', seen)
+
+    if os.name == 'nt':
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, 'strip.py').write_text("import subprocess, sys\nsys.exit(subprocess.run([%r] + [a.replace('{', '').replace('}', '') for a in sys.argv[1:]]).returncode)\n"
+                                           % os.path.join(os.environ['SystemRoot'], 'System32', 'curl.exe'))
+            Path(d, 'curl.cmd').write_text('@"%s" -I "%s" %%*\n' % (sys.executable, Path(d, 'strip.py')))
+            path, root = os.environ['PATH'], os.environ['SystemRoot']
+            fake = Fake({'/': CHALLENGE, STATS: STATS_OK, JOBS: NO_KEY})
+            try:
+                os.environ['PATH'] = d + os.pathsep + path
+                first = shutil.which('curl')
+                g = garlic.Garlic(server=fake.url, key=KEY, proxy='')
+                new, g.curl = (g.reachable(), g.curl), first
+                old = g.reachable()
+                ASKED.extend(q['path'] for q in fake.reqs)
+                os.environ['SystemRoot'] = d
+                none = garlic.find_curl()
+                os.environ['PATH'] = ''
+                bare = garlic.find_curl()
+            finally:
+                os.environ['PATH'], os.environ['SystemRoot'] = path, root
+                fake.close()
+        check(first.lower().startswith(d.lower()) and new[0] is True and new[1].lower().endswith('system32\\curl.exe') and old is False,
+              "R21 a curl that eats { } is first in PATH: Windows' own is used, reachable (control: the other one, not reachable)", (first, new, old))
+        check(none == first and bare == 'curl', "R22 no curl in System32: the one in PATH, else 'curl'", (none, bare))
 
     check(ASKED and '/' not in ASKED, 'R12 the front page was never asked (%d requests)' % len(ASKED), ASKED)
 

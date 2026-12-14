@@ -141,7 +141,10 @@ def entry_owner(metadata_path, entry_id):
     return title_id, owner, rows[0][0]
 
 
-CURL_BIN = shutil.which("curl") or "curl"
+# Astra XO, 1.2.1: Windows' own curl first. One of Cygwin or MSYS2 earlier in PATH takes the { } out of its arguments
+# (engine/garlic.py find_curl).
+_OWN_CURL = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "curl.exe")
+CURL_BIN = _OWN_CURL if os.name == "nt" and os.path.isfile(_OWN_CURL) else shutil.which("curl") or "curl"
 # NOTE on using curl instead of Python's own http client: GarlicSaves sits
 # behind Cloudflare, and Cloudflare's bot-protection blocks the TLS/HTTP
 # fingerprint of Python's urllib/http.client outright (a 403 with Cloudflare

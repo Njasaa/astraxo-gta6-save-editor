@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.2.0'
+VERSION = '1.2.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -7490,6 +7490,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.2.1': [   # 2026-12-14: in the built program 1.2.0's Car Editor could not read its parts ("catalog_missing")
+        ('Fixed', 'The Car Editor (Trial) opens now. In 1.2.0 it said "The car parts could not be read".'),
+        ('Fixed', 'The GarlicSaves login works on PCs that have another curl program (Cygwin, MSYS2).')],
     '1.2.0': [   # 2026-12-14, the owner: "i want same a section only for car editor"
         ('New', 'Car Editor (Trial): its own page, in 3D. Every part, parts of other cars, one-click looks like police, paint finishes, presets, codes.'),
         ('Improved', 'The 3D cars load smoother and show more parts.'),

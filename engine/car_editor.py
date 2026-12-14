@@ -21,12 +21,17 @@ car that has one; its wheel (option r does that), paint and plate words; on a bi
 an aircraft every part that is not its own (an aircraft with foreign parts never comes, air_foreign).
 No save of the game holds a part of another car, so all of it is a Trial. Whether a part sits right is told by grade data
 (Save Garage's garagepartswap: the mount points of a part and of a car)."""
-import functools, json, os, re
+import functools, json, os, re, sys
 
 import car_parts
 from sgx import garagepaint, garagepartswap
 
-BASE = os.path.dirname(os.path.abspath(__file__))
+def _base():
+    """The engine folder; in a built program the data is under _MEIPASS\\engine (1.2.0 looked beside this module: no Car Editor there)."""
+    base = getattr(sys, '_MEIPASS', None)
+    return os.path.join(base, 'engine') if base else os.path.dirname(os.path.abspath(__file__))
+
+
 MAX = 64                                            # parts in one list; the biggest look has 6
 NOT_FOREIGN = re.compile(r'^(chassis|rims(_front|_rear)?$|paint\d|manufacturer_paint|plate_|tracker$|wear|dirt$)')
 NEVER = re.compile(r'^(paint\d|tracker$|rims$)')    # not even a car's own: t, r and the tracker switch do these
@@ -47,7 +52,7 @@ def _words(x):
 def raw():
     """The file as it is, or None when it is missing or not ours: then there is no Car Editor, and everything else works."""
     try:
-        with open(os.path.join(BASE, 'neon', 'car_editor.json'), encoding='utf-8') as f:
+        with open(os.path.join(_base(), 'neon', 'car_editor.json'), encoding='utf-8') as f:
             d = json.load(f)
         return d if d.get('format') == 'astra-car-editor/1' else None
     except (OSError, ValueError, AttributeError):
