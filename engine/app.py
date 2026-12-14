@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.0.7'
+VERSION = '1.0.9'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -3783,15 +3783,20 @@ def _share_parts(slot_file, fn, *a):
         raise Fail('share_unsupported', 'these parts cannot be read')
 
 
-def share_parts_fit(slot_file, code):
-    """/api/share_parts_fit {slot, code}: an SGP code on every owned car the Car Studio can change and on the plain new car of
-    its model: what goes on, what is left out and why (partscode.fits)."""
-    return _share_parts(slot_file, 'fits', code)
+def share_parts_fit(slot_file, code, also=None):
+    """/api/share_parts_fit {slot, code, id}: an SGP code on every owned car the Car Studio can change and on the plain new car
+    of its model: what goes on, what is left out and why (partscode.fits). id: the new car open in the Car Studio, or None."""
+    return _share_parts(slot_file, 'fits', code, also)
 
 
 def share_parts_code(slot_file, key):
     """/api/share_parts_code {slot, key}: the SGP3 code of an owned car's parts that differ from its plain build."""
     return _share_parts(slot_file, 'car_code', key)
+
+
+def share_build_code(slot_file, pick):
+    """/api/share_build_code {slot, pick}: the same for a car as it stands in the Car Studio, its picks not saved yet."""
+    return _share_parts(slot_file, 'build_code', pick)
 
 
 def share_file(text):
@@ -7070,9 +7075,11 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/share_picks':       # 0.8.9 Trial: the ready shared builds
                 return self._send(200, share_picks())
             if path == '/api/share_parts_fit':   # 2026-12-11 Trial: a car parts code (SGP) on the cars of the open save
-                return self._send(200, share_parts_fit(body.get('slot'), body.get('code')))
+                return self._send(200, share_parts_fit(body.get('slot'), body.get('code'), body.get('id')))
             if path == '/api/share_parts_code':  # 2026-12-11 Trial: the changed parts of a car as an SGP3 code
                 return self._send(200, share_parts_code(body.get('slot'), body.get('key')))
+            if path == '/api/share_build_code':  # 2026-12-13 Trial: a build of the Car Studio, saved or not, as an SGP3 code
+                return self._send(200, share_build_code(body.get('slot'), body.get('pick')))
             if path == '/api/share_file':        # 2026-12-11 Trial: a share file with several outfits or cars
                 return self._send(200, share_file(body.get('text')))
             if path == '/api/car_look_save':
@@ -7209,6 +7216,11 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.0.9': [   # 2026-12-14, the owner: "paint and finish ... ride height not working ... plate number are not working ... fix it"
+        ('Fixed', 'Short plates, like ABCDE, are now saved the way the game shows them. Type your plate again.'),
+        ('Improved', 'Car Studio (Trial): finishes and ride height now show in 3D.')],
+    '1.0.8': [   # 2026-12-13, the owner: "yes build it and make it work!" (the 3D Car Studio), then "Yes, build mine"
+        ('New', 'Car Studio (Trial): see your car in 3D, change its parts live, and copy or paste the code of a build.')],
     '1.0.7': [   # 2026-12-13, the owner: "add the missing pieces to the studio outfit" and "do from 1 to 5 start"
         ('New', 'Outfit editor (Trial): costume pieces, like the police duty belt, are now marked and have their own filter. The game may hide some.')],
     '1.0.6': [   # 2026-12-13, the owner: "Push it now" (the final check of 1.0.3: the guide's Download dropped

@@ -477,6 +477,8 @@ async function carReviewChecks() {
       return [on, (await p.prepare()).find(c=>c.src === 'phone')?.pick]; };
     const [on, pick] = await keep(' XC 223 ');
     check(on && JSON.stringify(pick) === JSON.stringify(['tempesta|p= XC 223 ']),'Keep plate sends the old plate\'s 8 places, a blank first too', JSON.stringify(pick));
+    const [on1, pick1] = await keep('MAGIC   '), [, pick3] = await keep('J26 4B7 ');      // 2026-12-14: the game does not show the first
+    check(on1 && JSON.stringify(pick1) === JSON.stringify(['tempesta|p=MAGIC']) && JSON.stringify(pick3) === JSON.stringify(['tempesta|p=J26 4B7 ']),'Keep plate: one piece with a blank at the end goes to be laid out again, the game\'s own two pieces stay', JSON.stringify([pick1, pick3]));
     const [on2, pick2] = await keep(undefined);      // an older engine sends no plate8: the plate as before
     check(on2 && JSON.stringify(pick2) === JSON.stringify(['tempesta|p=XC 223']),'without plate8 the plate goes as before', JSON.stringify(pick2)); });
   // 2026-12-11 (review of the parts of Save Garage 1.57.0): Turbo, Transmission and Nitrous are parts of three Car Studio
@@ -631,7 +633,8 @@ async function carFamilyChecks() {
   for (const v of ['N9C  T4M','QNL 1737','VBFIGHTR','AB CDE','2F 2F','NZTEST','PARTYGR']) { type('#studio-plate', v); check(box().value === v && cls(msg()).includes('ok'),`Plate ${v}: fits`); }
   type('#studio-plate','VBFIGHTR'); check(msg().textContent.includes(EN.stPlateEmblem),'A full plate says the emblem can cover two places');
   // review 3 (D2): the emblem line goes by the laid-out 8 places, not by the length typed
-  type('#studio-plate','ABCDE'); check(msg().textContent.includes(EN.stPlateEmblem),'One piece of 5 reaches places 4 and 5: the emblem line too');
+  type('#studio-plate','PARTYGR'); check(msg().textContent.includes(EN.stPlateEmblem),'One piece of 7 reaches places 4 and 5: the emblem line too');
+  type('#studio-plate','MAGIC'); check(msg().textContent === EN.stPlateOk,'One piece of 5 goes either side of the emblem (the game drops a plate that ends in a blank): no emblem line');
   type('#studio-plate','AB CDE'); check(msg().textContent === EN.stPlateOk,'Two pieces either side of the emblem: no emblem line');
   for (const v of ['BOB RU','A B C']) { type('#studio-plate', v); check(msg().textContent === EN.stPlateBad && box().attrs['aria-invalid'] === 'true',`Plate ${v}: says it does not fit`); }
   h.click('[data-action="studioDone"]'); await flush(); check(Q('.studio') && box() && box().value === 'A B C','Done keeps the studio open on a plate that does not fit: it never vanishes');
@@ -818,9 +821,9 @@ async function stage3dStudioChecks() {
   const copy = (()=>{ const c = {}; const box = {window:c}; vm.runInNewContext(fs.readFileSync(path.join(here,'stage3d.locales.js'),'utf8'), box); return c.STAGE3D_COPY; })();
   check(LANGS.every(l=>copy[l] && ['show','retry','askNote','missingList','switchLabel','failed'].every(k=>typeof copy[l][k] === 'string' && copy[l][k]) && copy[l].askNote.includes('savegarage.dev') && copy[l].askNote.includes('NotHGM') && copy[l].show.includes('{who}')),
     '3D body: the card\'s texts are there in all 10 languages, and the first-time note says the models come from savegarage.dev (Save Garage by NotHGM)');
-  // 2026-12-11 review: the switch and the first-time note also say what savegarage.dev sees (the internet address and which pieces)
-  check(LANGS.every(l=>['askNote','switchNote'].every(k=>copy[l][k].split('savegarage.dev').length === 3)) && copy.en.askNote.endsWith(' savegarage.dev sees your internet address and which pieces you look at, nothing else about you or your save.'),
-    '3D body: in all 10 languages the switch and the first-time note say what savegarage.dev sees: the internet address and which pieces, nothing else');
+  // 2026-12-11 review: the switch and the first-time note also say what savegarage.dev sees (the internet address and which clothes, cars and parts)
+  check(LANGS.every(l=>['askNote','switchNote'].every(k=>copy[l][k].split('savegarage.dev').length === 3)) && copy.en.askNote.endsWith(' savegarage.dev sees your internet address and which clothes, cars and parts you look at, nothing else about you or your save.'),
+    '3D body: in all 10 languages the switch and the first-time note say what savegarage.dev sees: the internet address and which clothes, cars and parts, nothing else');
   { const html = fs.readFileSync(path.join(here,'index.html'),'utf8'), js = fs.readFileSync(path.join(here,'outfit-studio.js'),'utf8');
     check(/<script defer src="stage3d\.locales\.js"><\/script>\s*<script defer src="stage3d\.js"><\/script>/.test(html) && html.indexOf('stage3d.js') < html.indexOf('outfit-studio.js') && !/type="module"/.test(html),'3D body: index.html loads stage3d.js as a classic deferred script, before the studio, and no module before it');
     check((js.match(/const USERS_3D = '(ask|on)';/g) || []).length === 1,'3D body: the users\' default is one constant, \'ask\' or \'on\''); }
@@ -1705,6 +1708,135 @@ async function charactersChecks() {
   check(asked.length === 0,'... and no question on the way', asked.join(' | '));
   console.log('PASS: 2026-12-11 Characters (Trial): own category (two parts, 33 looks, marks, pictures or letters, the clothes switch, the way back), one pick each, Review, Max everything and saved picks leave it alone, saved outfits and “Wear it now” out and back again, the Outfit studio, what Prepare sends, 10 languages, About & credits; a build without it has no tile and asks for nothing.');
 }
+// 2026-12-13 Car Studio 3D (Trial, ui/car3d.js). The drawing needs WebGL and the models, so it is not tested here. Tested: which
+// files make up a car (plan, filesFor, on a small made-up list read by Save Garage's own reader), what the last click changed,
+// when the 3D stage is there at all, the closed rows beside it, and a build's code in the Studio.
+async function car3dChecks() {
+  const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async () => { for (let i = 0; i < 6; i++) await flush(); };
+  const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '', J = JSON.stringify, read = f => fs.readFileSync(path.join(here,f),'utf8');
+  const LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'], marks = s => (String(s).match(/\{\w+\}/g) || []).sort().join();
+  const load = (h, ...files) => { for (const f of files) new vm.Script(read(f),{filename:f}).runInContext(h.sandbox); return h; };
+  // a Stage3D that only knows the switch; calls counts what is asked of the network or the modules
+  const stage = (h, stored, calls) => { let v = stored; const nope = n => () => { calls.push(n); return new Promise(()=>{}); };
+    h.sandbox.Stage3D = {choice:()=>v, setEnabled:on=>{ v = !!on; }, tools:{BASE:'', API:'/api/stage3d/', lang:()=>'en', words:()=>({}), modules:nope('modules'), api:nope('api'), failure:c=>Object.assign(new Error(c), {code:c})}}; return h; };
+
+  // ---- files and texts
+  { const html = read('index.html'), js = read('car3d.js'), at = f => html.indexOf(`src="${f}"`);
+    check(at('stage3d.js') > 0 && at('stage3d.js') < at('car3d.locales.js') && at('car3d.locales.js') < at('car3d.js') && at('car3d.js') < at('app.js'),'Car Studio 3D: index.html loads stage3d.js, then the car\'s texts and car3d.js, before app.js');
+    check(!/fetch\(|XMLHttpRequest|eval\(|new Function/.test(js) && (js.match(/https?:\/\/[^\s)]+/g) || []).every(u=>/^https:\/\/(github\.com\/NotHGM\/save-garage|savegarage\.dev\/assets3d\/)/.test(u)),'Car Studio 3D: car3d.js has no request of its own (Stage3D.tools asks this editor\'s server) and no other web address');
+    const C = load(createHarness(),'car3d.locales.js').sandbox.CAR3D_COPY, keys = Object.keys(C.en);
+    const bad = LANGS.flatMap(l=>keys.filter(k=>typeof C[l]?.[k] !== 'string' || !C[l][k] || marks(C[l][k]) !== marks(C.en[k])).map(k=>l + ':' + k));
+    check(keys.length >= 25 && !bad.length && LANGS.every(l=>Object.keys(C[l]).every(k=>keys.includes(k))),'Car Studio 3D: every text in all 10 languages with the same {marks}' + (bad.length ? ' (' + bad.slice(0, 5).join(', ') + ')' : ''));
+    check(LANGS.every(l=>C[l].askNote.includes('NotHGM') && C[l].askNote.split('savegarage.dev').length === 3) && C.en.askNote.endsWith(' savegarage.dev sees your internet address and which clothes, cars and parts you look at, nothing else about you or your save.'),
+      'Car Studio 3D: in all 10 languages the first-time card says where the models come from and what savegarage.dev sees'); }
+
+  // ---- which files make up a car
+  const G = await import('data:text/javascript;base64,' + Buffer.from(read('sg3d/garage3d.js')).toString('base64'));
+  const BASE = 'http://x.test/api/stage3d/file/', f = n => ({file:`garage/${n}.glb`, bytes:10}), S = {rims:'99999991', livery:'99999992', spoiler:'99999993', steering:'99999994', bonnet:'99999995'};
+  const [R1, R2, L1, L2, W1, W2, ST1, H0, HD, FAR] = ['aaaa0001','aaaa0002','bbbb0001','bbbb0002','cccc0001','cccc0002','dddd0001','eeee0000','eeee0001','ffff0001'];
+  const piece = (n, part, role = 'part') => ({...f(n), role, part}), mod = (slot, ...pieces) => ({slot:S[slot], pieces, hides:[]});
+  const list = {format:'save-garage-web3d/1', mod_slots:Object.fromEntries(Object.entries(S).map(([n, h])=>[h, n])), vehicles:{
+    '11111111':{body:[f('body')], palettes:[['#101010']], pieces:{r1:piece('r1', R1, 'wheel'), r2:piece('r2', R2, 'wheel'), w1:piece('w1', W1), w2:piece('w2', W2), st:piece('st', ST1), hd:piece('hd', HD)},
+      mods:{[R1]:mod('rims','r1'), [R2]:mod('rims','r2'), [W1]:mod('spoiler','w1'), [W2]:mod('spoiler','w2'), [ST1]:mod('steering','st'), [HD]:mod('bonnet','hd')},
+      decals:{[L1]:{...f('l1'), slot:S.livery}},
+      configurations:{0:{colour_rgb:'#203040', pieces:['r1','w1'], body_hidden:[], parts:[R1, W1, H0], slots:{[S.rims]:R1, [S.spoiler]:W1}}}},
+    '22222222':{body:[f('body2')], palettes:[], pieces:{far:piece('far', FAR)}, mods:{[FAR]:mod('steering','far')}, decals:{}, configurations:{0:{pieces:[], body_hidden:[], parts:[], slots:{}}}}}};
+  const cars = G.readGarage(list, BASE), car = {v:cars['11111111']}, donor = {v:cars['22222222'], hash:'22222222', slot:S.steering};
+  const c3 = []; const h0 = load(stage(createHarness(), true, c3),'car3d.locales.js','car3d.js'), Car3D = h0.sandbox.Car3D, worn = [R1, W1, H0], rims = new Set([R1, R2]);
+  const files = (words, pick, {stand, now, others = new Map()} = {}) => { const p = Car3D.plan(G, car.v, words, pick, rims, stand, now), x = Car3D.filesFor(G, car, p, others, 'web'); return {p, x, names:x.files.map(y=>y.file.replace(/^garage\/|\.glb$/g,'')).sort().join()}; };
+  h0.sandbox.location ||= {href:'http://x.test/'}; h0.sandbox.Stage3D.tools.API = 'http://x.test/api/stage3d/';
+  check(files(worn, {}).names === 'body,r1,w1','3D car: the car as it is: its body, its wheels, its spoiler');
+  check(files(worn, {r:R2, m:{Spoiler:W2}}).names === 'body,r2,w2','3D car: picked wheels and a picked spoiler take the place of the old ones');
+  check(files([R1, H0], {}).names === 'body,r1','3D car: a part the car no longer has comes off');
+  check(files(worn, {l:L1}).names === 'body,l1,r1,w1' && files([...worn, L1], {l:'00000000'}).names === 'body,r1,w1','3D car: a paint job goes on, and "No paint job" takes it off');
+  { const a = files(worn, {l:L2}), b = files([...worn, L2], {}, {now:{m:{}, l:L2}});
+    check(a.names === 'body,r1,w1' && a.x.missing.join() === L2 && b.x.missing.join() === L2 && !files(worn, {l:L1}).x.missing.length,'3D car: a paint job without a 3D file is named, picked or on the car already'); }
+  { const a = files(worn, {}, {stand:[['Hood', S.bonnet, HD], ['grill','99999996','']]}), b = files([...worn, HD], {m:{Hood:HD}}, {stand:[['Hood', S.bonnet, HD]]});
+    check(a.names === 'body,hd,r1,w1' && a.p.differs.join() === 'Hood,grill' && b.names === 'body,hd,r1,w1' && !b.p.differs.length,'3D car: a factory part that no file has: another stands in and the page says where; not when a part was picked there'); }
+  { const others = new Map([[FAR, donor]]), a = files(worn, {m:{steering:FAR}}, {others}), far = a.x.files.find(y=>y.part === FAR);
+    check(a.names === 'body,far,r1,w1' && far.fit === 'bones' && far.guide === 'garage/st.glb' && !a.x.missing.length,'3D car: a part only another car has is taken from there and put on this car\'s own place');
+    check(files(worn, {m:{steering:FAR}}, {others:new Map([[FAR, null]])}).x.missing.join() === FAR && !files(worn, {}, {now:{m:{steering:FAR}}, others:new Map([[FAR, null]])}).x.missing.length,'3D car: no car has it: a picked part is named, a part on the car already is not');
+    check(files(worn, {}, {now:{m:{steering:FAR}}, others}).names === 'body,far,r1,w1','3D car: the steering wheel on the car now is drawn from another car\'s set'); }
+  { const a = files(worn, {m:{respray_ext_bonnet:FAR, suspension:'12345678'}}), b = files(worn, {}, {now:{m:{respray_ext_roof:FAR, suspension:'12345678'}}});
+    check(a.names === 'body,r1,w1' && !a.x.missing.length && !a.p.lost?.length && b.names === 'body,r1,w1','3D car: a finish and a suspension part are no files: nothing is asked for, the stage draws them itself');
+    check(a.x.files.find(y=>/r1\.glb/.test(y.file)).slot === 'rims' && a.x.files.find(y=>/w1\.glb/.test(y.file)).slot === 'spoiler','3D car: every part knows its place (a finish goes by it)');
+    const F = Car3D.finishOf, R = Car3D.rideOf;
+    check(F('Painted') === null && F('Hood finish 1') === null && F('Body Color').body && F('24K Gold').m === 1 && F('18K Rose Gold').c !== F('18K Gold').c && F('24K Brushed Gold').r > F('24K Gold').r && F('Anodized Orange').m === 1 && F('Gloss Red').coat === 1 && F('Beige (2)').c === F('Beige').c,'3D car: a finish is read from its name');
+    check(F('Large Forged Gloss Carbon').weave === 3 && F('Large Forged Gloss Carbon').big && F('Plain Dry Carbon').weave === 2 && F('Twill Weave Matte Carbon').weave === 1 && F('Forged Dry Carbon (2)').coat < F('Forged Gloss Carbon').coat,'3D car: carbon: its weave, its size, gloss or dry');
+    check(R('Lowered 03') === -0.03 && R('Raised 14') === 0.14 && R('') === 0 && R('Street') === 0,'3D car: a suspension part says how far the car goes down or up');
+    const names = '12K Brushed Gold|12K Gold|12K Turned Gold|18K Brushed Gold|18K Gold|18K Rose Gold|18K Turned Gold|22K Brushed Gold|22K Gold|22K Turned Gold|24K Brushed Gold|24K Gold|24K Turned Gold|Aluminum|Anodized Black|Anodized Blue|Anodized Green|Anodized Lime|Anodized Orange|Anodized Pink|Anodized Purple|Anodized Red|Anodized Yellow|Beige|Black|Black Coated|Black Metal|Black Plastic|Black Steel|Blue|Body Color|Brass|Brown|Chrome|Copper|Cream|Dark Green|Forged Dry Carbon|Forged Gloss Carbon|Galvanized|Galvanized Black|Galvanized Steel|Gloss Black|Gloss Blue|Gloss Green|Gloss Orange|Gloss Pink|Gloss Purple|Gloss Red|Gloss White|Gloss Yellow|Gray|Green|Hot Pink|Large Dry Carbon|Large Forged Dry Carbon|Large Forged Gloss Carbon|Large Gloss Carbon|Large Plain Dry Carbon|Large Plain Gloss Carbon|Large Twill Weave Dry Carbon|Large Twill Weave Gloss Carbon|Lime|Maroon|Orange|Painted|Pink|Plain Dry Carbon|Plain Gloss Carbon|Plain Steel|Purple|Red|Satin Black|Satin Chrome|Shiny Black Plastic|Stainless Steel|Taupe|Titanium|Twill Weave Gloss Carbon|Twill Weave Matte Carbon|Vinyl Roof|Violet|White|Wine|Yellow'.split('|'), bad = names.filter(n=>!F(n) && n !== 'Painted');
+    check(names.length > 80 && !bad.length,'3D car: every finish name of our lists has a look' + (bad.length ? ': ' + bad.join(', ') : '')); }
+  check(files(worn, {x:R2 + W2}).names === 'body,r2,w2','3D car: a shared build replaces all parts');
+  { const n = Car3D.newPick, j = x=>J(x);
+    check(j(n(null, {})) === j({part:'', whole:false}) && j(n({m:{}}, {m:{a:W2}})) === j({part:W2, whole:false}) && j(n({r:R1}, {r:R1, l:L1})) === j({part:L1, whole:false}) && j(n({m:{a:W2}}, {m:{}})) === j({part:'', whole:false}) && n({}, {r:R1, l:L1}).whole && n({}, {x:R1}).whole,
+      '3D car: one pick shows that part, several at once (a code, Reset) show the whole car'); }
+  check([['bumper_r','back'],['Roof','front'],['steering','inside'],['wing_l','side'],['rims','wheels'],['Spoiler','back']].every(([a, b])=>Car3D.placeView(a) === b),'3D car: the camera goes to the place that was opened');
+
+  // ---- showing a car: clicks while it is on its way, and files that do not come (Stage.show with a stand-in for the viewer)
+  { const h = stage(createHarness(), true, []), sb = h.sandbox, tools = sb.Stage3D.tools; tools.API = 'http://x.test/api/stage3d/'; sb.location ||= {href:'http://x.test/'}; sb.AbortController = AbortController; sb.performance = performance; sb.setTimeout ||= setTimeout; sb.clearTimeout ||= clearTimeout; sb.garage3d = G;
+    const open = [], signals = []; tools.modules = async()=>({THREE:{}, V:{}}); tools.api = (p, signal)=>{ signals.push(signal); return new Promise((yes, no)=>open.push({p, yes, no})); };
+    load(h, 'car3d.locales.js'); const src = read('car3d.js'), part = "import(t.BASE + 'sg3d/garage3d.js')"; check(src.split(part).length === 2,'(the one import in car3d.js)');
+    new vm.Script(src.replace(part, 'window.garage3d').replace('x.Room = makeRoom(x);', ''),{filename:'car3d.js'}).runInContext(sb);
+    const cls = {add(){}, remove(){}, toggle(){}}, puts = [], st = {seq:0, ready:Promise.resolve(true), m:{G}, noSharp:new Set(), opt:{quality:'normal'}, W:{}, root:{classList:cls}, $:()=>({}), colours(){}, room(){}, view(){}, pressed(){}, marks(){}, busy(){}, emit(){},
+      notes:[], note(x){ this.notes.push(x.join()); }, fails:[], fail(x){ this.fails.push(x); this.failed = x; }, v:{sirens:{on:false}, unseen:[], kids:new Map(), has:()=>false, swing(){}, setSpin(){}, roomOn(){}, run(){}, viewOfPart:()=>null, shine(){}, setSirens(){}, put:async(f)=>{ puts.push(f.files.map(x=>x.file).join()); if (st.bad) throw Object.assign(new Error('x'), {code:st.bad}); return {}; }}};
+    const show = look=>sb.Car3D._show.call(st, {id:'akane', words:worn, rims, ...look}), one = {...list, vehicles:{'11111111':list.vehicles['11111111']}}, answer = {format:'astra-car3d/1', hash:'11111111', words:worn, stand:[], manifest:one};
+    const first = show({pick:{}}); await settle(); const second = show({pick:{r:R2}}); await settle();
+    check(open.length === 1 && !signals[0],'3D car: a click while the car is still on its way asks once, and does not take the request back');
+    open[0].yes(answer); const [a, b] = [await first, await second];
+    check(!a.ok && b.ok && puts.length === 1 && puts[0].includes('r2') && st.shown && !st.fails.length,'3D car: the last click is the one that is drawn, the stage does not stay on "Loading"');
+    const p1 = show({pick:{m:{steering:FAR}}, focus:FAR}); await settle(); const p2 = show({pick:{m:{steering:FAR}, r:R2}, focus:R2}); await settle();
+    check(open.length === 2 && open[1].p === 'part/' + FAR && !signals[1],'3D car: the same for a part of another car');
+    open[1].yes({hash:'22222222', manifest:{...list, vehicles:{'22222222':list.vehicles['22222222']}}}); await p1; check((await p2).ok && puts.at(-1).includes('far'),'3D car: and that part is drawn');
+    st.bad = 'offline'; const c = await show({pick:{m:{Spoiler:W2}}, whole:true});
+    check(!c.ok && !st.fails.length && st.shown && st.notes.at(-1).includes(W2),'3D car: files of a code or a Reset that do not come: the car stays on the stage and the parts are named');
+    st.bad = 'none'; await show({pick:{m:{Spoiler:W2}}, whole:true}); check(!st.fails.length,'3D car: one missing file does not mean "no 3D model of this car"');
+    st.shown = false; await show({pick:{}}); check(st.fails.join() === 'bad','3D car: nothing on the stage yet and a file is missing: it can be tried again');
+    st.failed = null; st.fails = []; st.bad = ''; const q = show({id:'other', pick:{}}); await settle(); open.at(-1).no(Object.assign(new Error('x'), {code:'none'})); await q; check(st.fails.join() === 'none','3D car: the list has no model of this car: it says so'); }
+
+  // ---- when the stage is there: users choose first, the owner's build has it on
+  { const H = (stored, owner) => { const calls = [], C = load(stage(createHarness(), stored, calls),'car3d.locales.js','car3d.js').sandbox.Car3D, x = {id:'akane', owner, lang:'en', esc:s=>s}; return {on:C.on(x), html:C.html(x), calls, C, x}; };
+    const u = H(null, false), o = H(null, true), off = H(false, true), yes = H(true, false), clothes = !yes.on && yes.html.includes('data-action="car3dOn"') && yes.html.includes('savegarage.dev') && !yes.calls.length;
+    yes.C.action('car3dOn'); yes.on = yes.C.on(yes.x);
+    check(clothes && yes.on,'Car Studio 3D: a user who turned 3D on for the clothes is asked once for the cars too');
+    { const ph = load(stage(createHarness(), true, []),'car3d.locales.js','car3d.js').sandbox; ph.document.documentElement = {classList:{contains:c=>c === 'phone'}}; check(!ph.Car3D.on({id:'akane', owner:true}) && ph.Car3D.html({id:'akane', owner:true, lang:'en', esc:s=>s}) === '','Car Studio 3D: not offered on a paired phone (the models are for this PC only)'); }
+    check(!u.on && u.html.includes('data-action="car3dOn"') && u.html.includes('savegarage.dev') && !u.html.includes('c3-host') && !u.calls.length,'Car Studio 3D, users\' first time: no stage, no request, a button and what savegarage.dev sees');
+    check(o.on && o.html.includes('c3-host') && !off.on && off.html.includes('car3dOn') && yes.on,'Car Studio 3D: on in the owner\'s build until turned off; the user\'s own choice stays');
+    let drawn = 0; check(u.C.action('car3dOn', null, {render:()=>drawn++}) && drawn === 1 && u.C.on(u.x) && !u.C.action('studioClose') && !u.C.on(null),'Car Studio 3D: the button turns it on and draws the page again');
+    yes.C._page.none.add('akane'); check(!yes.C.on(yes.x) && yes.C.html(yes.x).includes(yes.C.words('en').noModel) && !yes.C.html(yes.x).includes('car3dOn'),'Car Studio 3D: a car without a model says so and shows the normal picture');
+    yes.C._page.none.clear(); yes.C._page.down = true; check(!yes.C.on(yes.x) && yes.C.html(yes.x).includes(yes.C.words('en').failed) && yes.C.html(yes.x).includes('car3dOn'),'Car Studio 3D: when the models can\'t be had it says so, with Try 3D again'); }
+
+  // ---- the Studio beside the stage (a stand-in for Car3D): closed rows, one open at a time, a pick goes to the car
+  { const h = load(createHarness(),'share.js','share-parts.js'), seen = []; h.sandbox.Car3D = {on:x=>!!x, html:()=>'<div class="c3-host" id="c3-host"></div>', after:(root, x)=>{ if (x) seen.push(x); }, action:()=>false};
+    let copied = ''; h.sandbox.navigator.clipboard = {writeText:async t=>{ copied = t; }};
+    h.scenario('edit'); await settle(); h.click('[data-action="edCat"][data-cat="share"]'); await settle();
+    const Q = s=>h.root.querySelector(s), QA = s=>h.root.querySelectorAll(s), EN = h.sandbox.UI_COPY.en;
+    { const box = Q('#shc-text'); box.value = 'SGP3-NY34Q-BT35N-8J2HA-G0C7K-SCTDJ-RG000-076SD-FGM00-2KCPQ-RA009-9PBBW-5008C-V5NY2-G0K7'; h.dispatch('input', box); await settle(); }
+    h.click('[data-action="shcRead"]'); await settle(); h.click('[data-action="shpStudio"]'); await settle();      // a new Akane
+    check(Q('.studio.s3 #c3-host') && seen.at(-1)?.id === 'akane','Car Studio 3D: the Studio opens with the stage and tells it the car');
+    const tab = QA('.st-tab').map(x=>x.attrs['data-tab']).find(k=>{ h.click(`[data-action="studioTab"][data-tab="${k}"]`); return QA('.st-row').length > 1; });
+    const rows = QA('[data-action="studioSlot"]'), slots = rows.map(x=>x.attrs['data-slot']), pickOf = ()=>seen.at(-1).pick.m || {};
+    check(tab && rows.length > 1 && rows.every(x=>x.attrs['aria-expanded'] === 'false') && !QA('[data-action="studioMod"]').length,'Car Studio 3D: every place of the car is a closed row');
+    h.click(`[data-action="studioSlot"][data-slot="${slots[0]}"]`); await settle();
+    check(QA('.st-row.open').length === 1 && QA('[data-action="studioMod"]').length > 1 && seen.at(-1).slot === slots[0],'Car Studio 3D: a click opens one place with its parts and tells the stage where to look');
+    const opt = QA('[data-action="studioMod"]')[1].attrs['data-h']; h.click(`[data-action="studioMod"][data-h="${opt}"]`); await settle();
+    check(pickOf()[slots[0]] === opt && Q('.st-row.set') && Q('.st-row.open'),'Car Studio 3D: a pick goes to the car on the stage; its row stays open and is marked');
+    h.click(`[data-action="studioSlot"][data-slot="${slots[1]}"]`); await settle();
+    check(QA('.st-row.open').length === 1 && seen.at(-1).slot === slots[1],'Car Studio 3D: another place closes the first one');
+    h.click('[data-action="shpBuild"]'); await settle();
+    const code = Q('#shp-built')?.attrs.value || '';
+    check(/^SGP3-/.test(code) && copied === code,'Car Studio 3D: Copy code makes the code of this build and copies it');
+    h.click('[data-action="studioReset"]'); await settle();
+    check(!Object.keys(pickOf()).length && !Q('#shp-built'),'Car Studio 3D: Reset takes the picks back, and the old code is gone');
+    h.sandbox.navigator.clipboard.readText = async ()=>code; h.click('[data-action="shpTake"]'); await settle();
+    check(Object.keys(pickOf()).length + (seen.at(-1).pick.r ? 1 : 0) > 0 && deep(Q('.st-share')).includes(EN.shpGoes.split('{n}')[0]),'Car Studio 3D: a pasted code puts its parts on the car that is open');
+    h.sandbox.navigator.clipboard.readText = async ()=>{ throw new Error('no'); }; h.click('[data-action="shpTake"]'); await settle();
+    check(Q('#shp-take') && deep(Q('.st-share')).includes(EN.shcRead),'Car Studio 3D: a browser that does not give the clipboard gets a box for the code');
+    h.sandbox.navigator.clipboard.readText = async ()=>'SGV2-ABCDE-FGHJK'; const before = J(seen.at(-1).pick); h.click('[data-action="shpTake"]'); await settle();
+    check(Q('[data-action="shpTab"]') && J(seen.at(-1).pick) === before,'Car Studio 3D: the code of a whole car changes nothing here and the page says where it goes');
+    check(!h.fetches.length,'Car Studio 3D (demo): no request leaves the page');
+    h.click('[data-action="studioClose"]'); await settle(); check(!Q('.studio'),'Car Studio 3D: it closes'); }
+  console.log('PASS: 2026-12-13 Car Studio 3D (Trial): which files make up a car with its picks, parts of other cars and stand-ins; users choose first; closed rows; a build\'s code copied and pasted in the Studio; 10 languages.');
+}
 // 2026-12-11 Car parts codes and share files (Trial, ui/share-parts.js): Paste a code reads Save Garage's SGP1, SGP2 and
 // SGP3 codes; the card says which parts go on which car (POST /api/share_parts_fit) and Put on this car puts them into that
 // car's own Car Studio choices (app.js setParts), so Prepare sends the tune or the phone pick it sends for every choice made
@@ -1734,7 +1866,7 @@ async function sharePartsChecks() {
     check(/<link rel="stylesheet" href="share-parts\.css">/.test(html) && /<script defer src="share-parts\.js"><\/script>/.test(html) && html.indexOf('src="share.js"') < html.indexOf('share-parts.js') && html.indexOf('share-parts.js') < html.indexOf('src="app.js"'),'Car parts codes: index.html loads share-parts.css and share-parts.js (before app.js)');
     check(!/http|url\(|@import/i.test(css) && !/setTimeout|setInterval|fetch\(|XMLHttpRequest|<img|<image |https?:|\son[a-z]+=|innerHTML|localStorage|eval\(|new Function/.test(js),'Car parts codes: no web address in share-parts.css; share-parts.js has no timer, no network, no picture, no inline handler, no storage');
     const copy = createHarness().sandbox.UI_COPY, EN = copy.en, marks = s => (String(s).match(/\{\w+\}/g) || []).sort().join();
-    const used = [...new Set([...js.matchAll(/'(sh[pc][A-Z][A-Za-z_]+)'/g)].map(m=>m[1]).filter(k=>!k.endsWith('_') && !['shpRetry','shpCopy'].includes(k)))];      // these two are buttons with share.js's words
+    const used = [...new Set([...js.matchAll(/'(sh[pc][A-Z][A-Za-z_]+)'/g)].map(m=>m[1]).filter(k=>!k.endsWith('_') && !['shpRetry','shpCopy','shpBuild','shpTake','shpTakeIn','shpTab'].includes(k)))];      // these are buttons with share.js's words
     const all = Object.keys(EN).filter(k=>k.startsWith('shp')), miss = used.filter(k=>!EN[k]), left = all.filter(k=>!used.includes(k) && !/^shp(Why|No)_/.test(k));
     const bad = LANGS.flatMap(l=>all.filter(k=>typeof copy[l][k] !== 'string' || !copy[l][k] || marks(copy[l][k]) !== marks(EN[k]) || (l !== 'en' && copy[l][k] === EN[k])).map(k=>l + ':' + k));
     check(all.length >= 30 && !miss.length && !left.length && !bad.length,'Car parts codes: every text it uses is there, used, and translated in all 10 languages with the same {marks}' + (miss.length || bad.length || left.length ? ' (' + [...miss, ...left, ...bad].slice(0, 6).join(', ') + ')' : ''));
@@ -3049,6 +3181,7 @@ async function main() {
   await communityCarsChecks();
   await garagePageChecks();
   await sharePartsChecks();
+  await car3dChecks();
   await moneyPageChecks();
   await outfitGuideChecks();   // 2026-12-12 (audit): how to wear a new outfit, Wear now with a look, save numbers, no In the game box
   await saveTimeChecks();   // 2026-12-12 (the owner: "the game save and in tool should show the same timing!"): times and order as the game lists them
@@ -6496,9 +6629,9 @@ async function catalogChecks() {
       check(box.value === 'ABC 123' && shown().replace(/<[^>]*>/g,'') === 'ABC123' && /pl-emb/.test(shown()),'Typing a plate: capitals, shown on the plate either side of the emblem');
       box.value = 'abc  123'; r7.dispatch('input', box);
       check(box.value === 'ABC  123' && shown().replace(/<[^>]*>/g,'') === 'ABC123' && /pl-emb/.test(shown()),'8 places with the 2 blanks in the middle: either side of the emblem');
-      // review 2 (0.8.9): one piece goes from place 1, spaces after, as the game's saves hold those ('xxxxx   ', 'xxxxxx  ')
+      // 2026-12-14 (the owner's PS5): one piece goes around the emblem too, so the plate never ends in a blank
       box.value = 'abcde'; r7.dispatch('input', box);
-      check(box.value === 'ABCDE' && shown().replace(/<[^>]*>/g,'').trim() === 'ABCDE' && !/pl-emb/.test(shown()),'One piece: from place 1, no emblem gap');
+      check(box.value === 'ABCDE' && shown().replace(/<[^>]*>/g,'').trim() === 'ABCDE' && /pl-emb/.test(shown()),'One piece: around the emblem, as the engine writes it');
       box.value = 'abc 123'; r7.dispatch('input', box); }      // the plate the checks below send
     r7.click('[data-action="studioDone"]'); await flush();
     r7.click('[data-action="patch"]'); await flush();
@@ -6513,6 +6646,15 @@ async function catalogChecks() {
       r8.click('[data-action="studioOpen"][data-own="0000beef"]'); await flush(); r8.click('[data-action="studioTab"][data-tab="plate"]'); await flush();
       check(r8.root.querySelector('#studio-plate') && deep(r8.root.querySelector('.st-plate-trial')).includes('street car'),'Car Studio, owned street car: the plate box, a Trial note saying the game may put its own plate back');
       r8.click('[data-action="studioClose"]'); await flush();
+      // 2026-12-14: a plate 0.8.9 to 1.0.8 wrote with a blank at the end: said so, not drawn as a good one, and the same text sends it again
+      const was = {...cat.mine[2]}; Object.assign(own,{plate:'PARTYGR'}); Object.assign(cat.mine[2],{plate:'PARTYGR', plate8:'PARTYGR '});
+      const r9 = createHarness(false); await flush(); r9.sandbox.fetch = r7.sandbox.fetch; await r9.timeouts.pop().fn(); r9.click('[data-action="edCat"][data-cat="vehicles"]'); await flush(); await flush();
+      r9.click('[data-action="studioOpen"][data-own="0000beef"]'); await flush(); r9.click('[data-action="studioTab"][data-tab="plate"]'); await flush();
+      const m9 = () => r9.doc.getElementById('st-plate-msg').textContent, side = () => deep(r9.root.querySelector('.st-side')), empty = m9(), before = side(), b9 = r9.root.querySelector('#studio-plate');
+      check(empty === EN.stPlateLost.replace('{plate}', 'PARTYGR') && !/pl-emb/.test(r9.root.querySelector('#st-plate-show').innerHTML),'Car Studio: a plate the game does not show says so');
+      b9.value = 'PARTYGR'; r9.dispatch('input', b9); r9.click('[data-action="studioDone"]'); await flush(); r9.click('[data-action="patch"]'); await flush();
+      check(JSON.stringify(sent.filter(x=>x.url === '/api/patch').at(-1)?.body).includes('|p=PARTYGR'),'and typing the same text sends it again', JSON.stringify(sent.at(-1)));
+      Object.assign(own,{plate:'BOB  RU'}); cat.mine[2] = was;
       r8.click('[data-action="studioOpen"][data-own="0000dead"]'); await flush(); r8.click('[data-action="studioTab"][data-tab="plate"]'); await flush();
       check(!r8.root.querySelector('#studio-plate') && deep(r8.root.querySelector('.st-plate-how')).includes('can’t be changed'),'Car Studio, a plate no Trial covers: no box, and it says why'); }
   }

@@ -79,6 +79,9 @@ for f in sorted(glob.glob(os.path.join(root, '*', 'sessions', '*', 'dec', '*', '
         break
 check(len(files) >= 3, 'saves on this PC to test with', len(files))
 
+# The place the game never lists (a1205245): Save Garage writes there, our app refuses it (hidden_place). 2026-12-13: on
+# newer saves it was the first free one, so this test stopped at E and F never ran. C to F use a place the game lists now.
+HIDDEN = '%08x' % neon_outfits.HIDDEN_SLOT
 reads, wrote = 0, None
 for f in files:
     b = open(f, 'rb').read()
@@ -94,7 +97,7 @@ for f in files:
         for n, c in enumerate(cs):
             if c['problem']:
                 continue
-            free = [s['slot'] for s in c['slots'] if s['empty'] and s['slot'] != c['current']['slot']]
+            free = [s['slot'] for s in c['slots'] if s['empty'] and s['slot'] not in (c['current']['slot'], HIDDEN)]
             kits = [[k['id'], k['state']] for k in c['current']['kits'] if k['owned']]
             if free and kits:
                 wrote = (f, b, c['key'], free[0], kits)
@@ -155,6 +158,11 @@ if wrote:
             check(False, 'E. a refusal becomes outfit_refused')
         except app.Fail as e:
             check(e.code == 'outfit_refused' and 'needs a name' in e.detail, 'E. a refusal becomes outfit_refused with a plain sentence', e.detail)
+        try:
+            app._oe_apply(b, {who: {'slots': {HIDDEN: {'kits': kits, 'label': 'cbe62f7c'}}}})
+            check(False, 'E. an outfit in the place the game never lists is refused')
+        except app.Fail as e:
+            check(e.code == 'outfit_refused' and 'never lists' in e.detail, 'E. an outfit in the place the game never lists is refused', e.detail)
     finally:
         app.log = real_log
 

@@ -3,8 +3,8 @@
 Save Garage by NotHGM (https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in NOTICE-SaveGarage)
 hosts 3D models exported from the game's files at https://savegarage.dev/assets3d/ (manifest format
 "save-garage-web3d/1"). The models are never copied into this source, never put into a build and never hosted by us:
-the page asks for them only after the user turned on the 3D switch (its text says they come from savegarage.dev), and
-this module fetches them then, one file at a time, and keeps them in this process's memory only (no file is written).
+the page asks for them only while the 3D switch is on (a user turns it on under a text that says they come from
+savegarage.dev; in the owner's build it is on from the start), and this module fetches them then, one file at a time, and keeps them in this process's memory only (no file is written).
 
 Why a route and not the page itself: savegarage.dev sends "Access-Control-Allow-Origin: *" and our page has no
 Content-Security-Policy, so a browser could read the files directly. The route is used anyway because (1) Save Garage
@@ -16,7 +16,14 @@ manifest is about 25 MB of JSON: it is read once here and the page gets a small 
 GET /api/stage3d/index/<who>     who: lucia or jason. {format, source, who, base, hair, layers, shapes, items}
 GET /api/stage3d/shape/<who>/<name>   a body shape (SHAPES; Save Garage's "poses"): {bones: {name: {t, r, s}}}, numbers only
 GET /api/stage3d/file/<path>     one .glb the manifest names for a character's body or hair or a garment (web or hd
-                                 tier), checked: size, type, a self-contained glTF 2.0 binary (sgx.models3d.check_glb)
+                                 tier), checked: size, type, a self-contained glTF 2.0 binary (sgx.models3d.check_glb);
+                                 since 2026-12-13 also a file of a car (below) and the mod shop room ("backdrops")
+GET /api/stage3d/car/<id>        2026-12-13, Car Studio 3D (Trial): one car of our list (neon_vehicles.catalog_data()) or a
+                                 model hash (8 hex digits): {format, id, hash, words, room, source, manifest}. words: the parts of our
+                                 build of it (8 hex digits each, [] for a hash); manifest: Save Garage's own format with this
+                                 one car, only the checked fields that ui/sg3d/garage3d.js reads
+GET /api/stage3d/part/<part>     a part (8 hex digits) the car itself has no model of: the same manifest with another car that
+                                 has one, cut down to its body and that part (a rim, a steering wheel, a plate frame)
 
 The guard (answer): only a caller on this computer (127.0.0.1 or ::1, Host 127.0.0.1 or localhost, no Origin but a
 local one, no cross-site Sec-Fetch-Site) that sends the header X-Stage3D: 1 (a cross-site page can't send it without a
@@ -56,13 +63,40 @@ SHAPE_MAX = 1 << 20                              # one body shape (about 20 kB t
 SHAPES = {'thin': 'named_thin', 'regular': 'named_regular', 'toned': 'named_midmuscle', 'muscle': 'named_muscle', 'heavy': 'named_heavy'}
 MANIFEST_TTL = 3600                              # the manifest is read again after an hour (savegarage.dev: max-age=3600)
 CACHE_BYTES = 160 << 20                          # models kept in memory, newest last
-RATE = 4.0                                       # at most this many requests a second to savegarage.dev (a free host)
+RATE = 8.0                                       # at most this many requests a second to savegarage.dev (a free host); a car has 2 to 32 files
 FILE_RE = re.compile(r'(?!.*\.\.)(?!.*//)[A-Za-z0-9_][A-Za-z0-9_./-]{0,200}\.glb')
 SHAPE_RE = re.compile(r'(?!.*\.\.)(?!.*//)[A-Za-z0-9_][A-Za-z0-9_+./-]{0,200}\.json')
+# 2026-12-13 the cars: every file lies in the folder of its own car; a wheel's file names its corners after an @
+CAR_FILE = re.compile(r'(?:hd/)?garage/([0-9a-f]{8})/[a-z0-9_]{1,60}(?:@[a-z0-9_]{1,80})?\.glb')
+CAR_ID = re.compile(r'[a-z0-9_]{1,80}')
+PIECE = re.compile(r'[0-9a-z_@-]{1,80}')
+SLOT_NAME = re.compile(r'[a-z0-9_]{1,40}')
+RGB = re.compile(r'#[0-9a-f]{6}')
 BONE = re.compile(r'[A-Za-z0-9_.-]{1,64}')
 HEX8 = re.compile(r'[0-9a-f]{8}')
 HEX16 = re.compile(r'[0-9a-f]{16}')
 MASK = re.compile(r'[0-9a-f]{1,64}')
+# 2026-12-13 factory pieces no file has (all 217 models looked at, 2026-12-13): {model: {place: part}}. The set has the
+# factory part only with dents, three times: the one with the fewest (measured, then looked at) stands in for it on the stage;
+# '' where no file fits (only a bash bar, or nothing): the car stands without. Either way the page says so under the car.
+# A place: our slot of the Car Studio and the manifest's slot.
+PLACES = {'bonnet': ('Hood', '659da09b'), 'bumper_f': ('bumper_f', 'e7a4b1f5'), 'bumper_r': ('bumper_r', '8d48fd33'),
+          'wing_l': ('wings', '15c4ca9b'), 'wing_r': ('wings', '32418394'), 'grill': ('grill', 'f7df3bd4')}
+STAND = {
+    '3adb9758': {'bonnet': '2d3e77e9'},                                                  # Sugoi
+    '45d56ada': {'bonnet': '92e88e7f'},                                                  # Ambulance
+    'cb84df29': {'bonnet': 'c388b171'},                                                  # '70 Ganado
+    '59e0fbf3': {'bumper_f': 'e808fbc7', 'bumper_r': '207009b4'},                        # '72 Picador
+    'd756460c': {'bonnet': 'b3905fa1', 'bumper_f': '5c7fe58e', 'bumper_r': '1f60aef4', 'grill': ''},  # '65 Buccaneer
+    '615872f5': {'bonnet': '5ad49b73', 'bumper_f': '696afbcf', 'bumper_r': '1dc89937'},  # '71 Parkland
+    'a6a7128a': {'bonnet': '2e27f8ee', 'bumper_f': '8f220cc9', 'bumper_r': 'a35bbc7e'},  # '68 Stallion
+    '1004eda4': {'bonnet': '3e6d6903', 'bumper_f': 'b17f7833', 'bumper_r': 'b33bdb2c'},  # '78 Tulip M-100
+    '831a21d5': {'bonnet': '06f06c84', 'bumper_f': '97e94d55', 'bumper_r': '92640e84'},  # '77 Phoenix
+    '56d42971': {'bonnet': '45869bc3', 'bumper_f': 'c640191f', 'wing_l': 'd35cc748', 'wing_r': 'da22c12c'},      # '72 Tulip
+    'bb6b404f': {'bumper_f': '', 'bumper_r': ''},                                        # Primo
+    '32f45821': {'bumper_f': '', 'bumper_r': ''},                                        # '93 Arcturus
+    '7eaac5f4': {'bumper_f': '', 'bumper_r': ''},                                        # '92 Grouse
+}
 GLB_TYPES = ('model/gltf-binary', 'application/octet-stream', 'binary/octet-stream')
 JSON_TYPES = ('application/json', 'text/json', 'text/plain')
 SOURCE = {'name': 'Save Garage by NotHGM', 'url': 'https://github.com/NotHGM/save-garage', 'assets': ASSETS,
@@ -146,7 +180,8 @@ def _pace():
 def _get(url, limit, types, wire=None):
     """The bytes at url (under ASSETS only), refused when anything is off. limit: the most bytes after gzip is undone;
     wire: the most bytes sent (default limit); types: the Content-Types accepted."""
-    if not url.startswith(ASSETS) or '..' in url or '?' in url or '#' in url or '@' in url:
+    if not url.startswith(ASSETS) or '..' in url or '?' in url or '#' in url \
+            or ('@' in url and not CAR_FILE.fullmatch(url[len(ASSETS):])):      # 2026-12-13: a wheel's file name has an @
         raise Refused('address', 400)
     wire = wire or limit
     _pace()
@@ -217,7 +252,7 @@ def _get(url, limit, types, wire=None):
 
 # ---- the manifest, read into what the stage needs
 _LOCK = threading.Lock()
-_STATE = {'t': 0.0, 'index': None, 'files': None, 'error': None, 'error_t': 0.0,
+_STATE = {'t': 0.0, 'index': None, 'files': None, 'cars': None, 'error': None, 'error_t': 0.0,
           'flight': None, 'gen': 0}                # 2026-12-11: the manifest read under way (Event); forget() counts up gen
 _CACHE = {}                                       # path -> bytes, newest last
 _CACHED = [0]
@@ -358,6 +393,245 @@ def build_index(j):
     return index, files
 
 
+# ---- 2026-12-13 the cars (Car Studio 3D, Trial): Save Garage's "vehicles". A car is a body, its pieces (wheels, brakes,
+# parts), the game's configurations (which pieces, which body nodes are left out, the paint, the part words), the mod parts
+# with their slot, and the stickers of its paint jobs. The page puts a car together with Save Garage's own
+# ui/sg3d/garage3d.js (unchanged), so a car keeps the manifest's field names here; only the fields that file reads are
+# kept, each one checked. All cars are kept packed (about 3 MB), one is unpacked when it is asked for.
+NODE = re.compile(r'[A-Za-z0-9_./~ -]{1,120}')
+ROLES = ('part', 'switch', 'wheel', 'brake')
+CORNER = re.compile(r'[lr](?:f|r|m\d*)')
+
+
+def _src(x, h):
+    """{file, bytes} of one file of car h, or None when it is not a file of that car's own folder."""
+    f = x.get('file') if isinstance(x, dict) else None
+    m = CAR_FILE.fullmatch(f) if isinstance(f, str) else None
+    b = x.get('bytes') if m else None
+    return {'file': f, 'bytes': b} if m and m.group(1) == h and type(b) is int and 0 < b <= FILE_MAX else None
+
+
+def _items(x, most):
+    return [(k, v) for k, v in list(x.items())[:most] if isinstance(k, str)] if isinstance(x, dict) else []
+
+
+def _list(x, ok, most):
+    return [v for v in (x if isinstance(x, list) else [])[:most] if isinstance(v, str) and ok.fullmatch(v)]
+
+
+def _text(x, most):
+    return re.sub(r'[\x00-\x1f<>"&]', '', x)[:most] if isinstance(x, str) else ''
+
+
+def _hdcar(x, h):
+    """The high-detail body: its files and which bones each node hangs on (numbers into joints), or None."""
+    if not isinstance(x, dict) or x.get('format') != 1:
+        return None
+    body = [s for s in (_src(b, h) for b in (x['body'] if isinstance(x.get('body'), list) else [])[:8]) if s]
+    joints = x['joints'][:4000] if isinstance(x.get('joints'), list) else []
+    if not body or not all(isinstance(j, str) and HEX8.fullmatch(j) for j in joints):
+        return None
+
+    def bones(o, ok):
+        return {k: [i for i in a[:64] if type(i) is int and 0 <= i < len(joints)] for k, a in _items(o, 4000)
+                if ok.fullmatch(k) and isinstance(a, list)}
+    return {'format': 1, 'body': body, 'joints': joints, 'geoms': bones(x.get('geoms'), NODE), 'nodes': bones(x.get('nodes'), NODE),
+            'hides': bones(x.get('hides'), HEX8)}
+
+
+def _car(h, x):
+    """Car h of the manifest with only the checked fields garage3d.js readGarage() reads, or None without a body."""
+    if not isinstance(x, dict):
+        return None
+    body = [s for s in (_src(b, h) for b in (x['body'] if isinstance(x.get('body'), list) else [])[:8]) if s]
+    if not body:
+        return None
+    pieces = {}
+    for k, p in _items(x.get('pieces'), 2000):
+        s = _src(p, h) if PIECE.fullmatch(k) else None
+        if not s:
+            continue
+        s['role'] = p['role'] if p.get('role') in ROLES else 'part'
+        hd = _src(p.get('hd'), h)
+        if hd:
+            s['hd'] = hd
+        if isinstance(p.get('part'), str) and HEX8.fullmatch(p['part']):
+            s['part'] = p['part']
+        if isinstance(p.get('origin'), str):
+            s['origin'] = 'later'                        # added to the export later: not in a whole-car high-detail file
+        pieces[k] = s
+    rows = [(k, m) for k, m in _items(x.get('mods'), 600) if HEX8.fullmatch(k) and isinstance(m, dict)
+            and isinstance(m.get('slot'), str) and HEX8.fullmatch(m['slot'])]
+    brackets = any(_list(m.get('brackets'), PIECE, 60) for _, m in rows)      # 8 cars: the switches that pick them are kept then
+    mods = {}
+    for k, m in rows:
+        mods[k] = e = {'slot': m['slot'], 'pieces': _list(m.get('pieces'), PIECE, 60), 'hides': _list(m.get('hides'), NODE, 60)}
+        if brackets:
+            e['brackets'] = _list(m.get('brackets'), PIECE, 60)
+            e['switches'] = [{'options': {a: _list(b, PIECE, 20) for a, b in _items(w.get('options'), 40) if HEX8.fullmatch(a)}}
+                             for w in (m['switches'] if isinstance(m.get('switches'), list) else [])[:40] if isinstance(w, dict)]
+            e['pieces_with'] = {a: _list(b, PIECE, 60) for a, b in _items(m.get('pieces_with'), 200) if HEX8.fullmatch(a)}
+    decals = {}
+    for k, d in _items(x.get('decals'), 600):
+        s = _src(d, h) if HEX8.fullmatch(k) else None
+        if not s:
+            continue
+        hd = _src(d.get('hd'), h)
+        if hd:
+            s['hd'] = hd
+        if isinstance(d.get('slot'), str) and HEX8.fullmatch(d['slot']):
+            s['slot'] = d['slot']
+        decals[k] = s
+    configs = {}
+    for k, c in _items(x.get('configurations'), 200):
+        if not re.fullmatch(r'[0-9]{1,3}', k) or not isinstance(c, dict):
+            continue
+        configs[k] = e = {'pieces': _list(c.get('pieces'), PIECE, 2000), 'body_hidden': _list(c.get('body_hidden'), NODE, 400),
+                          'parts': _list(c.get('parts'), HEX8, 600), 'implied': _list(c.get('implied'), HEX8, 60),
+                          'slots': {a: b for a, b in _items(c.get('slots'), 400) if HEX8.fullmatch(a) and isinstance(b, str) and HEX8.fullmatch(b)},
+                          'emergency': c.get('emergency') is True, 'exact': c.get('exact') is not False}
+        lin = c.get('paint_linear')
+        if isinstance(lin, list) and len(lin) == 3 and all(type(v) in (int, float) and 0 <= v <= 1 for v in lin):
+            e['paint_linear'] = lin
+        if isinstance(c.get('colour_rgb'), str) and RGB.fullmatch(c['colour_rgb']):
+            e['colour_rgb'] = c['colour_rgb']
+        hd = _src(c.get('hd'), h)
+        if hd:
+            e['hd'] = hd
+    out = {'display_name': _text(x.get('display_name'), 60), 'make': _text(x.get('make'), 40), 'body': body, 'pieces': pieces,
+           'palettes': [_list(a, RGB, 160) for a in (x['palettes'] if isinstance(x.get('palettes'), list) else [])[:8]],
+           'configurations': configs, 'mods': mods, 'decals': decals}
+    hd = _hdcar(x.get('hdcar'), h)
+    if hd:
+        out['hdcar'] = hd
+    return out
+
+
+def _pieces_of(x, part):
+    """The pieces of a part on car x (as garage3d.js piecesOf): the mod's own, else every piece marked with the part."""
+    own = [k for k in (x['mods'].get(part) or {}).get('pieces') or [] if k in x['pieces']]
+    return own or [k for k, p in x['pieces'].items() if p.get('part') == part]
+
+
+def build_cars(j):
+    """{cars {hash: packed entry}, names {another hash of a car: hash}, slots {slot hash: name}, where {part: the car that
+    shows it best}, room} from the manifest's JSON. ValueError when it holds no car."""
+    V = _items(j.get('vehicles') if isinstance(j, dict) else None, 2000)
+    cars, best = {}, {}
+    for h, x in V:
+        e = _car(h, x) if HEX8.fullmatch(h) else None
+        if not e:
+            continue
+        cars[h] = zlib.compress(json.dumps(e, separators=(',', ':')).encode('utf-8'), 6)
+        have = {}
+        for k, p in e['pieces'].items():
+            if p.get('part'):
+                have.setdefault(p['part'], [])
+        for part in {*have, *e['mods'], *e['decals']}:
+            ks = _pieces_of(e, part)
+            if not ks and part not in e['decals']:
+                continue
+            # for a wheel the car with the plain four corners, else the one with the smallest files
+            corners = {c for k in ks for c in CORNER.findall(k.partition('@')[2].replace('_inr', ''))}
+            size = sum(e['pieces'][k]['bytes'] for k in ks) + (e['decals'].get(part) or {}).get('bytes', 0)
+            rank = (corners != {'lf', 'lr', 'rf', 'rr'}, size, h)
+            if part not in best or rank < best[part]:
+                best[part] = rank
+    if not cars:
+        raise ValueError('no cars')
+    names = {a: b for a, b in _items(j.get('vehicle_aliases'), 2000) if HEX8.fullmatch(a) and isinstance(b, str) and b in cars and a not in cars}
+    slots = {a: b for a, b in _items(j.get('mod_slots'), 400) if HEX8.fullmatch(a) and isinstance(b, str) and SLOT_NAME.fullmatch(b)}
+    return {'cars': cars, 'names': names, 'slots': slots, 'where': {p: r[2] for p, r in best.items()}, 'room': _room(j.get('backdrops'))}
+
+
+def _room(x):
+    """The mod shop around a car (the manifest's backdrops.garage): {file, bytes, lights}, or None."""
+    g = x.get('garage') if isinstance(x, dict) else None
+    f, b = (g.get('file'), g.get('bytes')) if isinstance(g, dict) else (None, None)
+    if not isinstance(f, str) or not f.startswith('backdrops/') or not FILE_RE.fullmatch(f) or type(b) is not int or not 0 < b <= FILE_MAX:
+        return None
+    num = lambda v: type(v) in (int, float) and math.isfinite(v) and abs(v) <= 1000
+    lights = [{'p': q['p'], 'colour': q['colour']} for q in (g['lights'] if isinstance(g.get('lights'), list) else [])[:8]
+              if isinstance(q, dict) and isinstance(q.get('p'), list) and len(q['p']) == 3 and all(num(v) for v in q['p'])
+              and isinstance(q.get('colour'), str) and RGB.fullmatch(q['colour'])]
+    return {'file': f, 'bytes': b, 'lights': lights}
+
+
+def _cars():
+    _manifest()
+    with _LOCK:
+        cars = _STATE['cars']
+    if cars is None:
+        raise Refused('format')
+    return cars
+
+
+def _entry(cars, h):
+    raw = cars['cars'].get(cars['names'].get(h, h))
+    return json.loads(zlib.decompress(raw)) if raw else None
+
+
+def _car_files(x):
+    """{path: bytes} of every file a car's entry names."""
+    out = {}
+
+    def add(s):
+        if s:
+            out[s['file']] = s['bytes']
+    for s in x['body'] + (x.get('hdcar') or {}).get('body', []):
+        add(s)
+    for s in [*x['pieces'].values(), *x['decals'].values()]:
+        add(s)
+        add(s.get('hd'))
+    for c in x['configurations'].values():
+        add(c.get('hd'))
+    return out
+
+
+def _one(cars, h, x):
+    return {'format': 'save-garage-web3d/1', 'mod_slots': cars['slots'], 'vehicles': {h: x}}
+
+
+def car(cid):
+    """GET /api/stage3d/car/<id>: one car of our list, or a model by its hash. words: the parts of our list's build. stand:
+    [[our place, the manifest's slot, a part or '']] of the factory pieces that no file has (STAND)."""
+    words = []
+    if HEX8.fullmatch(cid):
+        h = cid
+    elif CAR_ID.fullmatch(cid):
+        try:
+            import neon_vehicles                         # only when a car is asked for: this module runs without it
+            m = neon_vehicles.catalog_data()['offer'].get(cid)
+            h, words = '%08x' % m['hash'], ['%08x' % w for w in m['build']['parts']]
+        except Exception:
+            raise Refused('unknown', 404)
+    else:
+        raise Refused('path', 400)
+    cars = _cars()
+    h = cars['names'].get(h, h)
+    x = _entry(cars, h)
+    if not x:
+        raise Refused('missing', 404)
+    stand = [list(PLACES[s]) + [p] for s, p in STAND.get(h, {}).items() if not p or p in x['mods']]
+    return {'format': 'astra-car3d/1', 'id': cid, 'hash': h, 'words': words, 'stand': stand, 'room': cars['room'], 'source': SOURCE, 'manifest': _one(cars, h, x)}
+
+
+def part(p):
+    """GET /api/stage3d/part/<part>: a car that has a model of the part, cut down to its body and that part."""
+    if not HEX8.fullmatch(p):
+        raise Refused('path', 400)
+    cars = _cars()
+    h = cars['where'].get(p)
+    if not h:
+        raise Refused('missing', 404)
+    x = _entry(cars, h)
+    keep = {'display_name': x['display_name'], 'make': x['make'], 'body': x['body'],
+            'pieces': {k: x['pieces'][k] for k in _pieces_of(x, p)}, 'palettes': [], 'configurations': {},
+            'mods': {p: dict(x['mods'][p], brackets=[], switches=[], pieces_with={})} if p in x['mods'] else {},
+            'decals': {p: x['decals'][p]} if p in x['decals'] else {}}
+    return {'format': 'astra-car3d/1', 'part': p, 'hash': h, 'source': SOURCE, 'manifest': _one(cars, h, keep)}
+
+
 def _manifest():
     """(index, files), read from savegarage.dev at most once an hour (a failure is kept for a minute: no hammering).
     2026-12-11 review: the read and the parse run outside _LOCK (models kept in memory no longer wait for the network),
@@ -383,9 +657,17 @@ def _manifest():
         try:
             raw = _get(MANIFEST, MANIFEST_MAX, JSON_TYPES, wire=MANIFEST_WIRE)
             try:
-                idx, files = build_index(json.loads(raw.decode('utf-8')))
+                whole = json.loads(raw.decode('utf-8'))
+                idx, files = build_index(whole)
             except Exception:                            # any hostile JSON (deep nesting, odd types): not a manifest
                 raise Refused('format')
+            try:
+                cars = build_cars(whole)                 # 2026-12-13; trouble with the cars leaves the clothes stage as it is
+                if cars['room']:
+                    files[cars['room']['file']] = cars['room']['bytes']
+            except Exception:
+                cars = None
+            del whole
         except Refused as e:
             with _LOCK:
                 now = time.time()                        # the minute counts from the failure, not from the start
@@ -398,7 +680,7 @@ def _manifest():
             raise
         with _LOCK:
             if gen == _STATE['gen']:                     # not after a forget() that came during the read
-                _STATE.update(t=time.time(), index=idx, files=files, error=None)
+                _STATE.update(t=time.time(), index=idx, files=files, cars=cars, error=None)
         return idx, files
     finally:
         with _LOCK:
@@ -418,9 +700,14 @@ def index(who):
 
 def model(path):
     """GET /api/stage3d/file/<path>: the checked bytes of one model the manifest names (kept in memory)."""
-    if not isinstance(path, str) or not FILE_RE.fullmatch(path):
+    mine = CAR_FILE.fullmatch(path) if isinstance(path, str) else None      # 2026-12-13: a file of a car
+    if not mine and (not isinstance(path, str) or not FILE_RE.fullmatch(path)):
         raise Refused('path', 400)
-    _, files = _manifest()
+    if mine:
+        x = _entry(_cars(), mine.group(1))
+        files = _car_files(x) if x else {}
+    else:
+        _, files = _manifest()
     if path not in files:
         raise Refused('unknown', 404)
     while True:
@@ -503,7 +790,7 @@ def forget():
     """Drop the manifest and every kept model (tests; a new manifest next time). A manifest read under way keeps
     nothing (2026-12-11: it no longer holds _LOCK, so gen tells it that forget() came)."""
     with _LOCK:
-        _STATE.update(t=0.0, index=None, files=None, error=None, error_t=0.0, gen=_STATE['gen'] + 1)
+        _STATE.update(t=0.0, index=None, files=None, cars=None, error=None, error_t=0.0, gen=_STATE['gen'] + 1)
         _CACHE.clear()
         _SHAPED.clear()
         _CACHED[0] = 0
@@ -531,7 +818,7 @@ def local_caller(client_ip, headers):
     return (get('X-Stage3D') or '').strip() == '1'
 
 
-ROUTE = re.compile(r'/api/stage3d/(index|file|shape)/(.{1,240})')
+ROUTE = re.compile(r'/api/stage3d/(index|file|shape|car|part)/(.{1,240})')
 
 
 def answer(path, client_ip, headers):
@@ -548,6 +835,10 @@ def answer(path, client_ip, headers):
             return js(200, index(m.group(2)))
         if m.group(1) == 'shape':
             return js(200, shape(m.group(2)))
+        if m.group(1) == 'car':                          # 2026-12-13 Car Studio 3D (Trial)
+            return js(200, car(m.group(2)))
+        if m.group(1) == 'part':
+            return js(200, part(m.group(2)))
         return 200, model(m.group(2)), 'model/gltf-binary'
     except Refused as e:
         return js(e.status, {'error': 'stage3d_' + e.code})

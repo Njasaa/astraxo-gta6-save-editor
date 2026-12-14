@@ -8,6 +8,9 @@
 // (app.js setParts): the user sees them there and can change them, and Prepare sends them like every other choice. So
 // nothing here writes a save. Everything from the engine, from a code or from a file is shown through esc().
 //
+// In the Car Studio (2026-12-13) studio() gives the open car's build as a code, with the parts picked and not saved yet
+// (POST /api/share_build_code), and puts a pasted code's parts onto that car.
+//
 // share.js asks takes() and read() for a text or a file that is read here, card() for its answer, item() for the car or
 // outfit of a file that an Add belongs to, fileBtn() beside its Read button and own() in a car's row of Make a code and in
 // its small window of one car's code; this file asks share.js dlgCar(), the car of that window, before it copies a parts code.
@@ -180,10 +183,92 @@
   async function copy(h, text) {
     try { await h.copy(text); h.toast(h.t('shcCopied')); } catch { h.toast(h.t('shcCopyFail'), 'error'); }
   }
+
+  // ---- in the Car Studio (2026-12-13, Trial) ------------------------------------------------------------------------------
+  // h.studioNow(): {id, own, at, pick} of the car that is open there (at: when it was opened), null when none is.
+  // h.studioParts(set, now): the parts of a code become this car's choices, as clicks on them would; false: nothing changed.
+  // car: the one everything else here belongs to; made: its code, for the picks it was made of; ask: the box for a code
+  const U = {car:null, sel:'', busy:'', made:null, msg:null, ask:false, text:''};
+  const WHOLE = /(?:^|[^A-Za-z0-9_\/-])SGV\s*\d{1,3}\s*-/i;      // the code of a whole car: Share codes adds it
+  function studio(h) {
+    const o = h.studioNow?.();
+    if (!o) return '';
+    if (!U.car || ['id', 'own', 'at'].some(k=>U.car[k] !== o[k]) || U.sel !== h.selected()) Object.assign(U, {car:{id:o.id, own:o.own, at:o.at}, sel:h.selected(), busy:'', made:null, msg:null, ask:false, text:''});
+    const made = U.made?.pick === o.pick ? U.made : null, off = made?.off.length ? `<p class="muted small">${h.esc(h.tv('shpOff', {list:made.off.join(', ')}))}</p>` : '';
+    return `<div class="st-share">${h.button(h.t('shcCopy'), 'shpBuild', 'ghost small-btn', !!U.busy)}${h.button(h.t('shcTabPaste'), 'shpTake', 'ghost small-btn', !!U.busy)}`
+      + (made ? `<input id="shp-built" class="text-input mono st-code" readonly spellcheck="false" aria-label="${h.esc(h.t('shpMade'))}" value="${h.esc(made.code)}">${off}` : '')
+      + `${studioSaid(h)}${U.ask ? `<div class="shp-in"><input id="shp-take" class="text-input mono" maxlength="32000" autocomplete="off" spellcheck="false" placeholder="SGP3-…" aria-label="${h.esc(h.t('shcPasteLabel'))}" value="${h.esc(U.text)}">${h.button(h.t('shcRead'), 'shpTakeIn', 'small-btn', !!U.busy || !U.text.trim())}</div>` : ''}</div>`;
+  }
+  function studioSaid(h) {
+    const m = U.msg;
+    if (!m) return '';
+    if (m.error) return errHtml(h, m.error);
+    if (m.clip) return line(h, 'warn', m.clip === 'empty' ? h.t('shcClipEmpty') : h.tv('shcClipNo', {button:h.t('shcRead')}));
+    if (m.whole) return line(h, 'warn', h.t('shpWhole')) + h.button(h.t('shcOpen'), 'shpTab', 'ghost small-btn');
+    if (m.none) return line(h, 'warn', h.t('shpNoCar'));
+    const left = [...new Set(m.left.map(x=>slotWord(h, x)))].join(', ');
+    return line(h, m.on ? 'ok' : 'warn', [m.same ? h.t('shpAlready') : h.tv('shpGoes', {n:m.on}), left ? `${h.tv('shpLeft', {n:m.left.length})} (${left})` : ''].filter(Boolean).join(' · '));
+  }
+  async function build(h) {
+    const o = h.studioNow?.(), car = U.car;
+    if (!o || U.busy) return;
+    Object.assign(U, {busy:'build', made:null, msg:null, ask:false}); h.render();
+    let m;
+    try {
+      const r = h.MOCK ? demo().buildCode({pick:o.pick}) : await h.request('share_build_code', {slot:U.sel, pick:o.pick});
+      m = typeof r?.code === 'string' && r.code ? {pick:o.pick, code:r.code, off:Array.isArray(r.off) ? r.off : []} : {error:'request_failed'};
+    } catch (e) { m = {error:String(e?.code || 'request_failed')}; }
+    if (U.car !== car) return;                               // another car or another save is open there now
+    U.busy = ''; if (m.error) U.msg = m; else U.made = m;
+    h.render();
+    if (m.code && h.studioNow?.()?.pick === o.pick) await copy(h, m.code);
+  }
+  async function take(h, text) {
+    const o = h.studioNow?.(), car = U.car;
+    if (!o || U.busy) return;
+    Object.assign(U, {made:null, msg:null});
+    if (!text.trim()) { Object.assign(U, {msg:{clip:'empty'}, ask:true}); h.render(); return; }
+    if (WHOLE.test(text)) { U.msg = {whole:true}; h.render(); return; }
+    U.busy = 'take'; h.render();
+    let d = null, error = '';
+    try {
+      d = h.MOCK ? demo().partsFit(text, o.own ? '' : o.id) : await h.request('share_parts_fit', {slot:U.sel, code:text, id:o.own ? null : o.id});
+      if (!Array.isArray(d?.cars)) error = 'request_failed';
+    } catch (e) { error = String(e?.code || 'request_failed'); }
+    if (U.car !== car) return;
+    U.busy = '';
+    const now = h.studioNow?.(), c = error || !now ? null : d.cars.find(x=>x && (o.own ? x.k === o.own : !x.k && x.id === o.id));
+    if (error) Object.assign(U, {msg:{error}, ask:true});
+    else if (now && !c) U.msg = {none:true};
+    else if (now) {                                          // closed meanwhile: nothing is put on
+      const changed = h.studioParts(c.set || {}, c.used.filter(x=>x.now && x.slot).map(x=>x.slot));
+      if (changed === null) Object.assign(U, {msg:{error:'bad_request'}, ask:true});
+      else Object.assign(U, {msg:{on:c.used.filter(x=>!x.now || isPart(x)).length, left:c.left, same:!changed && c.used.some(isPart)}, ask:false, text:''});
+    }
+    h.render();
+  }
+  async function paste(h) {
+    const car = U.car;
+    let text;
+    try { text = String(await h.readClip() ?? ''); } catch { text = null; }
+    if (U.car !== car || !h.studioNow?.()) return;
+    if (text !== null) { await take(h, text); return; }
+    Object.assign(U, {made:null, msg:{clip:'no'}, ask:true}); h.render(); h.find('#shp-take')?.focus?.();
+  }
+  function input(el, h) {                                    // the code typed or pasted into the box
+    if (el?.id !== 'shp-take') return false;
+    const was = !U.text.trim(); U.text = String(el.value || '');
+    if (was !== !U.text.trim()) h.render();
+    return true;
+  }
   function action(name, el, h) {
     if (!name || !name.startsWith('shp')) return false;
     const k = String(el.dataset.k || '');
     switch (name) {
+      case 'shpBuild': void build(h); return true;
+      case 'shpTake': void paste(h); return true;
+      case 'shpTakeIn': void take(h, U.text); return true;
+      case 'shpTab': U.msg = null; h.closeStudio(); h.open(); return true;
       case 'shpPut': if (!h.blocked()) put(h); return true;
       case 'shpStudio': { const c = picked(h); if (c) { S.msg = null; h.openStudio(c.id, c.k || ''); } return true; }      // what was said may not hold after a change there
       case 'shpRetry': S.fit = null; h.render(); return true;
@@ -197,5 +282,5 @@
     if (el?.id === 'shp-file') { const f = el.files?.[0]; el.value = ''; if (f && share) void share.read(h, f); return true; }
     return false;
   }
-  window.ShareParts = Object.freeze({takes, read, holds, card, item, fileBtn, own, action, change, _state:S});
+  window.ShareParts = Object.freeze({takes, read, holds, card, item, fileBtn, own, action, change, studio, input, _state:S, _studio:U});
 })();

@@ -15,6 +15,8 @@ the real saves on this PC are read into memory only.
   F saves        the 8 real saves: the code of every owned car tells every list that differs from its plain build, the empty ones
                  too; it changes nothing on its own car, gives the plain car those parts, goes on other owned cars through the real
                  writer (tune_cars, in memory) and reads back, rows included
+  I the build    a car as it stands in the Car Studio: one other part in every place of every real car goes through the real writer
+                 (in memory) and reads back, and /api/share_build_code of the unsaved build is the code of the saved car
   G routes       sharecodes.read takes a parts code and leaves every other text as it was; /api/share_parts_fit and
                  /api/share_parts_code on one OS-chosen 127.0.0.1 port, nothing written
   H the demo     the demo page's answers (ui/mock.js) have the fields of the engine's, and its codes read as they say
@@ -707,6 +709,94 @@ else:
         check(code_of(P.car_code, *args) == want, 'F car_code refuses: ' + want, code_of(P.car_code, *args))
     check(code_of(P.fits, b, 'SGP3-ABC') == 'share_checksum' and code_of(P.fits, b'x' * 50, C3) == 'garage_layout', 'F fits refuses a bad code and a bad save')
 
+# ---------------------------------------------------------------- I the build in the Car Studio (2026-12-13)
+print('-- I the build in the Car Studio', flush=True)
+
+
+def others(car):
+    """One other part for every place of a car: {'r', 'l', 'm': {slot: word}}, the writer's own lists."""
+    mid, on_it, o = car['id'], set(car['parts']), {'m': {}}
+    for s, opts in sorted(rd['mods'].get(mid, {}).items()):
+        w = next((x for x in opts if x not in on_it), None)
+        if w is not None:
+            o['m'][s] = H(w)
+    l = next((x for x in sorted(rd['liveries'].get(mid, ())) if x and x not in on_it), None)
+    if l:
+        o['l'] = H(l)
+    wheel = P._wheel_of(car['parts'])
+    if wheel is not None:                                    # a wheel of its own kind (a car's on a motorbike: fit leaves it out)
+        o['r'] = next((H(x) for x in RIMLIST if x != wheel and P._rim_fits(car['hash'], wheel, x)), None)
+    return o
+
+
+if FILES:
+    n, cars_, drawn, places, held, bad = 0, 0, 0, 0, collections.Counter(), []
+    for f_ in FILES:
+        b = open(f_, 'rb').read()
+        st = P._state(b)
+        for c in nv.my_cars(st):
+            if not c['k']:
+                continue
+            car = P.owned_car(st['by_key'][int(c['k'], 16)])
+            words = next((x['w'] for x in nv.own_copies(st, {'id': car['id'], 'hash': st['by_key'][int(c['k'], 16)]['model']}) if x['k'] == c['k']), None)
+            cars_ += 1
+            drawn += words is not None and words == ''.join(H(p & 0xffffffff) for p in nv._parts_of(st['by_key'][int(c['k'], 16)]['blob']))
+            o = others(car)
+            one = [{'r': o['r']}] if o.get('r') else []
+            one += [{'l': o['l']}] if o.get('l') else []
+            one += [{'m': {s: w}} for s, w in o['m'].items()]
+            fine = {'m': {}}                                     # what the writer takes one by one, then all of it at once
+            for x in one:
+                try:
+                    nb, log = nv.tune_cars(b, [P.choice(c['k'], x)])
+                except Exception as e:                           # noqa: BLE001 - told below by name
+                    held[str(e)[:60]] += 1
+                    continue
+                rec = P._state(nb)['by_key'][int(c['k'], 16)]
+                w = [int(v, 16) for v in [x.get('r'), x.get('l'), *x.get('m', {}).values()] if v]
+                if not set(w) <= {p & 0xffffffff for p in nv._parts_of(rec['blob'])}:
+                    held['left out: ' + next((str(y.get('why') or y.get('skip') or 'logged') for y in log if isinstance(y, dict)), 'no log')] += 1
+                    continue
+                places += 1
+                fine.update({k: v for k, v in x.items() if k != 'm'})
+                fine['m'].update(x.get('m') or {})
+            if not (fine['m'] or len(fine) > 1):
+                continue
+            pick = P.choice(c['k'], fine)
+            try:
+                before = P.build_code(b, pick)
+                nb, _ = nv.tune_cars(b, [pick])
+                after = P.car_code(nb, c['k'])
+            except Exception as e:                               # noqa: BLE001
+                bad.append((os.path.basename(f_), c['name'], type(e).__name__, str(e)))
+                continue
+            n += 1
+            if before != after:
+                bad.append((os.path.basename(f_), c['name'], [k for k in before if before[k] != after[k]]))
+    print('     ', n, 'cars,', places, 'places, held back by the writer:', dict(held))
+    check(n > 70 and places > 1500 and not bad, 'I every place of %d real cars: another part is written and read back (%d), all at once too, and the code of the unsaved build is the code of the saved car' % (n, places), (n, places, bad[:4]))
+    check(drawn == cars_ > 70, 'I own_copies gives all part words of a car, as the 3D view needs them (%d cars)' % drawn, (drawn, cars_))
+    b = open(FILES[0], 'rb').read()
+    k = next(c['k'] for c in nv.my_cars(P._state(b)) if c['k'] and code_of(P.car_code, b, c['k']) == 'ok')
+    check(P.build_code(b, k) == P.car_code(b, k) == P.build_code(b, k + '|p=MY CAR'), 'I no pick, or only a plate: the code of the car as it is')
+    check([code_of(P.build_code, b, x) for x in (None, '', 5, 'nothex', k + '|r=zzzzzzzz', k + '|m=00000001', k + '|q=1', 'ffffffff|r=' + H(next(iter(rd['rims']))), 'emerus|r=zz', 'x' * 99999)]
+          == ['bad_request'] * 7 + ['stale_item'] + ['bad_request'] * 2, 'I what it refuses', [code_of(P.build_code, b, x) for x in (None, '', 5, 'nothex', k + '|r=zzzzzzzz', k + '|m=00000001', k + '|q=1', 'ffffffff|r=' + H(next(iter(rd['rims']))), 'emerus|r=zz', 'x' * 99999)])
+    bad, n = [], 0
+    for mid in ('emerus', 'tempesta_police', 'akane', 'nightblade2', 'buccaneer'):      # a new car: its code puts the same parts on again
+        new = P.new_car(mid)
+        o = others(new)
+        x = P.build_code(b, P.choice(mid, o))
+        f = next(c for c in P.fits(b, x['code'], mid)['cars'] if c['k'] is None and c['id'] == mid)
+        e1, e2 = nv.pick_entry(P.choice(mid, o)), nv.pick_entry(P.choice(mid, f['set']))
+        n += len(x['items'])
+        if x['key'] is not None or f['left'] or sorted(e1['build']['parts']) != sorted(e2['build']['parts']):
+            bad.append((mid, f['left']))
+    check(not bad and n > 60, 'I a new car: the code of its build gives the same build again (%d parts on 5 cars)' % n, (n, bad))
+    check(code_of(P.build_code, b, 'emerus') == 'share_no_parts', 'I a new car with no pick has no code')
+    cars = P.fits(b, x['code'], 'emerus')['cars']
+    check([c['id'] for c in cars if c['k'] is None] == ['buccaneer', 'emerus'] and not cars[-1]['same'] and cars[:-1] == P.fits(b, x['code'])['cars']
+          and all(P.fits(b, x['code'], y)['cars'] == cars[:-1] for y in (None, 'buccaneer', 'no_such_car', 7, ['emerus'])), 'I fits with the car open in the Car Studio: it stands last, a wrong id adds nothing')
+
 # ---------------------------------------------------------------- G routes
 print('-- G routes', flush=True)
 import sharecodes as S  # noqa: E402
@@ -746,10 +836,14 @@ try:
         same = next(c['k'] for c in nv.my_cars(P._state(b)) if c['k'] and code_of(P.car_code, b, c['k']) == 'share_no_parts')
         check([post('/api/share_parts_code', {'slot': SLOT, 'key': x})[1].get('error') for x in ('nothex', None, 'ffffffff', same)]
               == ['bad_request', 'bad_request', 'stale_item', 'share_no_parts'], 'G its refusals: a bad key, no such car, a car as it comes')
+        s_, j = post('/api/share_build_code', {'slot': SLOT, 'pick': k + '|r=' + H(RIMLIST[0])})
+        check(s_ == 200 and j == json.loads(json.dumps(P.build_code(b, k + '|r=' + H(RIMLIST[0])))), 'G POST /api/share_build_code', (s_, j))
+        check(post('/api/share_parts_fit', {'slot': SLOT, 'code': C3, 'id': 'akane'})[1] == json.loads(json.dumps(P.fits(b, C3, 'akane'))), 'G POST /api/share_parts_fit with the car open in the Car Studio')
+        check(post('/api/share_build_code', {'slot': SLOT})[1].get('error') == 'bad_request', 'G a build without a pick is refused')
         check([post('/api/share_parts_fit', {'slot': SLOT, 'code': x})[1].get('error') for x in (None, 'hello', C3[:-2] + 'ZZ', 'SGP7-AAA')]
               == ['share_empty', 'share_not_code', 'share_checksum', 'share_version'], 'G the refusals of the fit')
-    check([post(p, {'slot': 'nope', 'code': C3, 'key': '00000001'})[1].get('error') for p in ('/api/share_parts_fit', '/api/share_parts_code')]
-          == ['bad_slot'] * 2, 'G a slot that is not open')
+    check([post(p, {'slot': 'nope', 'code': C3, 'key': '00000001'})[1].get('error') for p in ('/api/share_parts_fit', '/api/share_parts_code', '/api/share_build_code')]
+          == ['bad_slot'] * 3, 'G a slot that is not open')
     check(open(os.path.join(TMP, 'SARC0000'), 'rb').read() == b and os.listdir(TMP) == ['SARC0000'], 'G the routes wrote nothing', os.listdir(TMP))
 finally:
     if srv:

@@ -49,6 +49,7 @@
 - `completion.js`：Completion 分页（试用；来自 Save Garage by NotHGM，GPL-3.0），由 `app.js` 调用。
 - `garage-page.js`、`garage-page.css`、`garage-page.locales.js`：载具页的 Garage、Upgrades、More garages 三个标签（2026-12-11，试用）：一排车库、每辆车一个发光画框、点开的车辆卡片（搬到别的车位就在卡片里选）。只负责显示；改动仍走 `app.js` 的车库规划、换车和升级。使用步骤参考 Save Garage by NotHGM 的 Garage 页，代码和外观自写；文案 10 种语言。
 - `share-parts.js`：车辆部件代码（SGP1、SGP2、SGP3）和分享文件的卡片（试用；格式来自 Save Garage by NotHGM，GPL-3.0），由 `share.js` 和 `app.js` 调用。
+- `car3d.js`、`car3d.locales.js`：Car Studio 的 3D 舞台（2026-12-13，试用；模型和 `sg3d/` 来自 Save Garage by NotHGM，GPL-3.0）。`app.js` 用 car3dHost 告诉它开着哪辆车、选了什么；它决定用哪些文件（plan、filesFor）、画车、转镜头。开关和 Outfit studio 的 3D 是同一个（`stage3d.js`）；关着时不发任何请求。店主版默认开，用户版先问。车身颜色只是预览，不能保存。单独看一辆车：`tools/car3d_preview.py`。
 - `characters.js`：Characters 分类（试用，只有店主版；2026-12-11）。引擎发来外观（`state.characters`）时才由 `app.js` 加载；其他版本没有这个文件，也不会去要它。演示：`?mock=1&ch=1`。
 - `app.js`：状态渲染、金额编辑、请求与演示隔离。
 - `selftest.cjs`：不依赖第三方包的 Node 自检。

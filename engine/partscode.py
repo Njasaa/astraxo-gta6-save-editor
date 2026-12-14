@@ -650,11 +650,12 @@ def _state(b):
     return st
 
 
-def fits(b, text):
+def fits(b, text, also=None):
     """/api/share_parts_fit: the parts of a code on the cars of save b, read only: {'code', 'name', 'model', 'id', 'car', 'n',
     'cars': [{'k' (record key, None for a new car), 'id', 'name', 'plate', 'same' (the code's own model), 'set', 'used', 'left'
     (fit)}]}: every car on the list the Car Studio can change, those of the code's model first, then by how many of its items go
-    on (used), then in the list's order; last the plain new car of that model when the phone list has it."""
+    on (used), then in the list's order; last the plain new car of that model when the phone list has it. also (2026-12-13, a
+    code pasted in the Car Studio): the phone-list id of the new car that is open there; it stands after that one."""
     p = decode(text)
     x, mh, st = info(p), int(p['model'], 16), _state(b)
     cars = []
@@ -664,12 +665,14 @@ def fits(b, text):
             cars.append(dict({'k': c['k'], 'id': c['id'], 'name': c['name'], 'plate': c['plate'],
                               'same': st['by_key'][int(c['k'], 16)]['model'] & M32 == mh}, **f))
     cars.sort(key=lambda c: (not c['same'], -len(c['used'])))
-    car = new_car(x['id']) if x['id'] else None
-    if car is not None:
+    for mid in [x['id']] + [also] * (isinstance(also, str) and also != x['id']):
+        car = new_car(mid) if mid else None
+        if car is None:
+            continue
         f = fit(car, p['items'], mh)
-        e = nv.pick_entry(choice(x['id'], f['set']))
+        e = nv.pick_entry(choice(mid, f['set']))
         if e is not None and not e.get('refused'):
-            cars.append(dict({'k': None, 'id': x['id'], 'name': nv._name(e), 'plate': None, 'same': True}, **f))
+            cars.append(dict({'k': None, 'id': mid, 'name': nv._name(e), 'plate': None, 'same': car['hash'] == mh}, **f))
     return dict({k: x[k] for k in ('code', 'name', 'model', 'id', 'car', 'n')}, cars=cars)
 
 
@@ -695,10 +698,17 @@ def car_code(b, key):
     car = owned_car(rec)
     if car is None:
         raise _err('share_unknown_model')
+    return dict(_made(car, nv._car_name(st, st['row_keys'].index(k))[1]), key=_h(k))
+
+
+def _made(car, name, was=None):
+    """car_code's answer (without 'key') for a car as owned_car or new_car give it: its parts that differ from its plain build.
+    was: the parts of a new car before the picks: a special version (the police Tempesta) may come without a part the plain
+    car has, and that part picked for it is told too."""
     items, off = [], []
     for s in [RIMS, LIVERY] + list(nv._studio_slots(car['id'])):          # the mod slots in the Car Studio's order
         now, stock, suffix = _part_in(car, s, car['parts']), _part_in(car, s, car['plain']), _suffix(s)
-        if now == stock:
+        if now == stock and (was is None or now == _part_in(car, s, was)):
             continue
         if now is None:
             off.append(_label(s))
@@ -706,7 +716,47 @@ def car_code(b, key):
             items.append([_h(_j(suffix)) if suffix else '', _h(now) if now is not None else ''])
     if not items:
         raise _err('share_no_parts')
-    name = nv._car_name(st, st['row_keys'].index(k))[1]
+    name = str(name or '')
     code = encode(name, _h(car['hash']), items, [[_h(w) for w in x['options']] for x in _his_lists(car['hash']).values()])
-    return {'code': code, 'key': _h(k), 'id': car['id'], 'model': _h(car['hash']), 'name': name[:MAX_NAME], 'n': len(items),
+    return {'code': code, 'id': car['id'], 'model': _h(car['hash']), 'name': name[:MAX_NAME], 'n': len(items),
             'items': items, 'off': off, 'length': len(code), 'trial': True}
+
+
+def build_code(b, pick):
+    """2026-12-13, Car Studio 3D (Trial), /api/share_build_code: car_code of a car as it stands in the Car Studio now, with
+    the picks that are not in the save yet. pick: the Car Studio's own text (ui/app.js studioPick), '<catalog id>|r=..|l=..|m=..'
+    or '<id>|x=<a shared build>' for a new car, '<record key>|...' for a car of save b; alone without a pick. A typed plate (p)
+    is left out: a parts code has none. 'key' is None for a new car. Refuses as car_code does, and what the Car Studio
+    itself would not take (bad_request)."""
+    if not isinstance(pick, str) or len(pick) > MAX_TEXT:
+        raise _err('bad_request', 'pick')
+    head, *opts = pick.split(nv.CUSTOM_SEP)
+    opts = [x for x in opts if not x.startswith('p=')]
+    text = nv.CUSTOM_SEP.join([head] + opts)
+    car = new_car(head)
+    if car is not None:
+        e = nv.pick_entry(text)
+        if e is None or e.get('refused'):
+            raise _err('bad_request', 'pick')
+        return dict(_made(dict(car, parts=[p & M32 for p in e['build']['parts']]), nv.game_name(e), car['parts']), key=None)
+    if not opts:
+        return car_code(b, head)
+    t = nv.tune_entry(text)
+    if t is None:
+        raise _err('bad_request', 'pick')
+    k, o = t
+    st = _state(b)
+    if k not in st['row_keys']:
+        raise _err('stale_item')
+    rec = st['by_key'].get(k)
+    if rec is None:
+        raise _err('share_no_record')
+    if not nv._tunable(rec, set(st['row_keys'])):
+        raise _err('share_unsupported', 'record')
+    car = owned_car(rec)
+    if car is None:
+        raise _err('share_unknown_model')
+    got = nv._tuned_parts(car['parts'], car['id'], o)
+    if got is None:
+        raise _err('bad_request', 'pick')
+    return dict(_made(dict(car, parts=[p & M32 for p in got[0]]), nv._car_name(st, st['row_keys'].index(k))[1]), key=_h(k))

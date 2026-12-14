@@ -1925,8 +1925,11 @@ def plate_bytes(text):
       - shorter, in two pieces: as up to 0.8.8, the first from place 1 and the second ending at place 8, so two pieces of
         up to 3 characters leave the emblem (places 4 and 5) free: 'FX7 50U' is 'FX7  50U' (review 3: of the 417
         different plates in the owner's saves and testdata, 312 have that shape, 'xxx  xxx', and 2 the shape 'xxx xxx ');
-      - shorter, in one piece: from place 1, spaces after it (review 2: the game's saves hold one-piece short plates that
-        way, shapes 'xxxxx   ' and 'xxxxxx  ', and none right-aligned; 0.8.8 put 'ABCDE' as 'AB   CDE').
+      - shorter, in one piece: split so that it ends at place 8: 'MAGIC' is 'MA   GIC' (the last 3 right of the emblem),
+        'ABC' is 'A     BC', and 7 are one block, ' PARTYGR'. 4 to 6 are Save Garage's plate_halves; its block of 7 is not
+        tested on a PS5, and 1 to 3 are our own (it refuses them): only the last place is sure. 2026-12-14: from
+        0.8.9 to 1.0.8 it stood at place 1 with spaces after it, and the owner's 'MAGIC   ' did not show on his PS5: the game
+        drops a plate whose last place is blank (Save Garage's garage.py PLATES says so too).
     A plate of the save goes back byte for byte as its 8 places (the page's Keep plate sends them: my_cars plate8).
     None: no capital or digit, another character, more than 8, shorter than 8 with a space at an end or in three pieces
     (type all 8 places then), or the game's own placeholder (BOB  RU)."""
@@ -1939,7 +1942,12 @@ def plate_bytes(text):
         if not m or len(text) > PLATE_LEN:
             return None
         left, right = m.group(1), m.group(2)
-        out = text.ljust(PLATE_LEN) if right is None else left + right.rjust(PLATE_LEN - len(left))
+        if right is None and len(text) in (1, 7):
+            return text.rjust(PLATE_LEN).encode('ascii')
+        if right is None:
+            at = len(text) - PLATE_HALF if len(text) > PLATE_HALF else 1
+            left, right = text[:at], text[at:]
+        out = left + right.rjust(PLATE_LEN - len(left))
     return None if ' '.join(out.split()) == ' '.join(PLATE_PLACEHOLDER.decode().split()) else out.encode('ascii')
 
 
@@ -3429,7 +3437,7 @@ def _model_id(model):
 
 def own_copies(st, m):
     """The cars on the player's list that are model m, as the Car Studio shows them: [{k: record key (8 hex), plate, rim
-    (model name or None), paint (8 hex or None), mods {slot: 8 hex}}], in list order; only tunable ones."""
+    (model name or None), paint (8 hex or None), mods {slot: 8 hex}, w: all its part words}], in list order; only tunable ones."""
     if not st or st.get('why') == 'layout' or not st.get('recs'):
         return []
     rows, rd = set(st['row_keys']), rims_data()
@@ -3448,7 +3456,9 @@ def own_copies(st, m):
                     'plateWhy': pw, 'plateTrial': pw == 'plate_unproven' or (len(rs) == 1 and plate_trial(st, rs[0])),
                     'rim': _wheel(parts),
                     'paint': next(('%08x' % p for p in parts if p in lv), None),
-                    'mods': {s: '%08x' % next(p for p in parts if p in opts) for s, opts in sorted(slots.items()) if any(p in opts for p in parts)}})
+                    'mods': {s: '%08x' % next(p for p in parts if p in opts) for s, opts in sorted(slots.items()) if any(p in opts for p in parts)},
+                    # 2026-12-13 Car Studio 3D: every part word on it, 8 hex digits each in one text (ui/car3d.js draws the car with them)
+                    'w': ''.join('%08x' % (p & 0xFFFFFFFF) for p in parts)})
     return out
 
 

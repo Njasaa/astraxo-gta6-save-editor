@@ -108,7 +108,8 @@ NEW_MODULES = {
     # 2026-12-11 (Trial, 1.57.0): a ready look leaves out the owner-only pieces the character does not own ('leftOut')
     # 2026-12-12: studio() and build() take the caller's OE.read of the save (r), so outfit_builder reads it once
     'outfit_studio.py':'c46ab63354dd94992a50e17476639130630bebb1a667eeb4f1b137b76bd4ca34',
-    'stage3d.py': '4e9c81ac9c921e279c9c771b5a85b35ec2a0e7890a5dfc7e8828cf48921493f7',
+    # 2026-12-13 Car Studio 3D (Trial): cars and parts of the same site too (car/, part/, STAND); reviewed
+    'stage3d.py': '5946469b6ddd7dcffdc5c514136e2c28b1e3ae79e27e69e1b489e7e5507085ff',
     # 0.8.9 cars: which part fits which slot, its name and its shop item (data: neon/car_parts.json). Its own tests:
     # engine/test_car_parts.py
     # 2026-12-11: a car may name more than one shared list of parts, the game's names (parts, rims), one name once in a list
@@ -124,7 +125,8 @@ NEW_MODULES = {
     # 2026-12-11 (engine/sgx is 1.57.0, whose outfitshare.encode writes SG2): sharefiles.py, sharecodes.py and lookcodes.py
     # make the long outfit code with its encode_sg1, as before; vehiclecode.py: 1.57.0's standoutdata holds its new build
     # (the SGV1 writer still leaves it out), and the upgrades' words are no model's own body part, as in 1.57.0
-    'partscode.py':'16fa61336b3912c61027b880833ede720f4802306592ebfc2f5d2a0844a99ac8',
+    # 2026-12-13 Car Studio 3D: build_code (the code of a build not saved yet) and fits(also); only reads; reviewed
+    'partscode.py':'225018e496bc52252a2dbf658d41c310789778fbfe924d4c3b0aa6d4e42de1b5',
     'sharefiles.py': 'b61629258a06d52041605cc87109a2185148c850cc580f0da0c8e0475b532b17',
     # 0.8.9 Trial: share codes (the owner, 2026-12-10). sharecodes.py reads pasted SG1/SGV1 codes and makes the code of an
     # outfit or car of the open save (writes nothing); vehiclecode.py is a modified part of Save Garage 1.56.0's

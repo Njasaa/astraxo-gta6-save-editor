@@ -8,8 +8,8 @@
 // ui/app.js w3dApply. three.js 0.170 and meshoptimizer's decoder (MIT) are in ui/vendor, unchanged. See NOTICE.md.
 //
 // THE MODELS are Save Garage's, exported from the game's files and hosted at https://savegarage.dev/assets3d/. They
-// are never part of this app. Nothing is fetched until the user turns on the switch (Stage3D.switchEl), whose text
-// says the models are downloaded from savegarage.dev. The page then asks this editor's own server
+// are never part of this app. Nothing is fetched until the switch (Stage3D.switchEl) is on: a user turns it on, under a
+// text that says the models are downloaded from savegarage.dev; the owner's build has it on from the start. The page then asks this editor's own server
 // (GET /api/stage3d/..., engine/stage3d.py), which fetches only files the manifest names and checks each one.
 //
 // Load as a classic script (<script defer src="stage3d.js">): it adds the import map three.js needs before any module
@@ -1844,7 +1844,10 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         get stage() { return st; },
       };
     },
-    words, choice,
+    words, choice, lang: pageLang,
+    // 2026-12-13: what the Car Studio's 3D view (ui/car3d.js) shares with this stage: the server calls with their places and
+    // limits, the models kept for this page, three.js with the viewer, and the stage's styles
+    tools: {BASE, API, api, bytesOf, modules, failure, style},
     // a picture thumb() made, as markup for a page that draws with strings (the URL is a blob: of this page)
     thumbImg(url, cls = '') { return /^blob:/.test(String(url)) ? `<img class="s3d-thumb ${String(cls).replace(/[^\w -]/g, '')}" src="${url}" alt="" draggable="false">` : ''; },
     hexItem, thumb, thumbCancel, thumbClose,

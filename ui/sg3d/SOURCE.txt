@@ -17,3 +17,7 @@ c25b7930e570e9ec56173cd3b866ec8d2e10016630db3937efb439daf1cedbf6  ui/vendor/thre
 213a12e0e1ea878495d4998817cb83b1945441f19194267dba108c3a9e8f31ac  ui/vendor/three/examples/jsm/lines/LineSegmentsGeometry.js  4693  ui/vendor/three/examples/jsm/lines/LineSegmentsGeometry.js
 207f64595be3d5d0c0d728a981673c3fee8b4d9e671341831d556485d96de8dc  ui/vendor/meshoptimizer/meshopt_decoder_reference.js  15535  ui/vendor/meshoptimizer/meshopt_decoder_reference.js
 f03037ca7bad1e3eb7f4a63fa6084a8baabd5ba30d3c239a9a7f35705d873e26  ui/vendor/meshoptimizer/LICENSE.md  1079  ui/vendor/meshoptimizer/LICENSE.md
+
+Since 2026-12-13 also the 3D garage's file of release v1.60.1, commit 4232e85db6fc4a2ecd35e8611f61f68902dd7c8b, for the
+Car Studio's 3D view (ui/car3d.js), byte for byte (git blob 334b2864c981533a9661f98dcc58f7e6d0a548bb):
+1c7635d5894317b6f9063e28d877a413fbbbcbd10f6d2b61749812c7b3a44923  ui/sg3d/garage3d.js  35815  ui/garage3d.js

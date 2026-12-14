@@ -3285,21 +3285,29 @@
   const ownCopy = (c, k) => (c?.own || []).find(x=>x.k === k) || null;
   // plates as the game lays them out (docs/API.md, 0.8.9 cars; neon_vehicles.plate_bytes): 8 places, A-Z, 0-9 and space.
   // 8 characters stay as typed; a shorter one in two pieces has the first at place 1 and the second up to place 8, so the
-  // state emblem covers places 4 and 5 ("NZT EST" is "NZT  EST", the shape of most of the game's plates); one piece starts
-  // at place 1, spaces after it, as the game's own saves hold one-piece short plates (review 2: none right-aligned).
+  // state emblem covers places 4 and 5 ("NZT EST" is "NZT  EST", the shape of most of the game's plates). 2026-12-14 (the
+  // owner's "MAGIC" did not show): the game drops a plate that ends in a blank, so one piece goes around the emblem too
+  // ("MAGIC" is "MA   GIC"), and one of 7 ends at place 8.
   // The same rule as neon_vehicles.plate_bytes (review 3).
   // plateLay: the 8 places, or '' when the text is no plate ("BOB RU" is the game's own placeholder)
-  const plateLay = raw => { const v = String(raw || '').length === 8 ? String(raw) : String(raw || '').trim(); if (!/^[A-Z0-9 ]{1,8}$/.test(v) || !v.trim() || plateKey(v) === 'BOB RU') return '';
+  const plateLay = raw => { const v = String(raw || '').length === 8 && !plateLost(raw) ? String(raw) : String(raw || '').trim(); if (!/^[A-Z0-9 ]{1,8}$/.test(v) || !v.trim() || plateKey(v) === 'BOB RU') return '';
     if (v.length === 8) return v;
     const h = v.split(/ +/); if (h.length > 2) return '';
-    return h.length === 2 ? h[0] + h[1].padStart(8 - h[0].length, ' ') : v.padEnd(8, ' '); };
-  const plateSend = v => v.length === 8 ? v : v.trim();      // what goes to the engine: the spaces of a full plate count
+    if (h.length === 1) { if (v.length < 2 || v.length === 7) return v.padStart(8, ' '); const k = v.length > 3 ? v.length - 3 : 1; h[0] = v.slice(0, k); h[1] = v.slice(k); }
+    return h[0] + h[1].padStart(8 - h[0].length, ' '); };
+  // plateLost: 8 places with one piece and a blank at the end ("MAGIC   ", as 0.8.9 to 1.0.8 wrote it): the game does not show
+  // it. Typed or kept, such a one is laid out again; a game plate in two pieces ("J26 4B7 ") stays as it is
+  const plateLost = v => /^ *[A-Z0-9]+ +$/.test(String(v || '')) && String(v).length === 8;
+  const plateSend = v => v.length === 8 && !plateLost(v) ? v : v.trim();      // what goes to the engine: the spaces of a full plate count
   const plateShow = v => { const p = plateLay(v); return p && p.slice(3, 5) === '  ' ? `${esc(p.slice(0, 3).trim())}<i class="pl-emb" aria-hidden="true"></i>${esc(p.slice(5).trim())}` : esc(String(v || '').trim()); };
   // 2026-12-10: one plate in one way of writing, to compare two of them: 'FX7  50U' (the save's 8 places) and 'FX7 50U' (typed)
   const plateKey = v => String(v || '').trim().replace(/ +/g,' ');
   const plateTyped = v => plateKey(plateLay(v));
+  // the plate on a car of the save now (o: its ownCopy): the 8 places, and how it looks in the game
+  const plateNow = o => (o && myCars().find(x=>x.k === o.k)?.plate8) || o?.plate || '';
+  const plateNowShow = o => { const p = plateNow(o); return plateLost(p) ? esc(p.trim()) : plateShow(p.length === 8 ? p : p.trim()); };
   // a plate from the save that can be typed again and stays the same; else ''
-  const plateKeep = v => plateLay(v) && plateTyped(v) === plateKey(v) ? plateSend(String(v)) : '';
+  const plateKeep = v => plateLay(v) && (plateLost(v) || plateTyped(v) === plateKey(v)) ? plateSend(String(v)) : '';
   // which car has plate p already: '' or its name. key: the car that gets it ('own:<record>' or a new car's id). As the
   // save will be after this Prepare: a car that leaves (swapped out, removed) gives its plate free, a car that gets another
   // plate counts with that one, so two cars can trade plates
@@ -3330,6 +3338,7 @@
   // the one line under the plate box: {cls, text}
   function plateSay(c, raw) {
     const o = studioUi.own ? ownCopy(c, studioUi.own) : null, v = String(raw || '').trim(), now = plateKey(o?.plate);
+    if (!v && o && plateLost(plateNow(o))) return {cls:'bad', text:tv('stPlateLost',{plate:now})};
     if (!v) return {cls:'', text:o ? tv('stPlateKeep',{plate:now || '—'}) : t('stPlateRandom')};
     if (!plateLay(raw)) return {cls:'bad', text:t('stPlateBad')};
     const other = plateUsedBy(raw, stId());
@@ -3392,7 +3401,7 @@
       } else bubble = `<div class="st-bubble st-tag"><small>${esc(slotName(slot, d))}</small><b>${esc(name)}</b><small class="muted">Not drawn on the picture: the game puts it here.</small></div>`;
     }
     if (plateTab) { const o = studioUi.own ? ownCopy(c, studioUi.own) : null;
-      bubble = `<div class="st-bubble st-tag"><small>${esc(t('stPlate'))}</small><b class="st-tag-plate">${o ? plateShow(s.p || (o.plate || '').trim() || '—') : s.p ? plateShow(s.p) : esc(t('stRandom'))}</b></div>`; }
+      bubble = `<div class="st-bubble st-tag"><small>${esc(t('stPlate'))}</small><b class="st-tag-plate">${o ? (s.p ? plateShow(s.p) : plateNowShow(o) || '—') : s.p ? plateShow(s.p) : esc(t('stRandom'))}</b></div>`; }
     const sw = STUDIO_COLS.map(([n,h])=>`<button type="button" class="st-col ${studioUi.col === h ? 'on' : ''}" data-action="studioCol" data-col="${h}" title="${esc(n)}" aria-label="${esc(n)}" aria-pressed="${studioUi.col === h}" style="--c:${h}"></button>`).join('');
     const cols = `<div class="st-cols"><div class="st-cols-row"><button type="button" class="st-col none ${!studioUi.col ? 'on' : ''}" data-action="studioCol" data-col="" title="${esc(t('stNow'))}" aria-label="${esc(t('stNow'))}" aria-pressed="${!studioUi.col}"></button>${sw}</div><small class="st-cols-note">${icon('info')}<span>${esc(t('stPreview'))}</span></small></div>`;
     return `<div class="st-stage${zs > 1 && !partPic ? ' zoomed' : ''}${partPic ? ' part' : ''}">${partPic || pic}${bubble}</div>${cols}`;
@@ -3483,27 +3492,56 @@
   const paintName = (c, h) => h === '00000000' ? t('stNoPaintJob') : (typeof c.studio?.paintNames?.[h] === 'string' && c.studio.paintNames[h]) || tv('stPaintJob',{n:(c.studio?.paints || []).indexOf(h) + 1});
   // every part of one slot: "As it is now" first (it takes a pick back; the part on the car is not listed a second time),
   // then the others. A part the engine lists in mods[slot].ok is proven; every other one says Trial.
-  function slotBlock(c, s, slot, d) {
+  const TONES = {'sky blue':'#7cc4ec',silver:'#c4c9d3',gray:'#7d838d',blue:'#2f5fb3',orange:'#ee7a22',yellow:'#f0c02e',brown:'#6f4528',caramel:'#b8773a',beige:'#d9c7a2',green:'#3b8a4b',red:'#c22a2f',pink:'#ee7fb0',purple:'#7a4bb8',white:'#eef0f4',black:'#1b1c22',gold:'#cfa13a'};
+  function slotBlock(c, s, slot, d, flat = false) {     // flat: beside the 3D stage, which shows the part itself: no pictures, no second title
     const own = studioUi.own ? ownCopy(c, studioUi.own) : null, now = own ? own.mods?.[slot] || null : d.now;      // an owned car's own part, not the model's
     const cur = s.m?.[slot] || '', pics = new Set(d.pics || []), nowOpt = now ? d.opts.find(x=>x[0] === now) : null, list = d.opts.filter(x=>x[0] !== now);
     const {none, trial} = okMarks(d.ok, list.map(x=>x[0]));
     const names = list.map(o=>partName(slot, o)), chip = `<em class="trial-chip">${esc(t('trialTag'))}</em>`;
     const opt = (h, label, sub, pic, trial) => { const on = cur === h, b = `<button type="button" class="st-mod${on ? ' on' : ''}" data-action="studioMod" data-slot="${esc(slot)}" data-h="${esc(h)}" aria-pressed="${on}"><b>${esc(label)}${trial ? ' ' + chip : ''}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
-      return pic && pics.has(pic) ? `<div class="st-mod-tile${on ? ' on' : ''}" data-action="studioMod" data-slot="${esc(slot)}" data-h="${esc(h)}">${picBox('m', {pic, credit:studioData?.label || 'via six.mics.dev (Mic Scripts)', cls:c.cls}, '', '')}${b}</div>` : b; };
+      return !flat && pic && pics.has(pic) ? `<div class="st-mod-tile${on ? ' on' : ''}" data-action="studioMod" data-slot="${esc(slot)}" data-h="${esc(h)}">${picBox('m', {pic, credit:studioData?.label || 'via six.mics.dev (Mic Scripts)', cls:c.cls}, '', '')}${b}</div>` : b; };
     const note = slot === 'tyres_sidewall_sticker' ? `<p class="muted small st-note">${esc(t('stLetterNote'))}</p>` : '';
-    return `<section class="st-slot" data-slot-name="${esc(slot)}"><h3>${esc(slotName(slot, d))}${none ? ' ' + chip : ''}</h3>${note}<div class="st-mods" role="group" aria-label="${esc(slotName(slot, d))}">${opt('', t('stNow'), nowOpt ? partName(slot, nowOpt) : now || own ? '' : t('stNothing'), nowOpt?.[1] || '', false)}${list.map((o, k)=>opt(o[0], names.indexOf(names[k]) !== names.lastIndexOf(names[k]) ? String(o[2] || modLabel(slot, o[1])) : names[k], '', o[1], trial(o[0]))).join('')}</div></section>`;
+    return `<section class="st-slot" data-slot-name="${esc(slot)}">${flat ? '' : `<h3>${esc(slotName(slot, d))}${none ? ' ' + chip : ''}</h3>`}${note}<div class="st-mods" role="group" aria-label="${esc(slotName(slot, d))}">${opt('', t('stNow'), nowOpt ? partName(slot, nowOpt) : now || own ? '' : t('stNothing'), nowOpt?.[1] || '', false)}${list.map((o, k)=>opt(o[0], names.indexOf(names[k]) !== names.lastIndexOf(names[k]) ? String(o[2] || modLabel(slot, o[1])) : names[k], '', o[1], trial(o[0]))).join('')}</div></section>`;
   }
   const modWord = slot => String(slot).replace(/_/g,' ').replace(/\b\w/g,x=>x.toUpperCase());
   function modLabel(slot, name) { const n = String(name).match(/(\d+)$/); return n ? `${modWord(slot)} ${Number(n[1])}` : modWord(name);
   }
+  // 2026-12-13 Car Studio 3D (Trial; the owner: "do this!"): ui/car3d.js draws the car with the Studio's picks. This is what it asks
+  // of the page: the car, the parts on it, the picks, the open group and place, and the names of parts. null: no car is open
+  function car3dHost() {
+    const c = studioCar();
+    if (!studioUi.id || !c) return null;
+    const at = h => { for (const [slot, d] of Object.entries(c.studio?.mods || {})) { const o = (d.opts || []).find(x=>x[0] === h); if (o) return [slotName(slot, d), partName(slot, o)]; }
+      const r = (studioData?.rims || []).find(x=>x.h === h); return r ? [t('stWheels'), r.n || r.l] : (c.studio?.paints || []).includes(h) ? [t('stPaintJobs'), paintName(c, h)] : ['', '']; };
+    const mine = studioUi.own ? ownCopy(c, studioUi.own) : null, now = {m:{}, l:(mine ? mine.paint : c.studio?.paintNow) || ''};
+    for (const [slot, d] of Object.entries(c.studio?.mods || {})) { const h = mine ? mine.mods?.[slot] : d.now; if (h) now.m[slot] = h; }
+    // the finishes and the ride height the car gets, by their English names in our lists (car3d.js finishOf, rideOf)
+    const s3 = studio.get(stId()) || {}, all = new Set(String(s3.x || '').match(/[0-9a-f]{8}/g) || []), finish = [];
+    let ride = '';
+    for (const [slot, d] of Object.entries(c.studio?.mods || {})) if (/^(respray_|suspension$)/.test(slot)) {
+      const h = s3.m?.[slot] || (s3.x ? ((d.opts || []).find(x=>all.has(x[0])) || [])[0] : now.m[slot]), o = h && (d.opts || []).find(x=>x[0] === h), name = o ? String(o[2] || '') : '';
+      if (slot === 'suspension') ride = name; else if (name) finish.push({place:slot, part:h, name, picked:!!(s3.x || s3.m?.[slot])});
+    }
+    return {id:c.id, cls:c.cls, own:studioUi.own || '', now, finish, ride, words:(mine?.w || '').match(/[0-9a-f]{8}/g) || [], pick:studio.get(stId()) || {}, colour:studioUi.col,
+      rims:studioData?.ok ? new Set(studioData.rims.map(r=>r.h)) : null, tab:studioUi.tab, slot:studioUi.open || '', owner:pol()?.owner === true, lang, esc, render,
+      names:h=>at(h).filter(Boolean).join(': '), place:k=>slotName(k, c.studio?.mods?.[k]), setColour:v=>{ studioUi.col = v; }};
+  }
+  // beside the 3D stage every place of the car is a closed row (the owner: "always keep the drop down closed! for all!"): its name
+  // and the part it gets; a click opens its parts and turns the car there
+  function slotRow(c, s, slot, d) {
+    const open = studioUi.open === slot, h = s.m?.[slot] || '', own = studioUi.own ? ownCopy(c, studioUi.own) : null, now = own ? own.mods?.[slot] || null : d.now, o = (d.opts || []).find(x=>x[0] === (h || now));
+    const none = okMarks(d.ok, (d.opts || []).map(x=>x[0]).filter(x=>x !== now)).none;
+    return `<section class="st-row${open ? ' open' : ''}${h ? ' set' : ''}"><button type="button" class="st-row-btn" id="st-row-${esc(slot.replace(/[^\w-]/g,'_'))}" data-action="studioSlot" data-slot="${esc(slot)}" aria-expanded="${open}"><b>${esc(slotName(slot, d))}${none ? ` <em class="trial-chip">${esc(t('trialTag'))}</em>` : ''}</b><small>${esc(o ? partName(slot, o) : t('stNow'))}</small><i aria-hidden="true"></i></button>${open ? slotBlock(c, s, slot, d, true) : ''}</section>`;
+  }
   function studioView() {
     const c = studioCar();
     if (!studioUi.id || !c) return '';
+    const in3d = car3dHost(), three = !!window.Car3D?.on(in3d);
     const s = studio.get(stId()) || {}, info = c.studio || {}, d = studioData || {}, fresh = Date.now() - (studioUi.enter || 0) < 400 ? ' enter' : '';
     const groups = stTabs(c); if (!groups.includes(studioUi.tab)) studioUi.tab = groups[0];
     const set = k => (k === 'rims' && s.r) || (k === 'paint' && s.l) || (k === 'plate' && s.p) || tabSlots(c, k).some(([slot])=>s.m?.[slot]);
     const tabs = ST_TABS.filter(([k])=>groups.includes(k)).map(([k,l])=>`<button type="button" class="st-tab ${studioUi.tab === k ? 'on' : ''}" data-action="studioTab" data-tab="${k}" aria-pressed="${studioUi.tab === k}">${esc(t(l))}${set(k) ? '<i class="st-dot"></i>' : ''}</button>`).join('');
-    const parts = tabSlots(c, studioUi.tab).map(([slot, x])=>slotBlock(c, s, slot, x)).join(''), chip = `<em class="trial-chip">${esc(t('trialTag'))}</em>`;
+    const parts = tabSlots(c, studioUi.tab).map(([slot, x])=>(three ? slotRow : slotBlock)(c, s, slot, x)).join(''), chip = `<em class="trial-chip">${esc(t('trialTag'))}</em>`;
     let body = '';
     if (studioUi.tab === 'rims') {
       if (!info.rim) body = parts;
@@ -3522,7 +3560,9 @@
       }
     } else if (studioUi.tab === 'paint') {
       const ps = info.paints || [], own = studioUi.own ? ownCopy(c, studioUi.own) : null, now = own ? own.paint || null : info.paintNow, left = ps.filter(h=>h !== now), mark = okMarks(info.paintsOk, now ? ['00000000', ...left] : left);
-      const card = (h, label, sub, cls = '', n = 0, trial = false) => `<button type="button" class="st-paint ${cls} ${(s.l || '') === h ? 'on' : ''}" data-action="studioPaint" data-h="${esc(h)}" aria-pressed="${(s.l || '') === h}"><span class="st-swatch" style="--n:${n * 47}"></span><b>${esc(label)}${trial ? ' ' + chip : ''}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+      const card = (h, label, sub, cls = '', n = 0, trial = false) => `<button type="button" class="st-paint ${cls} ${(s.l || '') === h ? 'on' : ''}" data-action="studioPaint" data-h="${esc(h)}" aria-pressed="${(s.l || '') === h}">${swatch(label, n, cls)}<b>${esc(label)}${trial ? ' ' + chip : ''}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+      // 2026-12-13: a paint job with a colour in its name ("Retro Sky Blue", 470 of the 639 named ones) shows that colour, not a rainbow
+      const swatch = (label, n, cls) => { const w = cls ? null : String(label).toLowerCase().match(/\b(sky blue|silver|gr[ae]y|blue|orange|yellow|brown|caramel|beige|green|red|pink|purple|white|black|gold)\b/); return w ? `<span class="st-swatch tone${/stripe/i.test(label) ? ' stripes' : ''}" style="--t:${TONES[w[1].replace('grey','gray')]}"></span>` : `<span class="st-swatch" style="--n:${n * 47}"></span>`; };
       // the paint job on the car now is "As it is now", not a second card
       body = `${ps.length ? `<section class="st-slot"><h3>${esc(t('stPaintJobs'))}${mark.none ? ' ' + chip : ''}</h3><div class="st-grid paints">${card('',t('stNow'),ps.includes(now) ? paintName(c, now) : now ? '' : t('stNoPaintJob'),'stock',ps.indexOf(now) + 2)}${now ? card('00000000',t('stNoPaintJob'),'','none',0,mark.trial('00000000')) : ''}${left.map(h=>card(h,paintName(c, h),'','',ps.indexOf(h) + 2,mark.trial(h))).join('')}</div></section>` : ''}${parts}<p class="st-note st-preview">${icon('info')}<span>${esc(t('stPreview'))}</span></p>`;
     } else if (studioUi.tab === 'plate') {
@@ -3530,11 +3570,11 @@
       // plates! i cant type inside"): typed on a new car and on an owned car whose why plate_trial lets a Trial go past too.
       // 2026-12-10: where the engine says a typed plate would not stay (studio.plate.ok false), no box, one sentence why
       const o = studioUi.own ? ownCopy(c, studioUi.own) : null, why = o ? o.plateWhy : 'new', can = plateState(c);
-      const raw = studioUi.raw ?? s.p ?? '', now = (o?.plate || '').trim();
+      const raw = studioUi.raw ?? s.p ?? '';
       if (!can.ok) body = `<div class="st-plate-how"><b>${esc(t('stPlateNo'))}</b><p class="muted small">${esc(plateWhyText(can.why))}</p></div>`;
       else {
         const say = plateSay(c, raw), g = !o ? replFor('phone', c.id) : '', old = g ? plateOfOld(mineOf(g), c) : '', kept = !!old && plateTyped(raw) === plateTyped(old);
-        body = `${!o || why ? `<p class="st-plate-trial">${icon('flask')}<span><b>${esc(t('trialTag'))}.</b> ${esc(plateTrialText(o ? why : c.studio?.plate?.why === 'plate_unproven' ? 'plate_unproven' : 'new'))}</span></p>` : ''}${old ? `<button type="button" class="rp-keep${kept ? ' on' : ''}" id="st-keep" data-action="studioKeep" data-p="${esc(old)}" aria-pressed="${kept}"><i class="rp-keep-box" aria-hidden="true">${kept ? icon('check') : ''}</i><span>${esc(t('stKeepPlate'))}</span><span class="rp-plate">${esc(plateKey(old))}</span></button>` : ''}<p class="muted small st-note" id="st-plate-hint">${esc(t('stPlateHint'))}</p><div class="st-plate-wrap"><div class="st-plate" aria-hidden="true"><small>LEONIDA</small><b id="st-plate-show">${plateShow(String(raw).trim() ? raw : now)}</b><small>sunshine state</small></div><input class="text-input mono st-plate-in" id="studio-plate" maxlength="8" placeholder="ABC 123" value="${esc(raw)}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${esc(t('stPlate'))}" aria-describedby="st-plate-hint st-plate-msg" aria-invalid="${say.cls === 'bad'}"><p class="small st-plate-msg ${say.cls}" id="st-plate-msg" role="status">${esc(say.text)}</p></div>`;
+        body = `${!o || why ? `<p class="st-plate-trial">${icon('flask')}<span><b>${esc(t('trialTag'))}.</b> ${esc(plateTrialText(o ? why : c.studio?.plate?.why === 'plate_unproven' ? 'plate_unproven' : 'new'))}</span></p>` : ''}${old ? `<button type="button" class="rp-keep${kept ? ' on' : ''}" id="st-keep" data-action="studioKeep" data-p="${esc(old)}" aria-pressed="${kept}"><i class="rp-keep-box" aria-hidden="true">${kept ? icon('check') : ''}</i><span>${esc(t('stKeepPlate'))}</span><span class="rp-plate">${esc(plateKey(old))}</span></button>` : ''}<p class="muted small st-note" id="st-plate-hint">${esc(t('stPlateHint'))}</p><div class="st-plate-wrap"><div class="st-plate" aria-hidden="true"><small>LEONIDA</small><b id="st-plate-show">${String(raw).trim() ? plateShow(raw) : plateNowShow(o)}</b><small>sunshine state</small></div><input class="text-input mono st-plate-in" id="studio-plate" maxlength="8" placeholder="ABC 123" value="${esc(raw)}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${esc(t('stPlate'))}" aria-describedby="st-plate-hint st-plate-msg" aria-invalid="${say.cls === 'bad'}"><p class="small st-plate-msg ${say.cls}" id="st-plate-msg" role="status">${esc(say.text)}</p></div>`;
       }
       body += parts;
     } else body = parts ? (studioUi.tab === 'interior' ? `<p class="muted small st-note">${esc(t('stInteriorNote'))}</p>` : '') + parts : `<p class="muted st-empty">${esc(t('stNoParts'))}</p>`;
@@ -3543,7 +3583,10 @@
     // owned: which of your cars of this model (by plate) the changes go to
     const copies = studioUi.own ? (c.own || []) : [];
     const mine = copies.length ? `<div class="st-own"><b>Your car</b>${copies.length > 1 ? `<div class="st-chips">${copies.map(x=>`<button type="button" class="car-chip ${x.k === studioUi.own ? 'on' : ''}${studio.has('own:' + x.k) ? ' changed' : ''}" data-action="studioOwn" data-k="${esc(x.k)}" aria-pressed="${x.k === studioUi.own}">${esc(x.plate || 'no plate')}</button>`).join('')}</div>` : `<p class="muted small">Plate ${esc(ownCopy(c, studioUi.own)?.plate || '—')}</p>`}<p class="muted small">Changes this car in your save. A trial until you test it on your PS5.</p></div>` : '';
-    return `<div class="st-scrim${fresh}" data-action="studioClose"></div><section class="studio${fresh}" role="dialog" aria-modal="true" aria-label="Car Studio: ${esc(c.game || c.name)}"><aside class="st-side"><div class="st-eyebrow">${icon('sparkle')} Car Studio</div><h2>${esc(c.game || c.name)}</h2><p class="muted small">${esc([clsWord(c.cls), scVer(c), c.maker].filter(Boolean).join(' · '))}</p>${mine}${studioStage(c, s)}${c.unique ? `<div class="st-unique">${c.unique.colour ? `<span class="st-sw" style="background:${esc(c.unique.colour)}" title="Main colour ${esc(c.unique.colour)}"></span>` : ''}<div><b>One-of-a-kind car</b>${c.unique.about ? `<p>${esc(c.unique.about)}</p>` : '<p class="muted">A unique version from the game, with its own preset.</p>'}</div></div>` : ''}<div class="st-build"><b>Your build</b>${sum.length ? `<ul>${sum.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted small">Stock: nothing changed yet.</p>'}${s.x ? '<p class="muted small st-shared">From a share code. A pick of your own here replaces it.</p>' : ''}</div><div class="st-actions">${button('Reset','studioReset','ghost',!sum.length || blocked())}${button('🎲 Surprise me','studioRandom','ghost st-rand',blocked() || !(info.rim && studioData?.ok) && !(info.paints || []).length)}${button(inList ? 'Done' : 'Add to my list','studioDone','primary',blocked())}</div><p class="muted small st-trial">${icon('flask')} A trial until you test it on your PS5.</p></aside><div class="st-main"><header class="st-head"><div class="st-tabs" role="tablist">${tabs}</div>${button('','studioClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header><div class="st-body">${body}</div></div></section>`;
+    const car = `<div class="st-eyebrow">${icon('sparkle')} Car Studio</div><h2>${esc(c.game || c.name)}</h2><p class="muted small">${esc([clsWord(c.cls), scVer(c), c.maker].filter(Boolean).join(' · '))}</p>${mine}`, main = `<div class="st-main"><header class="st-head"><div class="st-tabs" role="tablist">${tabs}</div>${button('','studioClose','st-x ghost',false,'aria-label="Close"').replace('</button>',`${icon('x')}</button>`)}</header><div class="st-body">${body}</div></div>`,
+      foot = `${c.unique ? `<div class="st-unique">${c.unique.colour ? `<span class="st-sw" style="background:${esc(c.unique.colour)}" title="Main colour ${esc(c.unique.colour)}"></span>` : ''}<div><b>One-of-a-kind car</b>${c.unique.about ? `<p>${esc(c.unique.about)}</p>` : '<p class="muted">A unique version from the game, with its own preset.</p>'}</div></div>` : ''}<div class="st-build"><b>Your build</b>${sum.length ? `<ul>${sum.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted small">Stock: nothing changed yet.</p>'}${s.x ? '<p class="muted small st-shared">From a share code. A pick of your own here replaces it.</p>' : ''}</div>${window.ShareParts?.studio?.(partsHost()) || ''}<div class="st-actions">${button('Reset','studioReset','ghost',!sum.length || blocked())}${button('🎲 Surprise me','studioRandom','ghost st-rand',blocked() || !(info.rim && studioData?.ok) && !(info.paints || []).length)}${button(inList ? 'Done' : 'Add to my list','studioDone','primary',blocked())}</div>${three && mine ? '' : `<p class="muted small st-trial">${icon('flask')} A trial until you test it on your PS5.</p>`}`;
+    return `<div class="st-scrim${fresh}" data-action="studioClose"></div><section class="studio${fresh}${three ? ' s3' : ''}" role="dialog" aria-modal="true" aria-label="Car Studio: ${esc(c.game || c.name)}">${three ? `<div class="st-3d">${window.Car3D.html(in3d)}<div class="st-car">${car}</div></div>${main}<aside class="st-side">${foot}</aside>`
+      : `<aside class="st-side">${car}${studioStage(c, s)}${window.Car3D?.html(in3d) || ''}${foot}</aside>${main}`}</section>`;
   }
   // ---- Saved car looks (2026-12-07, Trial; owner: "take its colour, its skin, exactly the same, and spawn it on any other
   // save; add it to our list with the same photo; a duplicate: ask to replace it"). A look is a car's whole parts list.
@@ -5033,7 +5076,8 @@
   // ---- 2026-12-11 Car parts codes (Trial): ui/share-parts.js. The parts of a code go into this car's own Car Studio
   // choices (studio: 'own:<record>' or '<id>'), beside the choices made there before. The Car Studio shows them and can
   // change them; Prepare sends them in the tune or the phone pick, as every choice made there.
-  const partsHost = () => ({...shareHost(), setParts, openStudio:studioOpen});
+  const partsHost = () => ({...shareHost(), setParts, openStudio:studioOpen, studioParts, closeStudio:()=>{ studioUi.id = ''; },
+    studioNow:()=>{ const c = studioUi.id ? studioCar() : null; return c && {id:c.id, own:studioUi.own || '', at:studioUi.enter, pick:studioPick(stId(), studioUi.own || c.id)}; }});
   // own: the record of a car of the save, '' for a new car of model id. set: {r, l, m} as the engine's fit gives it. now: the
   // places where the code's part is on the car already (a choice waiting there is taken back). '' when done, 'same' when
   // nothing changed, else why not (the words: share-parts.js; {text}: the phone list's own words, when it takes no car for
@@ -5052,20 +5096,35 @@
       const st = phoneNow();
       if (st.left <= 0) return ['full','over','picks'].includes(st.why) ? 'full' : {text:phoneText(st)};
     }
-    const s = {...was, m:{...was?.m}}, picks = Object.entries(set.m || {}), hex = x => /^[0-9a-f]{8}$/.test(String(x));
-    if (![set.r, set.l].every(x=>!x || hex(x)) || !picks.every(([slot, x])=>hex(x) && Object.hasOwn(c.studio.mods || {}, slot))) return 'bad';
-    for (const slot of now) { if (slot === 'rims') delete s.r; else if (slot === 'livery') delete s.l; else delete s.m[slot]; }
-    if (set.r) s.r = set.r;
-    if (set.l) s.l = set.l;
-    for (const [slot, x] of picks) s.m[slot] = x;
-    if (!Object.keys(s.m).length) delete s.m;
-    const before = studioPick(key);
+    const s = partsInto(c, was, set, now), before = studioPick(key);
+    if (!s) return 'bad';
     if (Object.keys(s).length) studio.set(key, s); else studio.delete(key);
     if (on) { if (studioPick(key) === before) return 'same'; syncPicks(); return ''; }
     studioTick(c);
     if (basket.veh.has(id)) return '';
     if (was) studio.set(key, was); else studio.delete(key);
     return 'bad';
+  }
+  // the choices `was` of car c with the parts of a code in them (setParts' set and now); null: not parts of this car's lists
+  function partsInto(c, was, set, now) {
+    const s = {...was, m:{...was?.m}}, picks = Object.entries(set.m || {}), hex = x => /^[0-9a-f]{8}$/.test(String(x));
+    if (![set.r, set.l].every(x=>!x || hex(x)) || !picks.every(([slot, x])=>hex(x) && Object.hasOwn(c.studio.mods || {}, slot))) return null;
+    for (const slot of now) { if (slot === 'rims') delete s.r; else if (slot === 'livery') delete s.l; else delete s.m[slot]; }
+    if (set.r) s.r = set.r;
+    if (set.l) s.l = set.l;
+    for (const [slot, x] of picks) s.m[slot] = x;
+    if (!Object.keys(s.m).length) delete s.m;
+    return s;
+  }
+  // 2026-12-13: a code pasted in the Car Studio. Its parts become the choices of the car that is open there, as clicks on them
+  // would (studioSet): a whole shared build goes, the car is not put on the list, sending stays as it was. false: nothing changed;
+  // null: refused, the parts are not of this car's lists
+  function studioParts(set, now) {
+    const c = studioUi.id ? studioCar() : null, key = stId(), was = {...studio.get(key)}; delete was.x;
+    const s = c?.studio ? partsInto(c, was, set, now) : null, before = studioPick(key);
+    if (!s) return null;
+    if (Object.keys(s).length) studio.set(key, s); else studio.delete(key);
+    return studioPick(key) !== before;
   }
   // the copy the other pages use (Inspect save's Copy as text): the clipboard, else a hidden text box
   async function shareCopy(text) {
@@ -5791,7 +5850,7 @@
       if (!a) { from.appendChild(b); b = nb; continue; }
       const na = a.nextSibling;
       if (sameNode(a, b)) {
-        if (a.nodeType === 1) { morphAttrs(a, b); if (a.tagName !== 'TEXTAREA') morphKids(a, b); morphValue(a, b); }
+        if (a.nodeType === 1) { morphAttrs(a, b); if (a.tagName !== 'TEXTAREA' && a.id !== 'c3-host') morphKids(a, b); morphValue(a, b); }   // c3-host: the 3D car in it stays (ui/car3d.js), also while it is being turned
         else if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
         a = na;
       } else { from.replaceChild(b, a); a = na; }
@@ -5914,6 +5973,7 @@
     animatePct();
     animateMeters();
     window.OutfitStudio?.after?.(root, studioHost());   // 2026-12-10 Outfit studio: a 3D stage keeps its own element
+    window.Car3D?.after(root, car3dHost());             // 2026-12-13 Car Studio 3D: the same
     vfPlace();   // 2026-12-11: an open car drop-down keeps its place
     window.PopCard?.after(); if (edCat === 'outfits') window.OutfitsPage?.after(outfitsHost()); if (edCat === 'vehicles') window.GaragePage?.measure(); if (edCat === 'money') window.MoneyPage.after(moneyHost());
   }
@@ -6315,8 +6375,10 @@
       if (c && !c.value && !blocked()) { draft[key] = '1'; gpNew.set(key, {to:gpAdd.to, k:gpAdd.k}); gpLand = new Set(['new:' + key]); syncPicks(); window.GaragePage?.show(gpAdd.to); } gpAdd.open = false; gpRender(); window.GaragePage?.reveal('new:' + key); return; }
     if (action === 'rpUndo') { const x = repl.get(el.dataset.g || ''); if (x) { repl.delete(el.dataset.g); if (x.way === 'phone') { basket.veh.delete(x.id); studio.delete(x.id); } else draft[x.key] = '0'; syncPicks(); } render(); return; }
     if (action === 'studioOwn') { studioUi.own = el.dataset.k || studioUi.own; studioUi.modSlot = ''; studioUi.raw = null; render(); return; }
+    if (window.Car3D?.action(action, el, {render})) return;      // 2026-12-13 Car Studio 3D: its car3d* actions
     if (action === 'studioClose') { studioUi.id = ''; render(); return; }
-    if (action === 'studioTab') { studioUi.tab = el.dataset.tab || 'rims'; studioUi.modSlot = ''; render(); return; }
+    if (action === 'studioTab') { studioUi.tab = el.dataset.tab || 'rims'; studioUi.modSlot = studioUi.open = ''; render(); return; }
+    if (action === 'studioSlot') { const v = el.dataset.slot || ''; studioUi.open = studioUi.open === v ? '' : v; render(); return; }   // 2026-12-13: a place of the car, beside the 3D stage
     if (action === 'studioCol') { const v = el.dataset.col || ''; studioUi.col = /^#[0-9a-f]{6}$/i.test(v) ? v : ''; render(); return; }
     if (action === 'studioFam') { studioUi.fam = el.dataset.fam || 'all'; studioUi.page = 1; render(); return; }
     if (action === 'studioMore') { studioUi.page++; render(); return; }
@@ -6643,6 +6705,7 @@
     if (/^(oz|cc)-/.test(el.id || '')) { const h = outfitsHost(); if (window.OutfitsPage?.input(el, h) || window.CommunityCars?.input(el, h)) return; }   // 2026-12-11 Outfits and Community cars: search, a pasted code
     if (/^ost-/.test(el.id || '') && window.OutfitStudio?.input(el, studioHost())) return;   // 2026-12-10 Outfit studio: search, a pasted code
     if (el.id === 'shc-text' && window.ShareCodes?.input(el, shareHost())) return;   // 2026-12-11 Share codes: the pasted text
+    if (el.id === 'shp-take' && window.ShareParts?.input(el, partsHost())) return;   // 2026-12-13 a code for the car in the Car Studio
     if (el.id === 'swap-q') { swap.q = el.value.slice(0, 40).toLowerCase(); for (const r of root.querySelectorAll('.swap-drop .sd-row')) r.hidden = !!swap.q && !(r.dataset.q || '').includes(swap.q); return; }
     if (el.id === 'cm-q') { cm.q = el.value.slice(0, 60); return; }   // Community: Enter or leaving the box searches (change)
     if (el.id === 'fr-code') { const c = frClean(el.value), v = frShow(c); fr.code = c; if (el.value !== v) el.value = v; const b = root.querySelector('[data-action="frImport"]'); if (b) b.disabled = c.length !== 8 || !ssReady() || ssMustTick(b.dataset.slot) && cm.sure !== ssKey('friend', b.dataset.slot) || !b.dataset.slot || blocked() || needKey(); return; }   // Share with Friends: XXXX-XXXX as it is typed
@@ -6661,11 +6724,11 @@
     if (el.id === 'studio-q') { studioUi.q = el.value; studioUi.page = 1; render(); const q = document.getElementById('studio-q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } return; }
     if (el.id === 'studio-plate') {   // the plate in the game's layout; 0.8.5: a new car's too (a Trial)
       const v = el.value.toUpperCase().replace(/[^A-Z0-9 ]/g,'').slice(0,8); if (el.value !== v) el.value = v;   // 8 places, A-Z, 0-9 and space
-      const ok = !!plateLay(v), c = studioCar(), now = (ownCopy(c, studioUi.own)?.plate || '').trim();
+      const ok = !!plateLay(v), c = studioCar(), mine = ownCopy(c, studioUi.own), now = (mine?.plate || '').trim();
       studioUi.raw = v;
-      const show = document.getElementById('st-plate-show'); if (show) show.innerHTML = plateShow(v.trim() ? v : now);
-      const tag = document.querySelector('.st-tag-plate'); if (tag) tag.innerHTML = ok ? plateShow(v) : now ? plateShow(now) : esc(t('stRandom'));
-      const sk = stId(), sv = {...(studio.get(sk) || {})}; if (ok && plateTyped(v) !== plateKey(now)) ownPick(sv).p = plateSend(v); else delete sv.p;   // the plate it has already is no change
+      const show = document.getElementById('st-plate-show'); if (show) show.innerHTML = v.trim() ? plateShow(v) : plateNowShow(mine);
+      const tag = document.querySelector('.st-tag-plate'); if (tag) tag.innerHTML = ok ? plateShow(v) : now ? plateNowShow(mine) : esc(t('stRandom'));
+      const sk = stId(), sv = {...(studio.get(sk) || {})}; if (ok && (plateTyped(v) !== plateKey(now) || plateLost(plateNow(mine)))) ownPick(sv).p = plateSend(v); else delete sv.p;   // the plate it has already is no change
       if (Object.keys(sv).length) studio.set(sk, sv); else studio.delete(sk);
       const say = plateSay(c, v), msg = document.getElementById('st-plate-msg'); if (msg) { msg.textContent = say.text; msg.setAttribute('class', `small st-plate-msg ${say.cls}`); }
       el.setAttribute('aria-invalid', String(say.cls === 'bad')); return; }
@@ -6716,6 +6779,7 @@
     if (event.key === 'Enter' && event.target?.id === 'fr-code') { event.preventDefault(); const b = root.querySelector('[data-action="frImport"]'); if (b && !b.disabled) void frImport(b.dataset.slot); return; }
     if (event.key === 'Enter' && (event.target?.id === 'cm-user' || event.target?.id === 'cm-pw')) { event.preventDefault(); void cmLogin(); return; }
     if (!dcwClosed && state?.news?.discord === false && event.key === 'Escape' && root.querySelector('.dcw-card')) { void dcwSeen(false); return; }
+    if (event.key === 'Enter' && event.target?.id === 'shp-take') { event.preventDefault(); root.querySelector('[data-action="shpTakeIn"]')?.click(); return; }   // 2026-12-13 the code's box in the Car Studio
     if (studioUi.id && event.key === 'Escape') { studioUi.id = ''; render(); return; }
     if ((scUi.pick || rpUi.open || gpAdd.open) && event.key === 'Escape') {      // the open car first, then the window
       const open = root.querySelector('.vf-open .vf-card'); if (open) { vfShow(''); document.getElementById(open.id)?.focus?.({preventScroll:true}); } else { scUi.pick = rpUi.open = gpAdd.open = false; render(); }

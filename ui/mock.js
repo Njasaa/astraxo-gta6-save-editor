@@ -1065,10 +1065,22 @@ window.SaveDemoShare = (base => {
     const hit = [PARTS, OWN].find(r=>t.toUpperCase().includes(r.code));
     return hit ? clone(hit) : fail('share_checksum');
   }
-  const partsFit = code => clone([PARTS_FIT, OWN_FIT].find(r=>r.code === code) || fail('share_checksum'));
+  // a text with one of the two codes; id: the new car that is open in the Car Studio, last in the answer (a car of another
+  // model than the code's takes its rims, as the demo's Emerus does)
+  function partsFit(text, id = '') {
+    const t = String(text ?? '').toUpperCase(), d = clone([PARTS_FIT, OWN_FIT].find(r=>t.includes(r.code)) || fail(/SGP\d/.test(t) ? 'share_checksum' : 'share_not_code'));
+    if (id && !d.cars.some(c=>!c.k && c.id === id)) d.cars.push({...clone(d.cars[0]), k:null, id, name:id, plate:null, same:false});
+    return d;
+  }
   function partsCode(b) {
     if (!/^[0-9a-f]{8}$/.test(String(b.key || ''))) fail('bad_request', 'key');
     return b.key === OWN_CODE.key ? clone(OWN_CODE) : fail('stale_item');
+  }
+  // the build in the Car Studio as a code: here always one of the two above
+  function buildCode(b) {
+    const [car, ...opts] = String(b.pick || '').split('|'), own = car === OWN_CODE.key;
+    if (!opts.some(x=>/^[rlmx]=/.test(x))) return own ? clone(OWN_CODE) : fail(/^[0-9a-f]{8}$/.test(car) ? 'stale_item' : 'share_no_parts');
+    return {code:PARTS.code, key:own ? car : null, id:PARTS.id, model:PARTS.model, name:PARTS.name, n:PARTS.n, items:PARTS.items.map(x=>['', x.hex]), off:[], length:PARTS.code.length, trial:true};
   }
   // every file of a kind shows the same here: the saved outfits of the demo's Outfit editor, or the two ready cars, and last
   // an item the engine refuses
@@ -1080,5 +1092,5 @@ window.SaveDemoShare = (base => {
     items.push({kind:null, problem:'share_bad_code', detail:'', title:'Damaged', note:null});
     return {kind:'pack', trial:true, of, n:items.length, items};
   }
-  return Object.freeze({...base, read, partsFit, partsCode, file});
+  return Object.freeze({...base, read, partsFit, partsCode, buildCode, file});
 })(window.SaveDemoShare);

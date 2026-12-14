@@ -103,14 +103,20 @@ def main():
     print('-- P plates', flush=True)
     import collections, re, shutil, subprocess, tempfile
     # two shorter pieces either side of the emblem, the first from place 1, the second ending at place 8 (0.6.5 to 0.8.8, and
-    # again since review 3: the census below); review 2 (0.8.9): one shorter piece from place 1, spaces after (0.8.8 split it)
-    good = {'NZTEST': b'NZTEST  ', 'NZT EST': b'NZT  EST', 'NZT  EST': b'NZT  EST', 'AB CDE': b'AB   CDE', 'ABCDE': b'ABCDE   ',
+    # again since review 3: the census below). One shorter piece ends at place 8 too. 2026-12-14, the owner's PS5: 'MAGIC' was
+    # saved as 'MAGIC   ' (the 0.8.9 rule, from place 1) and the game did not show it; Save Garage's PS5 tests say the same: a
+    # plate whose last place is blank is dropped. So this test pins the new rule, not the 0.8.9 one
+    good = {'NZTEST': b'NZT  EST', 'MAGIC': b'MA   GIC', 'NZT EST': b'NZT  EST', 'NZT  EST': b'NZT  EST', 'AB CDE': b'AB   CDE', 'ABCDE': b'AB   CDE',
             'A1 B2C': b'A1   B2C', 'MY CAR': b'MY   CAR', 'X 123': b'X    123', '9Z9 000': b'9Z9  000'}
-    check(all(nv.plate_bytes(k) == v for k, v in good.items()), 'P the game\'s layout: two pieces either side of the emblem, one piece from place 1',
+    check(all(nv.plate_bytes(k) == v for k, v in good.items()), 'P the game\'s layout: either side of the emblem, typed in one piece or in two',
           {k: nv.plate_bytes(k) for k in good if nv.plate_bytes(k) != good[k]})
-    check(all(len(v) == 8 and v[3:5] == b'  ' and v[7:8] != b' ' for k, v in good.items() if ' ' in k)
-          and all(v[:1] != b' ' and v.rstrip(b' ') == k.encode() for k, v in good.items() if ' ' not in k),
-          'P 8 bytes: two pieces leave places 4 and 5 blank and end at place 8; one piece comes first, only spaces after it')
+    check(all(len(v) == 8 and v[3:5] == b'  ' and v[7:8] != b' ' for k, v in good.items())
+          and all(v.replace(b' ', b'') == k.replace(' ', '').encode() for k, v in good.items()),
+          'P 8 bytes: places 4 and 5 stay blank, the last place never is, and no character is lost')
+    import itertools
+    many = [''.join(x) for n in range(1, 8) for x in itertools.product('A7', repeat=n)]
+    check(all(len(nv.plate_bytes(x)) == 8 and nv.plate_bytes(x)[-1:] != b' ' and nv.plate_bytes(x).replace(b' ', b'') == x.encode() for x in many),
+          'P no shorter plate ends in a blank (the game drops those): 1 to 7 characters, %d plates' % len(many))
     # review 3, the census (2026-12-11, the testdata saves and Documents\GTA VI Saves on the owner's PC): 417 different plates
     # besides the placeholder. 312 have the shape 'xxx  xxx' (two pieces either side of the emblem) and 2 'xxx xxx ' (review 2
     # counted copies of those 2 plates and took that shape for the common one); 4 are one piece from place 1 ('xxxxx   ',
@@ -147,11 +153,15 @@ def main():
             (Path(td) / 'p.json').write_text(json.dumps(order), 'utf-8')
             out = subprocess.run([node, str(Path(td) / 'p.cjs'), str(Path(td) / 'p.json')], capture_output=True, timeout=120)
         page = dict(zip(order, json.loads(out.stdout))) if out.returncode == 0 else {}
-        kept = [p for p, (keep, _, _) in page.items() if nv.plate_bytes(keep) != p.encode()]
-        check(len(page) == len(plates) and not kept, 'P every plate of the saves comes back byte for byte when the page keeps it (its 8 places, my_cars plate8: %d)'
+        # 2026-12-14: one piece with a blank at the end is the one kind the page lays out again (the game does not show it)
+        lost = {p for p in page if len(p.split()) == 1 and p[-1:] == ' '}
+        kept = [p for p, (keep, _, _) in page.items() if nv.plate_bytes(keep) != (nv.plate_bytes(p.strip()) if p in lost else p.encode())]
+        check(0 < len(lost) < 20 and all(nv.plate_bytes(page[p][0])[-1:] != b' ' for p in lost), 'P kept, a one-piece plate with a blank at the end gets one the game shows (%d)' % len(lost), sorted(lost))
+        check(len(page) == len(plates) and not kept, 'P every plate of the saves comes back byte for byte when the page keeps it (its 8 places, my_cars plate8; but those: %d)'
               % len(page), (kept[:5], out.stderr[-300:]))
         typed = [p for p, (_, sent, lay) in page.items() if lay == p]
         differ = [p for p, (_, sent, lay) in page.items() if lay and nv.plate_bytes(sent) != lay.encode()]
+        differ += [p for p in ('PARTYGR', 'MAGIC') if nv.plate_bytes(p)[-1:] == b' ']
         check(len(typed) >= 300 and not differ and all(nv.plate_bytes(page[p][1]) == p.encode() for p in typed),
               'P typed with one space, %d of them come back as the save holds them, and the page and the engine lay every typed one out alike' % len(typed),
               differ[:5])
@@ -159,9 +169,9 @@ def main():
     # are ('VBFIGHTR', 'QNL 1737', ' XC 223 ' are in game saves)
     eight = ['TOOLONGX', 'ABCD EFG', ' ABC DEF', 'ABC DEF ', 'AB CD EF', 'QNL 1737', 'VBFIGHTR', '42742892', ' XC 223 ', 'J26 4B7 ', 'N9C  T4M']
     check(all(nv.plate_bytes(x) == x.encode() for x in eight), 'P 0.8.9: 8 places are written exactly as typed', [x for x in eight if nv.plate_bytes(x) != x.encode()])
-    short = {'ABC': b'ABC     ', 'AB': b'AB      ', 'ABCDEFG': b'ABCDEFG ', 'AX1': b'AX1     ', 'ABC DE': b'ABC   DE', 'AB  CD': b'AB    CD',
+    short = {'A': b'       A', 'ABC': b'A     BC', 'AB': b'A      B', 'ABCD': b'A    BCD', 'ABCDEFG': b' ABCDEFG', 'AX1': b'A     X1', 'ABC DE': b'ABC   DE', 'AB  CD': b'AB    CD',
              'J26 4B7': b'J26  4B7', 'ABCD EF': b'ABCD  EF', 'AB CDEF': b'AB  CDEF'}
-    check(all(nv.plate_bytes(k) == v for k, v in short.items()), 'P shorter plates: one piece from place 1, two pieces either side (the second ends at place 8)',
+    check(all(nv.plate_bytes(k) == v for k, v in short.items()), 'P shorter plates: every one ends at place 8',
           {k: nv.plate_bytes(k) for k in short})
     badp = ['ab cde', 'TOOLONGXY', ' ABC', 'ABC ', 'A B C', 'BOB RU', 'BOB  RU', 'AB-CDE', '', '        ', 'ÄBC DEF', None, 12]
     check(all(nv.plate_bytes(x) is None for x in badp), 'P every plate the game would not show as typed is refused (%d kinds)' % len(badp),

@@ -270,6 +270,11 @@
 .st-paint{display:grid;gap:4px;justify-items:start;padding:12px;border-radius:14px;background:var(--field);border:1px solid var(--line-2);color:var(--ink);text-align:left;cursor:pointer}
 .st-paint.on{border-color:#ffc86b;box-shadow:0 0 0 1px rgba(255,200,107,.5)}
 .st-swatch{width:100%;height:52px;border-radius:10px;margin-bottom:4px;background:conic-gradient(from calc(var(--n) * 1deg),hsl(calc(var(--n) * 1deg) 85% 55%),hsl(calc(var(--n) * 1deg + 80deg) 85% 45%),hsl(calc(var(--n) * 1deg + 200deg) 80% 50%),hsl(calc(var(--n) * 1deg) 85% 55%))}
+.st-swatch.tone{background:linear-gradient(160deg,rgba(255,255,255,.34),transparent 46%,rgba(0,0,0,.2)),var(--t)}
+.st-swatch.tone.stripes{background:linear-gradient(100deg,transparent 38%,rgba(255,255,255,.82) 38% 44%,transparent 44% 50%,rgba(255,255,255,.82) 50% 56%,transparent 56%),linear-gradient(160deg,rgba(255,255,255,.3),transparent 46%,rgba(0,0,0,.2)),var(--t)}
+.st-paint.in3d .st-swatch,.st-swatch[data-no3d]{position:relative}
+.st-swatch[data-no3d]::after{content:attr(data-no3d);position:absolute;left:5px;right:5px;bottom:5px;padding:2px 6px;border-radius:6px;background:rgba(13,8,28,.82);color:#fff;font:600 12px/1.25 system-ui,sans-serif;text-align:center}
+.st-paint.in3d .st-swatch::after{content:'3D';position:absolute;right:5px;top:5px;padding:2px 6px;border-radius:6px;background:rgba(13,8,28,.78);color:#8df3ff;font:700 10.5px/1.2 system-ui,sans-serif;letter-spacing:.04em}
 .st-paint.stock .st-swatch{background:repeating-linear-gradient(135deg,#2a2350 0 10px,#1c1638 10px 20px)}
 .st-paint.none .st-swatch{background:linear-gradient(135deg,#d7d3e6,#8f8aa8)}
 .st-note{margin:0 0 12px}
@@ -283,6 +288,88 @@
 .st-plate-in{width:min(360px,100%);text-align:center;font-size:22px;letter-spacing:.2em;text-transform:uppercase}
 @keyframes stIn{from{opacity:0;transform:translateY(16px) scale(.98)}}
 @media (max-width:900px){.studio{inset:0;border-radius:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.st-side{max-height:44vh}}
+
+/* Car Studio in 3D (2026-12-13, ui/car3d.js): the car big on the left, the parts beside it, the build and its buttons under them */
+.studio.s3{inset:2.5vh 2vw;grid-template-columns:minmax(0,1fr) clamp(350px,30vw,460px);grid-template-rows:minmax(0,1fr) auto}
+.st-3d{position:relative;grid-row:1/3;min-width:0;min-height:0;background:#0b0716}
+.c3-host,.c3-stage{position:absolute;inset:0}
+.st-3d .c3d{height:100%;border-radius:0}
+.st-car{position:absolute;z-index:5;left:22px;top:18px;max-width:min(46%,440px);pointer-events:none;text-shadow:0 2px 16px rgba(0,0,0,.75)}
+.st-car h2{margin:8px 0 4px;font:800 italic clamp(22px,2.3vw,34px)/1.02 var(--font-display)}
+.st-car p{margin:0}
+.st-car .st-own{margin-top:10px;max-width:340px;background:rgba(17,10,36,.68);backdrop-filter:blur(7px)}
+.st-car .st-own>b{display:none}
+.st-car .st-own .st-chips{margin:0 0 6px}
+.st-car .car-chip{pointer-events:auto}
+.st-car .car-chip:not(.on){background:rgba(14,8,28,.72)}
+.s3 .st-main{grid-column:2;grid-row:1;border-left:1px solid var(--line)}
+.s3 .st-head{align-items:flex-start;gap:8px;padding:12px 12px 12px 14px}
+.s3 .st-tabs{gap:5px}
+.s3 .st-tab{min-height:34px;padding:0 11px;border-radius:10px;font-size:11.5px;letter-spacing:.05em}
+.s3 .st-x{min-width:38px;min-height:38px}
+.s3 .st-body{padding:12px 14px 18px}
+/* the wheel families: two rows that scroll, so the wheels themselves are in view */
+.s3 .st-main .st-chips{max-height:82px;overflow-y:auto;align-content:flex-start;scrollbar-width:thin}
+.s3 .st-grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
+.s3 .st-grid.paints{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}
+.s3 .st-paint{padding:9px}
+.s3 .st-swatch{height:38px}
+.s3 .st-side{grid-column:2;grid-row:2;gap:10px;padding:12px 14px 14px;border-right:0;border-left:1px solid var(--line);border-top:1px solid var(--line);max-height:44vh;background:linear-gradient(180deg,#190f34,#110a26)}
+.s3 .st-build{padding:9px 12px}
+.s3 .st-build ul{max-height:96px;overflow-y:auto}
+.s3 .st-actions{grid-template-columns:auto auto minmax(0,1fr);margin-top:0}
+.s3 .st-actions>.btn{min-height:42px;padding:0 13px;font-size:13px;white-space:nowrap}
+.s3 .st-actions>.btn.primary{grid-column:auto;font-size:15px}
+.s3 .st-trial{margin:0;font-size:12px}
+.s3 .st-unique{padding:7px 10px}
+.s3 .st-unique .st-sw{width:20px;height:20px}
+.s3 .st-unique p{margin:2px 0 0;font-size:12px;max-height:34px;overflow-y:auto}
+/* one place of the car: a closed row, its parts under it when it is open */
+.st-row{border-radius:13px;background:rgba(255,255,255,.035);border:1px solid var(--line);margin:0 0 6px}
+.st-grid+.st-row,.st-chips+.st-row,.more-row+.st-row,.st-slot+.st-row{margin-top:16px}
+.st-row.open{background:rgba(43,228,240,.05);border-color:rgba(43,228,240,.4)}
+.st-row.set{border-color:rgba(255,200,107,.65)}
+.st-row-btn{display:grid;grid-template-columns:auto minmax(0,1fr) 14px;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;background:none;border:0;color:var(--ink);text-align:left;cursor:pointer;border-radius:13px}
+.st-row-btn:hover{background:rgba(255,255,255,.05)}
+.st-row-btn b{font:700 14px/1.2 var(--font-body)}
+.st-row-btn small{justify-self:end;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}
+.st-row.set .st-row-btn small{color:#ffc86b}
+.st-row-btn i{width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);opacity:.7;transition:transform var(--dur-1)}
+.st-row.open .st-row-btn i{transform:rotate(225deg) translate(-2px,-2px)}
+.st-row .st-slot{margin:0;padding:2px 10px 12px}
+.st-row .st-mod{align-content:center;min-height:42px}
+.st-row .st-mod b{font-size:13px}
+.st-row .trial-chip{vertical-align:1px}
+/* the line beside the normal picture: turn the 3D view on, or why it is not there */
+.c3-line{display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:11px 13px;border-radius:14px;background:rgba(43,228,240,.07);border:1px solid rgba(43,228,240,.3)}
+.c3-line small{color:var(--muted);font-size:12px;line-height:1.45}
+.c3-line .btn{width:100%}
+/* a build as a code, in the Studio itself */
+.st-share{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.st-share .btn{min-height:34px;padding:0 10px;font-size:13px;gap:6px}
+.st-share .btn svg{width:15px;height:15px}
+.st-share>:is(.shp-in,.shc-msg,.shc-err,.st-code){grid-column:1/-1;margin:0}
+.st-share .shp-in{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.st-code{font-size:12px;min-height:34px;padding:6px 10px;resize:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:900px){
+  .studio.s3{inset:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(230px,44vh) minmax(0,1fr) auto}
+  .st-3d{grid-row:1}
+  .s3 .st-main{grid-column:1;grid-row:2;border-left:0}
+  .s3 .st-side{grid-column:1;grid-row:3;border-left:0;max-height:34vh;gap:8px;padding:10px 12px 12px}
+  .s3 .st-build{max-height:84px;overflow-y:auto}
+  .st-car{left:14px;top:12px;max-width:58%}
+  .st-car h2{font-size:20px;margin:4px 0 2px}
+  .st-car .st-eyebrow{display:none}
+  .st-car .st-own .small{margin:0;font-size:12px;line-height:1.3;text-shadow:0 1px 3px #000}
+  .st-car .st-own{margin-top:6px;padding:0;background:none;border:0;backdrop-filter:none}
+  .st-car .st-own .st-chips,.s3 .st-tabs,.s3 .st-main .st-chips{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;max-height:none}
+  .st-car .st-own .st-chips{pointer-events:auto}
+  .st-car .car-chip{min-height:30px;padding:0 9px;font-size:12px}
+  .s3 .st-tabs{min-width:0;flex:1}
+  .s3 :is(.st-tab,.st-chip),.st-car .car-chip{flex:none;white-space:nowrap}
+  .s3 .st-head{align-items:center}
+  .s3 .st-build:not(:has(ul)){display:none}
+}
 
 /* unique cars by type, and the studio's unique details */
 .sub-chips{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;padding-top:10px;border-top:1px dashed rgba(255,200,107,.35)}
