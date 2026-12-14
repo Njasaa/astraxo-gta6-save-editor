@@ -829,7 +829,8 @@ window.SaveDemo = (() => {
   }
   // 2026-12-14 Hair editor (Trial): /api/barber's shape (Save Garage's barber.read), cut down to a few of each kind
   function barber() {
-    const o = (id, name, source, x = {}) => ({id, name, source, row:source === 'barber', model:id, wears:id, ...(source === 'barber' ? {} : {tested:false}), ...x});
+    const G8 = new Set(['1a89f2ea','1db87671','43987b75','04978c49']);   // the barber's styles with a Game8 picture (/api/barber adds pic and credit from hair.json)
+    const o = (id, name, source, x = {}) => ({id, name, source, row:source === 'barber', model:id, wears:id, ...(source === 'barber' ? {} : {tested:false}), ...(G8.has(id) ? {pic:id, credit:'via Game8.co'} : {}), ...x});
     const offer = {
       lucia:{style:[o('04978c49','Long Straight Ponytail','barber'),o('254bc70b','High Bun & MyMy Clip','barber'),o('a187dec1','Chapter 2 waves','story',{tested:true}),o('6680f06e','Long braid','story',{tested:true}),o('9b3c1601','Very long straight, like Jojo’s','npc',{worn:['Jojo']})],
         colour:[o('02851771','Copper Brown','barber'),o('09002d44','Jet Black','barber'),o('b9691420','Story dark','story',{tested:true})],

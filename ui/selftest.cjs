@@ -804,7 +804,7 @@ async function explorePackChecks() {
   h.scenario('about');
   // 2026-12-14 the Tattoo editor names who wrote it, Save Garage and Game8 (the pictures themselves carry no label: the owner, 2026-12-03)
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Tattoo editor (Trial)') && a.includes('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0') && a.includes('used with their permission and shown with “via Game8.co”: they are not under the GPL') && a.includes('via Game8'),'About & credits names lm3dptfy, Save Garage and Game8 for the Tattoo editor'); }
-  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Hair editor (Trial)') && a.includes('the Tattoo editor’s twin') && a.includes('engine/sgx/barber.py'),'About & credits names lm3dptfy and Save Garage’s Barber for the Hair editor'); }
+  { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Hair editor (Trial)') && a.includes('the Tattoo editor’s twin') && a.includes('engine/sgx/barber.py') && a.includes('game8.co/games/GTA-6/archives/640779'),'About & credits names lm3dptfy, Save Garage’s Barber and Game8’s hairstyle pictures for the Hair editor'); }
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Bulletproof cars (Trial)') && a.includes('Save Garage 1.61.0 by NotHGM') && ['RH-J3','LeeXDA21','KillerBoy001'].every(n=>a.includes(n)) && a.includes('github.com/NotHGM/save-garage/issues/370'),'About & credits names Save Garage, NotHGM and the players who tested the bulletproof cars'); }
   { const a = deep(h.root.querySelector('.main-card')); check(a.includes('Exploration pack (Trial)') && a.includes('written by Whiteshark (github.com/whiteshark-1975), GPL-3.0, and adapted for this editor (engine/contrib)'),'About & credits names Whiteshark for the Exploration pack'); }
   // real transport (memory only): Prepare sends Unique cars as the usual 0 -> 1 row change
@@ -6613,6 +6613,11 @@ async function catalogChecks() {
     check(hr().querySelectorAll('#bb-add-box .bb-sw').length === 2, 'Hair: a colour’s card shows its swatch', hr().querySelectorAll('.bb-sw').length);
     h.click('[data-action="outfitWho"][data-who="1"]');
     check(nows().map(nm).join('|') === 'Wavy Slick Back|Jet Black|Heavy Stubble|Dark Chestnut Brown' && kinds().map(label).some(s=>s.startsWith('Beard')) && rev().includes('Long braid'), 'Hair: Jason has his own kinds (beard, beard colour); Lucia’s pick stays in the Review', nows().map(nm).join('|'));
+    { const pic = c => c?.querySelector('image')?.attrs.href || '', now = nows();
+      check(pic(now[0]).startsWith('pic/h/1a89f2ea.webp') && label(now[0].querySelector('.tt-credit')) === 'via Game8.co' && !pic(now[1]) && !now[1].querySelector('.tt-credit'),
+        'Hair: a barber’s style shows Game8’s picture (pic/h, by picBox) with “via Game8.co” on it; one without a picture has no label', now.map(pic).join(' '));
+      const l = hr().querySelector('[data-action="openCredit"][data-kind="h"][data-id="game8"]');
+      check(!!l && label(l).includes('via Game8.co'), 'Hair: the editor links Game8’s hairstyles page (its terms; the engine opens it, kind h)', l && label(l)); }
     h.click('[data-action="bbKind"][data-kind="beard"]'); h.click('[data-action="bbPick"][data-id="dd236196"]');
     check(nm(nows()[2]) === 'Full beard' && rev().includes('Hair for Jason'), 'Hair: Jason’s story beard picked');
     h.click('[data-action="resetAll"]');

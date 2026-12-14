@@ -58,6 +58,9 @@ engine/rims/outfits/*.webp:engine/rims/outfits
 engine/rims/tattoos.json:engine/rims
 engine/rims/tattoos/CREDITS.txt:engine/rims/tattoos
 engine/rims/tattoos/*.webp:engine/rims/tattoos
+engine/rims/hair.json:engine/rims
+engine/rims/hair/CREDITS.txt:engine/rims/hair
+engine/rims/hair/*.webp:engine/rims/hair
 engine/rims/shared_builds.json:engine/rims
 engine/rims/shared/*.webp:engine/rims/shared
 engine/standouts/CREDITS.txt:engine/standouts

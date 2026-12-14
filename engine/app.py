@@ -2635,16 +2635,47 @@ def _barber_fail(e):
     return Fail('barber_refused', 'Hair: %s%s.' % (BARBER_SAY.get(str(e), str(e)), (' (%s)' % detail) if detail else ''))
 
 
+# 2026-12-14 the hair pictures (Game8, game8.co, on the tattoo pictures' terms): engine/rims/hair.json names each picture
+# with its sha256 (rims/hair/<style id>.webp), a barber's hairstyle or beard matched by character and name. Display only.
+HAIR_PAGE = 'https://game8.co/games/GTA-6/archives/640779'      # Game8's terms: its page linked where the pictures show
+_HAIR_PICS = {}
+
+
+def hair_pics():
+    """engine/rims/hair.json, loaded once: {style id: sha256}; an entry of another shape is left out, a missing or damaged
+    file gives none."""
+    if 'pics' not in _HAIR_PICS:
+        pics = {}
+        try:
+            root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
+            d = json.loads((root / 'rims' / 'hair.json').read_text(encoding='utf-8'))
+            pics = {k: v for k, v in (d.get('pics') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and re.fullmatch(r'[0-9a-f]{64}', str(v))}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        _HAIR_PICS['pics'] = pics
+    return _HAIR_PICS['pics']
+
+
 def barber_read(slot_file):
-    """/api/barber: each character's hair now and what can be picked, by name (Save Garage's barber.read, read only)."""
+    """/api/barber: each character's hair now and what can be picked, by name (Save Garage's barber.read, read only); a
+    barber's style or beard with its picture ('pic', its id, and 'credit') when hair.json has one."""
     slot = _find_slot(slot_file)
     if not slot:
         raise Fail('bad_slot')
     BB, FE = _barber_mod()
     try:
-        return BB.read(_slot_bytes(slot))
+        r = BB.read(_slot_bytes(slot))
     except FE as e:
         raise _barber_fail(e)
+    return _barber_pics(r)
+
+
+def _barber_pics(r):
+    """The read with a copy of the offer: each barber style or beard hair.json has a picture for gets 'pic' and 'credit'."""
+    pics = hair_pics()
+    offer = {who: {kind: [dict(o, pic=o['id'], credit=TATTOO_CREDIT) if o.get('source') == 'barber' and o['id'] in pics else o for o in lst]
+                   for kind, lst in kinds.items()} for who, kinds in (r.get('offer') or {}).items()}
+    return dict(r, offer=offer)
 
 
 def _barber_apply(data, barber):
@@ -6239,6 +6270,7 @@ OUTFIT_ROUTE = re.compile(r'/pic/o/([a-z0-9_]{1,48})\.webp')     # Outfits: the 
 SHARE_ROUTE = re.compile(r'/pic/share/([a-z0-9_]{1,48})\.webp')  # 0.8.9 Trial: a shared build's picture (engine/rims/shared)
 CLOTH_ROUTE = re.compile(r'/pic/g/([a-z0-9_]{1,48})\.webp')      # Clothing: a style's picture (engine/rims/clothes, via six.mics.dev)
 TAT_ROUTE = re.compile(r'/pic/t/([0-9a-f]{8})\.webp')            # Tattoos: a tattoo's picture (engine/rims/tattoos, via Game8.co)
+HAIR_ROUTE = re.compile(r'/pic/h/([0-9a-f]{8})\.webp')           # 2026-12-14 Styles: a hairstyle's picture (engine/rims/hair, via Game8.co)
 RIM_ROUTE = re.compile(r'/pic/r/(rim_[a-z0-9_]{1,48})\.webp')     # Car Studio: a rim's thumbnail (engine\rims, via six.mics.dev)
 # 2026-12-10: the page's own files, by their ending. mimetypes asks the Windows registry before its own table, and on
 # some PCs the registry says .js is text/plain (an editor or an old installer wrote that). A browser refuses a module
@@ -6785,6 +6817,8 @@ def credit_url(kind, ident):
         return 'https://six.mics.dev/vehicles?item=' + ident if neon_vehicles and isinstance(ident, str) and ident in neon_vehicles.cars_data()['cars'] else None
     if kind == 't':                            # 2026-12-13: the Tattoo editor's link to Game8's tattoo page (its terms)
         return TATTOO_PAGE if ident == 'game8' else None
+    if kind == 'h':                            # 2026-12-14: the Hair editor's link to Game8's hairstyles page (its terms)
+        return HAIR_PAGE if ident == 'game8' else None
     if kind == 'g':                            # 2026-12-10: the credit line of the Clothing and Outfits pages
         return SG_PAGE if ident == 'savegarage' else None
     if kind == 'm':                            # Car Studio tuning parts: the car's page on the source
@@ -7032,8 +7066,13 @@ class H(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(p.data)
 
-    def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False, tattoo=False):
-        if tattoo:                                 # a tattoo's picture: only one tattoos.json names, its bytes as checked
+    def _send_rim(self, stem, car=False, mod=False, cloth=False, outfit=False, standout=False, tattoo=False, hair=False):
+        if hair:                                   # a hairstyle's picture: only one hair.json names, its bytes as checked
+            h = hair_pics().get(stem)
+            r = {'sha256': h} if h else None
+            root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
+            f = root / 'rims' / 'hair' / (stem + '.webp') if r else None
+        elif tattoo:                                 # a tattoo's picture: only one tattoos.json names, its bytes as checked
             h = tattoo_pics()['pics'].get(stem)
             r = {'sha256': h} if h else None
             root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
@@ -7153,6 +7192,9 @@ class H(BaseHTTPRequestHandler):
         tat = TAT_ROUTE.fullmatch(path)
         if tat:                                  # 2026-12-13 Tattoos: a picture tattoos.json names, its bytes as checked (sha256)
             return self._send_rim(tat.group(1), tattoo=True)
+        hr = HAIR_ROUTE.fullmatch(path)
+        if hr:                                   # 2026-12-14 Styles: a picture hair.json names, its bytes as checked (sha256)
+            return self._send_rim(hr.group(1), hair=True)
         cloth = CLOTH_ROUTE.fullmatch(path)
         if cloth:                                # Clothing: a style picture clothes.json names, its bytes as checked (sha256)
             return self._send_rim(cloth.group(1), cloth=True)
