@@ -2627,6 +2627,8 @@ BARBER_SAY = {'barber_layout': "this save's hair is not laid out as expected", '
 
 def _barber_mod():
     from sgx import barber, featurelib
+    import barber_more
+    barber_more.extend(barber)          # 2026-12-14 Jason's beards named by six.mics.dev (Mic's OK), offered as story beards are
     return barber, featurelib.FeatureError
 
 

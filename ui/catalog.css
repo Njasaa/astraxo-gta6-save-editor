@@ -1196,3 +1196,4 @@
 }
 @media (max-width:480px){.tr{padding:14px 12px;border-radius:18px}}
 @media (prefers-reduced-motion:reduce){.tr *{transition:none!important}}
+.bb-ch .bb-var{width:100%;margin:2px 0 6px;padding:4px 8px;font-size:12px;min-height:0}
