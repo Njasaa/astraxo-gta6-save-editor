@@ -6603,8 +6603,10 @@ async function catalogChecks() {
     check(kinds().map(label).map(s=>s.replace(/\d+$/, '').trim()).join('|') === 'Hairstyle|Hair colour|Brows|Lashes' && !picks().length, 'Hair: Lucia’s 4 kinds in closed drop-downs, no card drawn yet', kinds().map(label).join('|'));
     h.click('[data-action="bbKind"][data-kind="style"]');
     const jojo = picks().find(b=>b.attrs['data-id'] === '9b3c1601')?.closest('.ch-card');
-    check(picks().length === 4 && !picks().some(b=>b.attrs['data-id'] === '04978c49') && jojo && /worn by Jojo/.test(label(jojo.querySelector('.ch-mark'))) && /not tried on a PS5/.test(label(jojo.querySelector('.ch-mark'))),
-      'Hair: Hairstyle opens: 4 to pick (not the one worn), other characters’ hair says who wears it and that it was not tried on a PS5', picks().length);
+    check(picks().map(b=>b.attrs['data-id']).join() === '4c940760,254bc70b,a187dec1,6680f06e,9b3c1601' && hr().querySelector('#bb-add-box .ch-card image'),
+      'Hair: the ones with a picture come first (Straight High Ponytail, last in the barber’s list), the rest below in their order', picks().map(b=>b.attrs['data-id']).join());
+    check(picks().length === 5 && !picks().some(b=>b.attrs['data-id'] === '04978c49') && jojo && /worn by Jojo/.test(label(jojo.querySelector('.ch-mark'))) && /not tried on a PS5/.test(label(jojo.querySelector('.ch-mark'))),
+      'Hair: Hairstyle opens: 5 to pick (not the one worn), other characters’ hair says who wears it and that it was not tried on a PS5', picks().length);
     h.click('[data-action="bbPick"][data-id="a187dec1"]');
     check(nm(nows()[0]) === 'Chapter 2 waves' && /new/i.test(label(nows()[0].querySelector('.ch-tag'))) && rev().includes('Hair for Lucia') && rev().includes('Chapter 2 waves'), 'Hair: Pick puts it in place of the one worn, New, and the Review names it as a Trial', nm(nows()[0]));
     h.click('[data-action="bbPick"][data-id="6680f06e"]');
@@ -6630,7 +6632,11 @@ async function catalogChecks() {
     await r.timeouts.pop().fn(); await flush();
     r.click('[data-action="edCat"][data-cat="styles"]'); for (let k = 0; k < 4; k++) await flush();
     r.click('[data-action="bbKind"][data-kind="lashes"]'); r.click('[data-action="bbPick"][data-id="dc8c5595"]');
-    r.click('[data-action="outfitWho"][data-who="1"]'); r.click('[data-action="bbKind"][data-kind="style"]'); r.click('[data-action="bbPick"][data-id="f9b3548c"]');
+    r.click('[data-action="outfitWho"][data-who="1"]'); r.click('[data-action="bbKind"][data-kind="style"]');
+    { const fx = r.root.querySelector('[data-action="bbPick"][data-id="f9b3548c"]')?.closest('.ch-card'), ids = r.root.querySelectorAll('#bb-add-box [data-action="bbPick"]').map(b=>b.attrs['data-id']);
+      check(fx && (fx.querySelector('image')?.attrs.href || '').startsWith('pic/h/7d4f9f5e.webp') && deep(fx.querySelector('.ch-mark')).includes('picture: Faux Hawk, the same hair') && ids.join() === '1db87671,f9b3548c,8e45b3e6',
+        'Hair: a story look with the same hair as a barber style shows that one’s picture and names it; the ones with a picture come first', ids.join()); }
+    r.click('[data-action="bbPick"][data-id="f9b3548c"]');
     r.click('[data-action="patch"]'); await flush(); const b = sent.find(p=>p.url === '/api/patch')?.body;
     check(sent.some(p=>p.url === '/api/barber') && b && JSON.stringify(b.barber) === JSON.stringify({lucia:{lashes:'dc8c5595'},jason:{style:'f9b3548c'}}) && !b.tattoos,
       'Hair: the page reads /api/barber, and Prepare sends each pick as /api/patch’s barber', JSON.stringify(b?.barber)); }

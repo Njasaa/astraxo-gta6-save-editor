@@ -829,13 +829,13 @@ window.SaveDemo = (() => {
   }
   // 2026-12-14 Hair editor (Trial): /api/barber's shape (Save Garage's barber.read), cut down to a few of each kind
   function barber() {
-    const G8 = new Set(['1a89f2ea','1db87671','43987b75','04978c49']);   // the barber's styles with a Game8 picture (/api/barber adds pic and credit from hair.json)
+    const G8 = new Set(['1a89f2ea','1db87671','43987b75','04978c49','4c940760']);   // the barber's styles with a Game8 picture (/api/barber adds pic and credit from hair.json)
     const o = (id, name, source, x = {}) => ({id, name, source, row:source === 'barber', model:id, wears:id, ...(source === 'barber' ? {} : {tested:false}), ...(G8.has(id) ? {pic:id, credit:'via Game8.co'} : {}), ...x});
     const offer = {
-      lucia:{style:[o('04978c49','Long Straight Ponytail','barber'),o('254bc70b','High Bun & MyMy Clip','barber'),o('a187dec1','Chapter 2 waves','story',{tested:true}),o('6680f06e','Long braid','story',{tested:true}),o('9b3c1601','Very long straight, like Jojo’s','npc',{worn:['Jojo']})],
+      lucia:{style:[o('04978c49','Long Straight Ponytail','barber'),o('254bc70b','High Bun & MyMy Clip','barber'),o('a187dec1','Chapter 2 waves','story',{tested:true}),o('6680f06e','Long braid','story',{tested:true}),o('9b3c1601','Very long straight, like Jojo’s','npc',{worn:['Jojo']}),o('4c940760','Straight High Ponytail','barber')],
         colour:[o('02851771','Copper Brown','barber'),o('09002d44','Jet Black','barber'),o('b9691420','Story dark','story',{tested:true})],
         brows:[o('2e50b2e8','Her own brows','story'),o('ed030e9a','Angled brows','story')], lashes:[o('5305781b','Her own lashes','story'),o('dc8c5595','Natural lashes','story')]},
-      jason:{style:[o('1a89f2ea','Wavy Slick Back','barber'),o('1db87671','Buzz Cut','barber'),o('8e45b3e6','Prison buzz cut','story'),o('f9b3548c','Faux hawk','story')],
+      jason:{style:[o('1a89f2ea','Wavy Slick Back','barber'),o('1db87671','Buzz Cut','barber'),o('8e45b3e6','Prison buzz cut','story'),o('f9b3548c','Faux hawk','story',{pic:'7d4f9f5e',credit:'via Game8.co',picOf:'Faux Hawk'})],
         colour:[o('02851771','Copper Brown','barber'),o('09002d44','Jet Black','barber')],
         beard:[o('43987b75','Heavy Stubble','barber'),o('8580b9d6','Prologue stubble','story'),o('dd236196','Full beard','story')], beardColour:[o('0a583c2e','Light Brown','barber'),o('0f893530','Dark Chestnut Brown','barber')]}};
     const ch = (key, name, current) => ({key, name, current:Object.fromEntries(Object.entries(current).map(([k, id])=>[k, {id, name:Object.values(offer[key]).flat().find(x=>x.id === id)?.name || id}])), rows:{}, records:3, skipped:[], problem:null, detail:null});

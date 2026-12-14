@@ -2645,15 +2645,22 @@ def hair_pics():
     """engine/rims/hair.json, loaded once: {style id: sha256}; an entry of another shape is left out, a missing or damaged
     file gives none."""
     if 'pics' not in _HAIR_PICS:
-        pics = {}
+        pics, same = {}, {}
         try:
             root = Path(sys._MEIPASS) / 'engine' if getattr(sys, '_MEIPASS', None) else Path(__file__).resolve().parent
             d = json.loads((root / 'rims' / 'hair.json').read_text(encoding='utf-8'))
             pics = {k: v for k, v in (d.get('pics') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and re.fullmatch(r'[0-9a-f]{64}', str(v))}
+            same = {k: v for k, v in (d.get('same') or {}).items() if re.fullmatch(r'[0-9a-f]{8}', str(k)) and v in pics}
         except (OSError, ValueError, TypeError, AttributeError):
             pass
-        _HAIR_PICS['pics'] = pics
+        _HAIR_PICS.update(pics=pics, same=same)
     return _HAIR_PICS['pics']
+
+
+def hair_same():
+    """hair.json's 'same': {story look id: the barber's style with the same hair model, which has a picture}."""
+    hair_pics()
+    return _HAIR_PICS['same']
 
 
 def barber_read(slot_file):
@@ -2671,10 +2678,19 @@ def barber_read(slot_file):
 
 
 def _barber_pics(r):
-    """The read with a copy of the offer: each barber style or beard hair.json has a picture for gets 'pic' and 'credit'."""
-    pics = hair_pics()
-    offer = {who: {kind: [dict(o, pic=o['id'], credit=TATTOO_CREDIT) if o.get('source') == 'barber' and o['id'] in pics else o for o in lst]
-                   for kind, lst in kinds.items()} for who, kinds in (r.get('offer') or {}).items()}
+    """The read with a copy of the offer: each barber style or beard hair.json has a picture for gets 'pic' and 'credit'; a
+    story look with the same hair model as one of them gets that one's picture and 'picOf', its name."""
+    pics, same = hair_pics(), hair_same()
+    def one(o, names):
+        if o.get('source') == 'barber' and o['id'] in pics:
+            return dict(o, pic=o['id'], credit=TATTOO_CREDIT)
+        if o.get('source') != 'barber' and same.get(o['id']) in names:
+            return dict(o, pic=same[o['id']], credit=TATTOO_CREDIT, picOf=names[same[o['id']]])
+        return o
+    offer = {}
+    for who, kinds in (r.get('offer') or {}).items():
+        names = {o['id']: o.get('name') or o['id'] for lst in kinds.values() for o in lst if o.get('source') == 'barber'}   # the same character's only
+        offer[who] = {kind: [one(o, names) for o in lst] for kind, lst in kinds.items()}
     return dict(r, offer=offer)
 
 

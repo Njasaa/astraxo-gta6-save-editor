@@ -6,8 +6,12 @@ Hair editor does both; also About & credits and NOTICE.md). They are NOT covered
 reused elsewhere without Game8's permission.
 
 Fetched 2026-12-14: each picture of that list whose character, kind (hairstyle or facial hair) and name match exactly one of the
-barbers' styles or beards in Save Garage's Barber (engine/sgx/barber.py, barberdata.py): 197 (Jason 120 hairstyles and 6 beards,
-Lucia 71 hairstyles). Game8's "(Ultimate Edition)" after a name is left out when matching (17 of them). Story looks and other characters' hair (no shop sells them, so Game8 lists none) and the colour versions
-Game8 shows under their base name have no picture, nor the hair-tie and headband prints the barbers' list names by
-the print only (Leopard Print, Black Paisley ...), whose base style isn't known. Each one made a 160 px WebP (quality 80) and named by the style's item id.
+barbers' styles or beards in Save Garage's Barber (engine/sgx/barber.py, barberdata.py): 203 (Jason 120 hairstyles and 6 beards,
+Lucia 77 hairstyles). Game8's "(Ultimate Edition)" after a name is left out when matching (17 of them), and 6 of Lucia's
+hair-tie and headband styles the barbers' list names by the print only (Taupe, Cedar, Black, Sage Paisley, Blue Dotty,
+Cherry Hearts) are matched to Game8's full name, as each print's name is used once in each list (hair.json 'prints'). Story looks and other characters' hair (no shop sells them, so Game8 lists none) and the colour versions
+Game8 shows under their base name have no picture, nor the 9 hair-tie and headband prints whose name is used
+more than once (Leopard Print, Black Paisley, Adorn Print, Cream Paisley), as which base style each one is isn't known.
+A story look that wears the same hair model as a barber's style shows that style's picture and names it (hair.json
+'same', 18; checked against the model names in engine/sgx/storyhair.py by engine/test_hair_pics.py). Each one made a 160 px WebP (quality 80) and named by the style's item id.
 engine/rims/hair.json names every file with its sha256; the engine serves only those, as checked.
