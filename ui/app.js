@@ -2225,7 +2225,7 @@
     return `<span class="fold-art fa-${g}" aria-hidden="true">${inner}</span>`;
   }
   const GROUPS = [['money','Money','money'],['skills','Skills','star'],['character','Character','heart'],['ammo','Ammo','ammo'],['wardrobe','Wardrobe','shirt'],['map','Map','map'],['more','More','save']];
-  const groupOf = item => ({bank:'money',savings:'money',cash:'money',pending:'money',stash:'money',skill:'skills',ammo:'ammo',ammotypes:'ammo',wardrobe:'wardrobe',fog:'map',health:'character',armour:'character',focus:'character',relationship:'character',collect:'map'})[item.kind] || 'more';
+  const groupOf = item => ({playtime:'playtime',bank:'money',savings:'money',cash:'money',pending:'money',stash:'money',skill:'skills',ammo:'ammo',ammotypes:'ammo',wardrobe:'wardrobe',fog:'map',health:'character',armour:'character',focus:'character',relationship:'character',collect:'map'})[item.kind] || 'more';
   // cars and weapons are ticked in their own cards; the death & arrest record and scars & grime are switched in Packages
   // 0.4.0: the phone list, weapon kits, saved outfits, the outfit worn and the new clothes are picked on their catalog tabs
   const HIDDEN_KINDS = new Set(['car','gun','outfit','trophyset','record','gangops','tracker','variants','goldcamo','medals','properties','upgrades','profile','rellock','clean','carfix','phonefix','garagemove','phonecars','gunkits','presets','outfitwear','garments','named','uniquecars','stunts','waink','activities','fishing','explore','playas','characters']);
@@ -2508,6 +2508,7 @@
   // Packages features, each one alone: all of it in one click, or pick below). Tiers and preloads are gone.
   const CATS = [
     {id:'money', icon:'money', name:'Money', hint:'Bank, savings, cash', groups:['money'], feats:['money']},
+    {id:'playtime', icon:'clock', name:'Playtime', hint:'Hours and minutes', groups:['playtime'], trial:true},
     {id:'character', icon:'heart', name:'Character & Skills', hint:'Skills, health, focus', groups:['skills','character','more'], feats:['skills','health','focus','relationship','record','clean','profile','rellock']},
     // 2026-12-11 Characters (Trial; every build since 1.0.5): be Mandy, Vicki and the others, and go back (ui/characters.js)
     {id:'characters', icon:'users', trial:true, get name() { return CH?.name() || ''; }, get hint() { return CH?.hint() || ''; }},
@@ -2592,7 +2593,7 @@
   // name, one short line. 2026-12-12 the photo stands still (the owner: "dont switch it keep it static man", "like dont switch
   // images"): it used to fade through the strip's four photos. --ecat-h: the half row (two even rows on a narrower page);
   // --ecat-c: the longest name, so all names have one size that fits on one line. Looks: ui/cats.css
-  const catPic = (id, frames) => frames.map(k=>`<svg class="ecat-f" viewBox="0 0 320 320" preserveAspectRatio="xMidYMid slice" focusable="false"><image href="cats/${id}.webp" x="${k ? -320 * k : 0}" width="1280" height="320"/></svg>`).join('');
+  const catPic = (id, frames) => id === 'playtime' ? '<svg class="ecat-f" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#202344"/><g fill="none" stroke="#81e9dc" stroke-width="5" stroke-linecap="round"><circle cx="50" cy="50" r="31"/><path d="M50 30V50L66 59"/></g></svg>' : frames.map(k=>`<svg class="ecat-f" viewBox="0 0 320 320" preserveAspectRatio="xMidYMid slice" focusable="false"><image href="cats/${id}.webp" x="${k ? -320 * k : 0}" width="1280" height="320"/></svg>`).join('');
   const catHint = (c, k) => k ? th('tabPicked',{n:`<b>${money(k)}</b>`}) : esc(c.hint);
   function catBar(list, picked, partsOf) {
     const n = list.length;
@@ -5634,6 +5635,7 @@
       : i.kind === 'wardrobe' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> items</span></li>`
       : i.kind === 'ammotypes' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> types</span></li>`
       : i.kind === 'fog' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> regions</span></li>`
+      : i.kind === 'playtime' ? `<li><span>Playtime · ${WHO[i.inv]} <small>Trial</small></span><span class="mono">${playLabel(i.value)} → <b>${playLabel(i.newValue)}</b></span></li>`
       : i.kind === 'profile' ? `<li><span>Criminal profile: Professional <small>· ${esc(WHO[i.inv] || 'Character ' + (i.inv + 1))} · trial</small></span><span class="mono">${esc(Number(i.profile).toFixed(1))} → <b>100</b></span></li>`
       : i.kind === 'rellock' ? `<li><span>Locked relationship: Hot Together <small>· trial</small></span><span class="mono">${money(i.rel)} → <b>100</b> Hot Together</span></li>`
       : i.kind === 'properties' ? `<li><span>Garages & properties <small>· ${esc((i.garages || []).filter(g=>propPick.has(g.id)).map(g=>g.name).join(', '))} · trial</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> garages</span></li>`
@@ -5764,6 +5766,56 @@
     const change = tzOpen ? `<select class="ps5tz-pick" id="ps5tz-pick" aria-label="${esc(t('tzPick'))}">${opts.join('')}</select>` : `<button type="button" class="btn link-btn" data-action="tzOpen">${esc(t('tzChange'))}</button>`;
     return `<p class="ps5tz" id="ps5tz">${icon('clock')}<span>${esc(tv('tzLine',{zone:tzLabel(ps5Tz())}))}</span> <span aria-hidden="true">·</span> ${change}</p>`;
   }
+  // Trial, #18. Only whole minutes travel in the usual review basket.
+  const playLabel = m => Math.floor(m/60) + 'h ' + String(m%60).padStart(2,'0') + 'm';
+  function playValues() {
+    const rows = [0,1].map(n=>rowOf('playtime', n));
+    if (rows.some(i=>!i)) return null;
+    const values = rows.map(i=>parseAmount(draft[itemKey(i)]) ?? i.value);
+    // Unchanged playtimes keep their seconds. Two partial minutes can carry into the total.
+    const remainder = rows.reduce((s,i,n)=>s+(values[n] === i.value ? i.remainder : 0),0);
+    return {rows, values, total:values[0]+values[1]+Math.floor(remainder/60000)};
+  }
+  function playPane() {
+    const p = playValues();
+    if (!p) return '';
+    const line = (id, name, v) => '<div class="pt-line"><strong>'+name+'</strong>' +
+      '<label>Hours<input type="number" inputmode="numeric" min="0" max="99999" id="pt-h-'+id+'" aria-label="'+name+' hours" value="'+Math.floor(v/60)+'"></label>' +
+      '<label>Minutes<input type="number" inputmode="numeric" min="0" max="59" id="pt-m-'+id+'" aria-label="'+name+' minutes" value="'+v%60+'"></label></div>';
+    return '<section class="group pt-panel"><h2>Playtime <em class="trial-chip">'+esc(t('trialTag'))+'</em></h2>'+
+      '<p>Set a total to split it in the current proportions, or set both characters below. Check the result in Review before preparing.</p>'+
+      line('all','Total',p.total)+button('Split total','ptSplit','row-btn',blocked())+
+      '<hr>'+line(0,'Lucia',p.values[0])+line(1,'Jason',p.values[1])+
+      '<div class="pt-actions">'+button('Use character times','ptUse','row-btn',blocked())+button('Reset playtime','ptReset','link-btn',blocked())+'</div>'+
+      '<p class="muted small" role="status">Selected total · '+playLabel(p.total)+'</p></section>';
+  }
+  function playEdit(action) {
+    const p = playValues();
+    if (!p || blocked()) return;
+    const read = id => {
+      const h = root.querySelector('#pt-h-'+id).value, m = root.querySelector('#pt-m-'+id).value;
+      return /^\d{1,5}$/.test(h) && /^\d{1,2}$/.test(m) && +m < 60 ? 60*Number(h)+Number(m) : null;
+    };
+    let next = p.rows.map(i=>i.value);
+    const error = () => toast('Use 0–59 minutes and a combined total under 100,000 hours.');
+    if (action === 'ptSplit') {
+      const total = read('all');
+      if (total === null) return error();
+      const sum = p.values[0]+p.values[1];
+      const lucia = Math.round(total*(sum ? p.values[0]/sum : 0.5));
+      next = total === p.total ? p.values : [lucia,total-lucia];
+      // Returning both to their original minutes restores their exact seconds too.
+      if (next.every((v,n)=>v===p.rows[n].value) && p.rows[0].remainder+p.rows[1].remainder>=60000 && total===next[0]+next[1])
+        return toast('The saved seconds add a minute. Set the individual times instead.');
+    } else if (action === 'ptUse') {
+      next = [read(0),read(1)];
+      if (next.includes(null) || next[0]+next[1]>p.rows[0].max) return error();
+    }
+    p.rows.forEach((i,n)=>{draft[itemKey(i)] = money(next[n]);});
+    render();
+  }
+
+
   function editView() {
     const slots = newestFirst(state.slots || []), slot = currentSlot(), newest = latest(slots.filter(s=>!s.locked && !autoHidden(s))) || {};   // review 2026-12-12: of the saves listed (a newer hidden Autosave took Latest off all)
     if (!slot) return heading(t('moneyTitle'),t('noSlots'),2)+`<div class="card-body">${button(t('redownload'),'download','primary',blocked() || needKey())}</div>`;
@@ -5794,6 +5846,7 @@
       const subTabs = Q.tabs.length > 1 ? `<div class="ecat-sub" role="tablist">${U.tabs.filter(x=>Q.tabs.includes(x[0])).map(([id,ic,label,total])=>`<button type="button" role="tab" class="unlock-tab ecat-subtab ${tabNow === id ? 'on' : ''}" id="tab-${id}" data-action="unlockTab" data-tab="${id}" aria-selected="${tabNow === id}" aria-controls="pane-${id}">${icon(ic)}<span>${esc(label)}</span><small>${U.picked[id] ? th('tabPicked',{n:`<b>${U.picked[id]}</b>`}) : money(total)}</small></button>`).join('')}</div>` : '';
       const tabbed = c.id === 'vehicles' && phoneOpen(), extra = c.id !== 'vehicles' || (tabbed && !['garage', 'app'].includes(vehSide())) ? '' : (tabbed || !window.GaragePage ? '' : window.GaragePage.props(garageHost()) + window.GaragePage.ups(garageHost())) + shareZone(c.id, on);   // 2026-12-11: Share codes (Trial); the outfit codes are in Outfits
       // 2026-12-11 (the owner: "super organized, not everything on top of each other"): Clothes is one page and nothing else (clothesPage)
+      if (c.id === 'playtime') return `<section class="ecat-pane" id="ecat-pane-playtime" role="tabpanel" aria-labelledby="cat-playtime" ${on ? '' : 'hidden'}>${on ? playPane() : ''}</section>`;
       if (c.id === 'money') return `<section class="ecat-pane ecat-money" id="ecat-pane-money" role="tabpanel" aria-labelledby="cat-money" ${on ? '' : 'hidden'}>${window.MoneyPage.pane(moneyHost())}</section>`;   // and so is Money (ui/money-page.js)
       if (c.id === 'clothing') return `<section class="ecat-pane ecat-clothing" id="ecat-pane-clothing" role="tabpanel" aria-labelledby="cat-clothing" ${on ? '' : 'hidden'}>${Q.tabs.map(id=>`<div class="unlock-pane ecat-tabpane" role="tabpanel" id="pane-${id}" aria-labelledby="cat-clothing" ${tabNow === id ? '' : 'hidden'}>${U.body(id)}</div>`).join('')}</section>`;
       return `<section class="ecat-pane ecat-${c.id}" id="ecat-pane-${c.id}" role="tabpanel" aria-labelledby="cat-${c.id}" ${on ? '' : 'hidden'}>${tabbed ? '' : `<div class="ecat-pane-head"><span class="ecat-ic" aria-hidden="true">${icon(c.icon)}</span><div><h2>${esc(c.name)}${c.trial ? ` <em class="trial-chip">${esc(t('trialTag'))}</em>` : ''}</h2><p class="muted small">${c.id === 'completion' ? esc(t('cxIntro')) : c.id === 'characters' ? CH.intro() : c.id === 'vehicles' ? 'Your cars first. Swap or modify any of them; the garages are below.' : Q.feats.length ? 'Get all in one click, or pick exactly what you want below.' : esc(c.intro || 'Pick exactly what you want.')}</p></div></div>`}${c.id === 'completion' && on && CX ? CX.pane() : c.id === 'characters' && on ? CH.pane() : ''}${c.id === 'vehicles' ? '' : (Q.feats.length ? `<div class="ecat-feats">${Q.feats.map(featureCard).join('')}</div>` : '') + xpackBlock(c, Q) + extra}${Q.rows.length ? `<div class="money-head"><span>${esc(t('item'))}</span><span>${esc(t('current'))}</span><span></span><span>${esc(t('target'))}</span><span></span></div>${(c.groups || []).map(g=>rowsOf(g).length ? groupMap[g] : '').join('')}` : ''}${Q.tabs.length ? `${subTabs}${Q.tabs.map(id=>`<div class="unlock-pane ecat-tabpane" role="tabpanel" id="pane-${id}" aria-labelledby="tab-${id}" ${tabNow === id ? '' : 'hidden'}>${U.body(id)}</div>`).join('')}` : ''}${tabbed ? extra : c.id === 'vehicles' && (Q.feats.length || extra) ? `<section class="veh-more"><h3 class="veh-h">${icon('sparkle')}<span>More for your cars</span><small>Garages to buy, upgrades, trackers</small></h3>${Q.feats.length ? `<div class="ecat-feats">${Q.feats.map(featureCard).join('')}</div>` : ''}${extra}</section>` : ''}</section>`; };
@@ -6536,6 +6589,7 @@
     if (action === 'preloadSave') { const p = savePreload(document.getElementById('preload-name')?.value); preloadUi.naming = false; render(); toast(`Preload “${p.name}” saved`); return; }
     if (action === 'preloadUse') { preloadUi.del = ''; void usePreload(el.dataset.id); return; }
     if (action === 'preloadDel') { const id = el.dataset.id; if (preloadUi.del !== id) { preloadUi.del = id; render(); return; } const p = preloads.find(x=>x.id === id); preloads = preloads.filter(x=>x.id !== id); keepPreloads(); preloadUi.del = ''; if (pack.tier === 'pre:' + id) pack.tier = ''; render(); toast(`Preload “${p?.name || ''}” deleted`); return; }
+    if (['ptSplit','ptUse','ptReset'].includes(action)) return playEdit(action);
     if (CX?.click(action, el) || CH?.click(action, el)) return;   // 2026-12-10 Completion tab, 2026-12-11 Characters
     if (action === 'ipToggle') { hideIp = !hideIp; try { localStorage.setItem(IP_KEY, hideIp ? '1' : '0'); } catch { /* this page only */ } render(); toast(t(hideIp ? 'ipHidden' : 'ipShown')); return; }
     if (action === 'tiersToggle') { hideTiers = !hideTiers; try { localStorage.setItem(TIERS_KEY, hideTiers ? '1' : '0'); } catch { /* this page only */ } render(); return; }

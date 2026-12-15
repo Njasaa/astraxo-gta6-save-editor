@@ -4537,6 +4537,19 @@ async function moneyPageChecks() {
     return {r, Q, QA, text, box, type, leave, has, prepare, tubes, sent, st, review:()=>text('#review-list'), count:()=>text('#change-count'), can:()=>!Q('[data-action="patch"]').disabled, press:(a, k)=>r.click(`[data-action="${a}"]${k ? `[data-key="${k}"]` : ''}`)};
   }
   const B = 'inv:0:329', S = 'inv:0:330', P = 'inv:0:334', ST = 'inv:0:335', CL = 'inv:0:303', CJ = 'inv:1:303';
+  {
+    const t = await start([0,1].map(inv=>({src:'playtime',kind:'playtime',inv,idx:0,value:inv?60:120,remainder:0,max:5999999})));
+    t.r.click('[data-action="edCat"][data-cat="playtime"]');
+    t.Q('#pt-h-all').value='6'; t.Q('#pt-m-all').value='0'; t.press('ptSplit');
+    check(t.review().includes('4h 00m') && t.review().includes('2h 00m'), 'Playtime: split total and show both changes', t.review());
+    t.press('ptReset');
+    check(!t.review().includes('Playtime'), 'Playtime: reset only its draft');
+    t.Q('#pt-h-0').value='3'; t.Q('#pt-m-0').value='12';
+    t.Q('#pt-h-1').value='1'; t.Q('#pt-m-1').value='0'; t.press('ptUse');
+    const sent = await t.prepare();
+    check(sent?.length===1 && sent[0].src==='playtime' && sent[0].newValue===192, 'Playtime: prepare changed character only');
+  }
+
 
   // ---- the files: loaded before app.js; no network, timer, picture or handler of their own; Save Garage named at the top
   const UI = createHarness().sandbox.UI_COPY, EN = UI.en, LANGS = Object.keys(UI);

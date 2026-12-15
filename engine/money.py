@@ -299,6 +299,7 @@ def scan(b, policy=None):
     items += property_items(b)
     items += upgrade_items(b)
     items += profile_items(b)
+    items += playtime_items(secs[_sec(ents, SEC_STAT)])
     if _kind_on(policy, 'playas'):               # 2026-12-10 Trial: Play as an NPC (play_as): Lucia as Mandy. Under the
         items += playas_items(b)                 # policy only (app.money_policy: the owner build, until he says otherwise)
     if _kind_on(policy, 'characters'):           # 2026-12-11 Trial: the Characters category (characters), the same rule
@@ -2273,6 +2274,66 @@ def upgrade_items(b):
              'value': have, 'max': have + r['canAdd'], 'cars': r['cars']}]
 
 
+# Playtime (Trial, issue #18). Only the unqualified int64 millisecond rows.
+# totalplayinggametimesec is a different clock. Qualified rows include arcade time.
+_PLAY_MIN = 60000
+_PLAY_LIMIT = 99999 * 60 + 59
+
+
+def _play_rows(section):
+    from sgx import savedit, money as sg_money
+    groups, tables = savedit.stat_rows(section)
+    base = sg_money.joaat('totalplayingtimems')
+    rows = {}
+    for group, cols in groups.items():
+        for r, idx in enumerate(cols['base']):
+            owner = cols['owner'][r]
+            if owner not in (0, 1, 2) or cols['qual'][r] != 0 or not 0 <= idx < len(tables['base']) or tables['base'][idx] != base:
+                continue
+            value = cols['value'][r]
+            if owner in rows or cols['type'] != 'int64' or type(value) is not int or not 0 <= value // _PLAY_MIN <= _PLAY_LIMIT:
+                return {}
+            rows[owner] = dict(group=group, row=r, base=idx, owner=owner, qual=0, value=value)
+    if len(rows) != 3 or rows[0]['value'] != rows[1]['value'] + rows[2]['value']:
+        return {}
+    return rows
+
+
+def playtime_items(section):
+    from sgx import savedit
+    try:
+        rows = _play_rows(section)
+    except (savedit.SaveError, KeyError, TypeError, ValueError, IndexError):
+        return []
+    return [dict(src='playtime', kind='playtime', inv=n, idx=0, name='Playtime: ' + name,
+                 value=rows[n+1]['value'] // _PLAY_MIN, remainder=rows[n+1]['value'] % _PLAY_MIN,
+                 max=_PLAY_LIMIT) for n, name in enumerate(('Lucia', 'Jason'))] if rows else []
+
+
+def _play_write(data, wanted):
+    from sgx import savedit
+    try:
+        rows = _play_rows(savedit.section(data, SEC_STAT))
+        if not rows:
+            raise SaveError('stale_item')
+        expected = {o: r['value'] for o, r in rows.items()}
+        for owner, (item, minutes) in wanted.items():
+            if expected[owner] != item['value'] * _PLAY_MIN + item['remainder']:
+                raise SaveError('stale_item')
+            expected[owner] = minutes * _PLAY_MIN
+        expected[0] = expected[1] + expected[2]
+        if expected[0] // _PLAY_MIN > _PLAY_LIMIT:
+            raise SaveError('out_of_range')
+        changes = [dict(rows[o], newValue=v, label='Playtime') for o, v in expected.items() if rows[o]['value'] != v]
+        out, log = savedit.apply(data, {'stats': changes})
+        actual = _play_rows(savedit.section(out, SEC_STAT))
+        if {o: r['value'] for o, r in actual.items()} != expected:
+            raise SaveError('stale_item')
+        return out, log
+    except savedit.SaveError as e:
+        raise SaveError(str(e)) from e
+
+
 def profile_items(b):
     """2026-12-05 Trial: "Criminal profile: Professional" (engine/neon_profile.py), one row per character: value 0, or 1
     when the profile is at neon_profile.TARGET already. 0.6.9: a character held at Irredeemable gets a row too
@@ -2592,6 +2653,8 @@ def patch(b, changes, policy=None):
     ents, secs, gaps, head, tail = _load(b)
     info = scan(b, policy); log = []; add_wardrobe, add_guns, add_ammo, add_cars, add_outfits, add_records = [], {}, [], [], {}, []
     add_phone = []
+    want_playtime = {}
+    time_seen = set()
     want_profile = []                            # 2026-12-05 Trial: Criminal profile: Professional (neon_profile.apply)
     want_tracker = False                         # 2026-12-05 Trial: Advanced trackers removable (neon_tracker.apply)
     want_variants = False                        # 2026-12-04 Trial: Weapon variants shown in game (neon_variants.apply)
@@ -2627,6 +2690,14 @@ def patch(b, changes, policy=None):
         if not isinstance(swap, list) or not all(isinstance(x, str) for x in swap)                 or (swap and it['kind'] not in ('phonecars', 'car', 'garagemove')):
             raise SaveError('stale_item')
         (swap_phone if it['kind'] == 'phonecars' else swap_out).extend(swap)
+        if it['kind'] == 'playtime':
+            owner, minutes = it['inv'] + 1, ch.get('newValue')
+            if type(minutes) is not int or not 0 <= minutes <= _PLAY_LIMIT or owner in time_seen:
+                raise SaveError('out_of_range')
+            time_seen.add(owner)
+            if minutes != it['value']:
+                want_playtime[owner] = (it, minutes)
+            continue
         if it['kind'] == 'garagemove':             # 2026-12-04 Garage planner: cars to other garage spots, written first
             if ch['newValue'] != 1 or not isinstance(ch.get('moves', []), list) or not (ch.get('moves') or swap):
                 raise SaveError('stale_item')        # moves, and/or cars taken out (swap: removed with nothing in their place)
@@ -2972,6 +3043,8 @@ def patch(b, changes, policy=None):
     if char_edits or add_wardrobe:
         _apply_character(ents, secs, char_edits, log, wardrobe=bool(add_wardrobe))
     _untrack_gone(ents, secs, gone_serials, log)    # 0.8.3: after every removal (and its policy check) went through
+    if time_seen and len(time_seen) == len(changes):
+        return _play_write(b, want_playtime) if want_playtime else (b, [])
     out = _rebuild(head, ents, secs, gaps, tail)
     if want_tracker:                             # 2026-12-05 Trial: on the finished save; checks itself, all or nothing
         import neon_tracker
@@ -3087,6 +3160,9 @@ def patch(b, changes, policy=None):
             x.detail = e.detail
             raise x
         log.extend(mlog)
+    if want_playtime:
+        out, time_log = _play_write(out, want_playtime)
+        log.extend(time_log)
     if log and all(x.get('what') == 'cars_skipped' for x in log):   # 0.6.2: every pick was a car the save already has:
         e = SaveError('phone_duplicate')                            # nothing to prepare, and the names say which
         e.detail = 'Already in this save: %s. Nothing else was picked, so nothing changed.' % ', '.join(n for x in log for n in x['cars'])
