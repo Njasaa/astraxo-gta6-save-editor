@@ -2508,7 +2508,7 @@
   // Packages features, each one alone: all of it in one click, or pick below). Tiers and preloads are gone.
   const CATS = [
     {id:'money', icon:'money', name:'Money', hint:'Bank, savings, cash', groups:['money'], feats:['money']},
-    {id:'playtime', icon:'clock', name:'Playtime', hint:'Hours and minutes', groups:['playtime'], trial:true},
+    {id:'playtime', icon:'clock', get name(){return t('ptTime');}, get hint(){return t('ptHours')+' · '+t('ptMinutes');}, groups:['playtime'], trial:true},
     {id:'character', icon:'heart', name:'Character & Skills', hint:'Skills, health, focus', groups:['skills','character','more'], feats:['skills','health','focus','relationship','record','clean','profile','rellock']},
     // 2026-12-11 Characters (Trial; every build since 1.0.5): be Mandy, Vicki and the others, and go back (ui/characters.js)
     {id:'characters', icon:'users', trial:true, get name() { return CH?.name() || ''; }, get hint() { return CH?.hint() || ''; }},
@@ -2593,18 +2593,19 @@
   // name, one short line. 2026-12-12 the photo stands still (the owner: "dont switch it keep it static man", "like dont switch
   // images"): it used to fade through the strip's four photos. --ecat-h: the half row (two even rows on a narrower page);
   // --ecat-c: the longest name, so all names have one size that fits on one line. Looks: ui/cats.css
-  const catPic = (id, frames) => id === 'playtime' ? '<svg class="ecat-f" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#202344"/><g fill="none" stroke="#81e9dc" stroke-width="5" stroke-linecap="round"><circle cx="50" cy="50" r="31"/><path d="M50 30V50L66 59"/></g></svg>' : frames.map(k=>`<svg class="ecat-f" viewBox="0 0 320 320" preserveAspectRatio="xMidYMid slice" focusable="false"><image href="cats/${id}.webp" x="${k ? -320 * k : 0}" width="1280" height="320"/></svg>`).join('');
+  const playIcon = '<svg class="ecat-f" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#202344"/><g fill="none" stroke="#81e9dc" stroke-width="5" stroke-linecap="round"><circle cx="50" cy="50" r="31"/><path d="M50 30V50L66 59"/></g></svg>';
+  const catPic = (id, frames) => frames.map(k=>`<svg class="ecat-f" viewBox="0 0 320 320" preserveAspectRatio="xMidYMid slice" focusable="false"><image href="cats/${id}.webp" x="${k ? -320 * k : 0}" width="1280" height="320"/></svg>`).join('');
   const catHint = (c, k) => k ? th('tabPicked',{n:`<b>${money(k)}</b>`}) : esc(c.hint);
   function catBar(list, picked, partsOf) {
     const n = list.length;
     return `<div class="ecat-bar" style="--ecat-n:${n};--ecat-h:${Math.ceil(n / 2)};--ecat-c:${Math.max(8, ...list.map(c=>c.name.length))}" role="tablist" aria-label="Categories">${list.map(c=>{ const on = edCat === c.id, k = catPicked(c, picked, partsOf(c).rows);
-      return `<button type="button" role="tab" class="ecat-tile ecat-${c.id}${on ? ' on' : ''}" id="cat-${c.id}" data-action="edCat" data-cat="${c.id}" aria-selected="${on}" aria-controls="ecat-pane-${c.id}"><span class="ecat-pic" aria-hidden="true">${catPic(c.id, [0])}</span><span class="ecat-rim" aria-hidden="true"></span><span class="ecat-name">${esc(c.name)}</span>${c.trial ? `<em class="trial-chip ecat-trial">${esc(t('trialTag'))}</em>` : ''}<small class="ecat-hint">${catHint(c, k)}</small></button>`; }).join('')}</div>`;
+      return `<button type="button" role="tab" class="ecat-tile ecat-${c.id}${on ? ' on' : ''}" id="cat-${c.id}" data-action="edCat" data-cat="${c.id}" aria-selected="${on}" aria-controls="ecat-pane-${c.id}"><span class="ecat-pic" aria-hidden="true">${c.id === 'playtime' ? playIcon : catPic(c.id, [0])}</span><span class="ecat-rim" aria-hidden="true"></span><span class="ecat-name">${esc(c.name)}</span>${c.trial ? `<em class="trial-chip ecat-trial">${esc(t('trialTag'))}</em>` : ''}<small class="ecat-hint">${catHint(c, k)}</small></button>`; }).join('')}</div>`;
   }
   // 2026-12-11 The rail: all categories in one slim row at the top of the page once the tiles have scrolled away (spyChapter).
   // It took the place of the strip in the bottom bar (the owner: "remove this as well")
   function catRail(list) {
     return `<nav class="cat-rail" id="cat-rail" aria-label="Categories"><div class="cat-rail-in" id="cat-rail-in">${list.map(c=>{ const on = edCat === c.id;
-      return `<button type="button" class="rail-btn ecat-${c.id}${on ? ' on' : ''}" id="rail-${c.id}" data-action="edCat" data-cat="${c.id}" data-jump="1"${on ? ' aria-current="true"' : ''}><span class="rail-pic" aria-hidden="true">${catPic(c.id, [0])}</span><span>${esc(c.name)}</span></button>`; }).join('')}</div></nav>`;
+      return `<button type="button" class="rail-btn ecat-${c.id}${on ? ' on' : ''}" id="rail-${c.id}" data-action="edCat" data-cat="${c.id}" data-jump="1"${on ? ' aria-current="true"' : ''}><span class="rail-pic" aria-hidden="true">${c.id === 'playtime' ? playIcon : catPic(c.id, [0])}</span><span>${esc(c.name)}</span></button>`; }).join('')}</div></nav>`;
   }
   function exportNote() {
     // Every download also leaves dated, decrypted copies in Documents (for other save tools such as XenoSaves).
@@ -5635,7 +5636,7 @@
       : i.kind === 'wardrobe' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> items</span></li>`
       : i.kind === 'ammotypes' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> types</span></li>`
       : i.kind === 'fog' ? `<li><span>${esc(i.name)}</span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> regions</span></li>`
-      : i.kind === 'playtime' ? `<li><span>Playtime · ${WHO[i.inv]} <small>Trial</small></span><span class="mono">${playLabel(i.value)} → <b>${playLabel(i.newValue)}</b></span></li>`
+      : i.kind === 'playtime' ? `<li><span>${esc(t('ptTime'))} · ${WHO[i.inv]} <small>${esc(t('trialTag'))}</small></span><span class="mono">${playLabel(i.value)} → <b>${playLabel(i.newValue)}</b></span></li>`
       : i.kind === 'profile' ? `<li><span>Criminal profile: Professional <small>· ${esc(WHO[i.inv] || 'Character ' + (i.inv + 1))} · trial</small></span><span class="mono">${esc(Number(i.profile).toFixed(1))} → <b>100</b></span></li>`
       : i.kind === 'rellock' ? `<li><span>Locked relationship: Hot Together <small>· trial</small></span><span class="mono">${money(i.rel)} → <b>100</b> Hot Together</span></li>`
       : i.kind === 'properties' ? `<li><span>Garages & properties <small>· ${esc((i.garages || []).filter(g=>propPick.has(g.id)).map(g=>g.name).join(', '))} · trial</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> garages</span></li>`
@@ -5780,14 +5781,14 @@
     const p = playValues();
     if (!p) return '';
     const line = (id, name, v) => '<div class="pt-line"><strong>'+name+'</strong>' +
-      '<label>Hours<input type="number" inputmode="numeric" min="0" max="99999" id="pt-h-'+id+'" aria-label="'+name+' hours" value="'+Math.floor(v/60)+'"></label>' +
-      '<label>Minutes<input type="number" inputmode="numeric" min="0" max="59" id="pt-m-'+id+'" aria-label="'+name+' minutes" value="'+v%60+'"></label></div>';
-    return '<section class="group pt-panel"><h2>Playtime <em class="trial-chip">'+esc(t('trialTag'))+'</em></h2>'+
-      '<p>Set a total to split it in the current proportions, or set both characters below. Check the result in Review before preparing.</p>'+
-      line('all','Total',p.total)+button('Split total','ptSplit','row-btn',blocked())+
+      '<label>'+esc(t('ptHours'))+'<input type="number" inputmode="numeric" min="0" max="99999" id="pt-h-'+id+'" aria-label="'+name+' '+esc(t('ptHours'))+'" value="'+Math.floor(v/60)+'"></label>' +
+      '<label>'+esc(t('ptMinutes'))+'<input type="number" inputmode="numeric" min="0" max="59" id="pt-m-'+id+'" aria-label="'+name+' '+esc(t('ptMinutes'))+'" value="'+v%60+'"></label></div>';
+    return '<section class="group pt-panel"><h2>'+esc(t('ptTime'))+' <em class="trial-chip">'+esc(t('trialTag'))+'</em></h2>'+
+      '<p>'+esc(t('ptExplain'))+'</p>'+
+      line('all',esc(t('ptTotal')),p.total)+button(t('ptSplit'),'ptSplit','row-btn',blocked())+
       '<hr>'+line(0,'Lucia',p.values[0])+line(1,'Jason',p.values[1])+
-      '<div class="pt-actions">'+button('Use character times','ptUse','row-btn',blocked())+button('Reset playtime','ptReset','link-btn',blocked())+'</div>'+
-      '<p class="muted small" role="status">Selected total · '+playLabel(p.total)+'</p></section>';
+      '<div class="pt-actions">'+button(t('ptUse'),'ptUse','row-btn',blocked())+button(t('ptReset'),'ptReset','link-btn',blocked())+'</div>'+
+      '<p class="muted small" role="status">'+esc(t('ptTotal'))+' · '+playLabel(p.total)+'</p></section>';
   }
   function playEdit(action) {
     const p = playValues();
@@ -5797,7 +5798,7 @@
       return /^\d{1,5}$/.test(h) && /^\d{1,2}$/.test(m) && +m < 60 ? 60*Number(h)+Number(m) : null;
     };
     let next = p.rows.map(i=>i.value);
-    const error = () => toast('Use 0–59 minutes and a combined total under 100,000 hours.');
+    const error = () => toast(t('ptRange'));
     if (action === 'ptSplit') {
       const total = read('all');
       if (total === null) return error();
@@ -5806,7 +5807,7 @@
       next = total === p.total ? p.values : [lucia,total-lucia];
       // Returning both to their original minutes restores their exact seconds too.
       if (next.every((v,n)=>v===p.rows[n].value) && p.rows[0].remainder+p.rows[1].remainder>=60000 && total===next[0]+next[1])
-        return toast('The saved seconds add a minute. Set the individual times instead.');
+        return toast(t('ptExtra'));
     } else if (action === 'ptUse') {
       next = [read(0),read(1)];
       if (next.includes(null) || next[0]+next[1]>p.rows[0].max) return error();

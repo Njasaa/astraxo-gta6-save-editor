@@ -2636,6 +2636,9 @@ BARBER_SAY = {'barber_layout': "this save's hair is not laid out as expected", '
 
 def _barber_mod():
     from sgx import barber, featurelib
+    # Vicki's hair in charlooksworn is missing from the older Barber catalogue.
+    # Recognize it when reading a worn look without offering it for purchase.
+    barber.ALL_STYLES.add(0x49ac91c5)
     import barber_more
     barber_more.extend(barber)          # 2026-12-14 Jason's beards named by six.mics.dev (Mic's OK), offered as story beards are
     return barber, featurelib.FeatureError
