@@ -1,6 +1,12 @@
 name: AstraXO Discord feeds
 on:
   workflow_dispatch:
+    inputs:
+      test_feed:
+        description: Send a silent test card (verify only by default)
+        type: choice
+        default: verify
+        options: [verify, CHANGELOG, COMMITS, ACTIVITY]
   release:
     types: [published]
   push:
@@ -98,6 +104,14 @@ jobs:
                           obj = json.load(result)
                       if obj['channel_id'] != channels[feed] or (not payload and obj['guild_id'] != '1528348739905785947'):
                           sys.exit('Check destination for '+feed)
+                      if payload:
+                          mid = obj['id']
+                          if not mid.isdigit(): sys.exit('Invalid Discord message ID')
+                          print('Receipt:', 'https://discord.com/channels/1528348739905785947/'+channels[feed]+'/'+mid, flush=True)
+                          with http.urlopen(http.Request(url+'/messages/'+mid,headers={'User-Agent':'AstraXO Discord integration/1.0'}),timeout=15) as check:
+                              saved = json.load(check)
+                          if saved['channel_id'] != channels[feed] or saved['embeds'][0]['title'] != payload['embeds'][0]['title'] or saved['mentions'] or saved['mention_everyone'] or saved['mention_roles'] or not saved['flags'] & 4096:
+                              sys.exit('Discord verification failed for '+feed)
                       print(feed, 'delivered' if payload else 'verified')
                       return
                   except urllib.error.HTTPError as err:
@@ -110,6 +124,21 @@ jobs:
               with open(os.environ['GITHUB_EVENT_PATH']) as f: data = json.load(f)
               if event=='workflow_dispatch':
                   for name in channels: connect(name)
+                  target = data.get('inputs',{}).get('test_feed','verify')
+                  if target in channels:
+                      samples = {
+                          'CHANGELOG': ('release', dict(release=dict(tag_name='TEST', prerelease=False, body='Release notes and downloads will appear here.'))),
+                          'ACTIVITY': ('issues', dict(issue=dict(number=0, title='Issues, comments and pull requests will appear here.', html_url=root+'/issues'), action='opened')),
+                          'COMMITS': ('push', dict(ref='refs/heads/main', created=True, deleted=False))
+                      }
+                      kind, sample = samples[target]
+                      feed, payload = render(kind, dict(sample, sender=data['sender']))
+                      if feed != target: sys.exit('Wrong feed')
+                      card = payload['embeds'][0]
+                      card.update(title='TEST • AstraXO '+feed.lower(), url=root,
+                                  description='Silent delivery test from GitHub. No new release or action required.')
+                      card.pop('author')
+                      connect(feed,payload)
               else:
                   feed, payload = render(event,data)
                   connect(feed)
