@@ -65,6 +65,19 @@ check(BB._norm({'jason': {'beard': '9690ea0f'}})[0][2]['name'] == 'Goatee 04 · 
 e = refused(lambda: app._barber_apply(b'x', {'lucia': {'beard': '9690ea0f'}}))
 check(e is not None and e.code == 'barber_refused', 'more beards: never for Lucia', e and e.detail)
 
+shown = app._barber_visible({'offer': BB.OFFER})['offer']['jason']['beard']
+check(len(shown) == 14 and all(o['source'] != 'more' for o in shown), 'only story and barber beards offered')
+for o in more:
+    e = refused(lambda: app._barber_apply(b'x', {'jason': {'beard': o['id']}}))
+    check(e is not None and e.code == 'barber_refused', 'stale beard request refused: ' + o['id'])
+
+def legacy_apply(data, edit):
+    # Preserve low-level round-trip coverage for saves made before the PS5 report.
+    if any(o.get('source') == 'more' for _, _, o in BB._norm(edit)):
+        out, log = BB.apply(data, edit)
+        return out, len(log)
+    return app._barber_apply(data, edit)
+
 # B. real saves, where this PC has them (not on GitHub)
 saves = sorted(glob.glob(os.path.join(os.path.expanduser('~'), 'GTA6SaveEditor', 'consoles', '*', 'sessions', '*', 'dec', 'sdimg_SAVEDATASARC*', 'SARC*')),
                key=os.path.getmtime, reverse=True)[:12]
@@ -90,7 +103,7 @@ for f in saves:
     s0, s1 = fl.Save(b), fl.Save(new)
     keep = {s0.index(BB.LOOKS), s0.index(sg_money.SEC_INV)}
     check(len(s0.secs) == len(s1.secs) and all(x == y for i, (x, y) in enumerate(zip(s0.secs, s1.secs)) if i not in keep), '%s: only the looks and the inventory change' % name)
-    g, n3 = app._barber_apply(new, {'jason': {'beard': '9690ea0f'}})
+    g, n3 = legacy_apply(new, {'jason': {'beard': '9690ea0f'}})
     cur = {c['key']: c['current'] for c in BB.read(g)['characters']}['jason'].get('beard', {})
     back, n4 = app._barber_apply(g, {'jason': {'beard': 'dd236196'}})
     check(n3 == 1 and cur.get('id') == '9690ea0f' and cur.get('name') == 'Goatee 04 · straight' and n4 == 1 and back == new,
@@ -117,7 +130,7 @@ for f in saves:
     for who, kinds in BB.OFFER.items():
         for kind, offered in kinds.items():
             for o in [o for o in offered if o['source'] != 'barber']:
-                new, n = app._barber_apply(b, {who: {kind: o['id']}})
+                new, n = legacy_apply(b, {who: {kind: o['id']}})
                 if now(new) != ['own', 'own']:
                     wrong.append((who, kind, o['id'], now(new)))
     check(not wrong, '%s: with each story look and other characters\u2019 hair on, the Characters page still reads the own look' % name, wrong[:4])
@@ -141,7 +154,7 @@ for f in saves:
     if done:                                                 # every pick on the first save (its time), the mixed ones on each
         picks = picks[:2] + [p for p in picks if 'beard' not in p]
     for pick in picks:
-        mine = app._barber_apply(b, {'jason': pick})[0]
+        mine = legacy_apply(b, {'jason': pick})[0]
         him = C.apply(mine, [{'inv': 1, 'look': 'hitman', 'own': C.own(mine, 1)}])[0]
         if now(mine) != ['own', 'own'] or now(him) != ['own', 'hitman'] or C.apply(him, [{'inv': 1, 'look': 'own', 'own': C.own(mine, 1)}])[0] != mine:
             wrong.append((pick, now(mine), now(him)))

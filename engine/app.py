@@ -2697,7 +2697,17 @@ def barber_read(slot_file):
     other = _barber_other_look(raw)
     for c in r['characters']:            # another character's look is on: its hair changes, and the page says the own look has its own
         c['otherLook'] = c['key'] in other
-    return _barber_pics(r)
+    return _barber_visible(_barber_pics(r))
+
+
+def _barber_visible(result):
+    # Keep legacy names readable on old saves. These 56 kits did not display on PS5.
+    offers = result['offer']
+    jason = offers.get('jason')
+    if jason and 'beard' in jason:
+        jason = dict(jason, beard=[o for o in jason['beard'] if o.get('source') != 'more'])
+        return dict(result, offer=dict(offers, jason=jason))
+    return result
 
 
 def _barber_other_look(data):
@@ -2770,6 +2780,8 @@ def _barber_apply(data, barber, raw=None):
                     for kind in ('brows', 'lashes'):
                         if kind in (barber.get(c['key']) or {}) and not c['problem'] and kind not in c['current']:
                             raise FE('barber_no_kind', '%s, %s' % (c['name'], BB.LABEL[kind].lower()))
+        if any(kind == 'beard' and o.get('source') == 'more' for _, kind, o in BB._norm(barber)):
+            raise FE('not_offered', 'Choose a barber or story beard for Jason')
         out, done = BB.apply(data, barber)
     except FE as e:
         raise _barber_fail(e)
