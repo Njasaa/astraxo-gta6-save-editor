@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.2.3'
+VERSION = '1.2.4'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -7668,18 +7668,20 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.2.4': [   # 2026-12-15, Save Garage 1.60.0 by NotHGM: Kenton's treasures marked found too early block his missions
+        ('Fixed', "All collectibles no longer blocks Kenton's missions: his treasures wait until you finish them. Credit: Save Garage by NotHGM.")],
     '1.2.3': [   # 2026-12-14, the owner about Save Garage 1.61.0's characters: "Yes, add them"
-        ('New', 'Characters (Trial): 1,246 looks, like Niko Bellic and Nicole, with a search. With Save Garage by NotHGM.'),
-        ('Improved', 'Characters (Trial): many looks did not show in the game. They are now saved another way: pick yours again.')],
+        ('New', 'Characters (Trial): choose from 1,246 looks, including Niko Bellic and Nicole, with search. Credit: Save Garage by NotHGM.'),
+        ('Improved', 'Characters: looks that did not appear in the game are now saved correctly. Select your look again to apply it.')],
     '1.2.2': [   # 2026-12-14, the owner about pull requests 11 and 12 by lm3dptfy: "my firend pull request implement them"
-        ('New', 'Hair editor (Trial): pick hair, beards, brows and lashes by name, with pictures. Also looks no barber sells. By lm3dptfy.')],
+        ('New', 'Hair editor (Trial): hairstyles, beards, eyebrows and lashes by name, with previews, including story looks. Credit: lm3dptfy.')],
     '1.2.1': [   # 2026-12-14: in the built program 1.2.0's Car Editor could not read its parts ("catalog_missing")
-        ('Fixed', 'The Car Editor (Trial) opens now. In 1.2.0 it said "The car parts could not be read".'),
-        ('Fixed', 'The GarlicSaves login works on PCs that have another curl program (Cygwin, MSYS2).')],
+        ('Fixed', 'Car Editor: opens correctly again. In 1.2.0 it showed "The car parts could not be read".'),
+        ('Fixed', 'GarlicSaves sign-in: now works on PCs that also have another curl installed (Cygwin, MSYS2).')],
     '1.2.0': [   # 2026-12-14, the owner: "i want same a section only for car editor"
-        ('New', 'Car Editor (Trial): its own page, in 3D. Every part, parts of other cars, one-click looks like police, paint finishes, presets, codes.'),
-        ('Improved', 'The 3D cars load smoother and show more parts.'),
-        ('Fixed', 'The Car Studio could leave an old part under a new one.')],
+        ('New', 'Car Editor (Trial): every part of your car in 3D, parts from other cars, one-click looks, finishes, presets and codes.'),
+        ('Improved', '3D car models load faster and show more parts.'),
+        ('Fixed', 'Car Studio: an old part could stay under a newly fitted one.')],
     '1.1.1': [   # 2026-12-14, Whiteshark: the 1010 post can be brought back, "but NOT if you already unlocked all scans"
         ('Fixed', 'The 1010 mission (Trial): bringing it back now also puts its 5 murals back, so you can photograph them again. With Whiteshark.'),
         ('Improved', 'The 1010 garage now waits until you finish its mission.')],

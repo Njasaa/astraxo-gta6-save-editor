@@ -2040,6 +2040,30 @@ def _coll_guard():
     return (frozenset(k & 0xffffffff for k in c2.SCAN146), frozenset(k & 0xffffffff for k in c2.WYMAN.values()))
 
 
+# 1.2.4 (2026-12-15), Save Garage 1.60.0 by NotHGM (collectibles2.py, KENTON'S MISSIONS; Discord, .trepidation: "Some
+# people marked all treasures found and now the Kenton mission is stuck"): the game counts a treasure only when it is
+# handed in at Kenton's shop. Marked found before Treasure Hunter - Rivals and Maritime Disputes, the treasures never
+# spawn at their wrecks and his strand waits for ever. So his 30 treasures and the 4 N.S. del Ocio doubloon pickups are
+# left to the game until the save has both missions' completion records; a save whose records cannot be read keeps them.
+KENTON_MISSIONS = (0x8286bde8, 0x8acced29)      # csc_trh_rival (Treasure Hunter - Rivals), csc_trh_plane (Maritime Disputes)
+
+
+def kenton_held(ents, secs):
+    """The Kenton keys "mark all" leaves alone now: all of them until both KENTON_MISSIONS are done, else none."""
+    from sgx import collectibles2 as c2
+    keys = frozenset(k & 0xffffffff for k in c2.KENTON_TREASURES) | frozenset(k & 0xffffffff for k in c2.DOUBLOONS_OCIO)
+    try:
+        from sgx import tasks
+
+        class _S:
+            def text(self, h):
+                return secs[_sec(ents, h)]
+        done = {h & 0xffffffff for h, _ in tasks.records(_S())}
+    except Exception:                           # records that cannot be read: kept, as Save Garage does
+        return keys
+    return frozenset() if all(m in done for m in KENTON_MISSIONS) else keys
+
+
 SCAN_GATE = 'unidentified'   # Save Garage's gate that waits for the story AND Wyman's five cars (collectibles2.GATE_NEEDS)
 
 
@@ -2059,7 +2083,8 @@ def _coll_gate(ents, secs):
 def _coll_open(tabs, scans_open=False, held=frozenset()):
     """[(table, position)] of every entry the editor may mark found and that is not found yet, in table order (unique
     first): never one of Wyman's cars, their wreck shells or a hideout's watch, and a key of the scan family only with the
-    scan gate open (_coll_guard); never one of `held` (the 1010 mission's murals while it is open, murals1010.py)."""
+    scan gate open (_coll_guard); never one of `held` (the 1010 mission's murals while it is open, murals1010.py; Kenton's
+    treasures until his missions are done, kenton_held)."""
     scans, wyman = _coll_guard()
     return [(name, n) for name in ('U', 'I') for n, k in enumerate(tabs[name][K_CKEYS])
             if k & 0xffffffff not in COLL_SKIP and not tabs[name][K_CFLAGS][n]
@@ -2245,7 +2270,8 @@ def collectible_items(ents, secs):
         gate, waiting = _coll_gate(ents, secs)
         import murals1010
         murals = murals1010.held(ents, secs)
-        can = len(_coll_open(tabs, gate, murals))
+        kenton = kenton_held(ents, secs)
+        can = len(_coll_open(tabs, gate, murals | kenton))
         row = {'src': 'collect', 'inv': 0, 'idx': 0, 'kind': 'collect', 'name': 'Collectibles', 'value': found, 'max': found + can}
         if found + can < findable:
             scans = _coll_guard()[0]
@@ -2255,6 +2281,8 @@ def collectible_items(ents, secs):
                        heldWatches=left(COLL_HIDEOUT_WATCHES), waiting=waiting)
             if gate and left(murals):            # with the gate shut they are among heldScans
                 row['heldMurals'] = left(murals)
+            if left(kenton):                     # 1.2.4: no Kenton key is a scan key, so they are never among heldScans
+                row['heldKenton'] = left(kenton)
         return [row]
     except (SaveError, KeyError, IndexError, TypeError, ValueError, ImportError):
         return []
@@ -2275,7 +2303,7 @@ def _apply_collectibles(ents, secs, it, nv, log):
     try:
         import murals1010
         murals = murals1010.held(ents, secs)
-        todo = _coll_open(tabs, _coll_gate(ents, secs)[0], murals)
+        todo = _coll_open(tabs, _coll_gate(ents, secs)[0], murals | kenton_held(ents, secs))
     except ImportError:
         raise SaveError('layout_changed')
     held = findable - found - len(todo)

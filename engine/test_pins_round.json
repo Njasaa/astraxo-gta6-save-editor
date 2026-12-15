@@ -1416,7 +1416,7 @@
      "try:",
      "import murals1010",
      "murals = murals1010.held(ents, secs)",
-     "todo = _coll_open(tabs, _coll_gate(ents, secs)[0], murals)",
+     "todo = _coll_open(tabs, _coll_gate(ents, secs)[0], murals | kenton_held(ents, secs))",
      "except ImportError:",
      "raise SaveError('layout_changed')",
      "held = findable - found - len(todo)",
@@ -1436,7 +1436,8 @@
      "def _coll_open(tabs, scans_open=False, held=frozenset()):",
      "\"\"\"[(table, position)] of every entry the editor may mark found and that is not found yet, in table order (unique",
      "first): never one of Wyman's cars, their wreck shells or a hideout's watch, and a key of the scan family only with the",
-     "scan gate open (_coll_guard); never one of `held` (the 1010 mission's murals while it is open, murals1010.py).\"\"\"",
+     "scan gate open (_coll_guard); never one of `held` (the 1010 mission's murals while it is open, murals1010.py; Kenton's",
+     "treasures until his missions are done, kenton_held).\"\"\"",
      "scans, wyman = _coll_guard()",
      "if k & 0xffffffff not in COLL_SKIP and not tabs[name][K_CFLAGS][n]",
      "and k & 0xffffffff not in wyman and k & 0xffffffff not in COLL_SHELLS",
@@ -1483,7 +1484,8 @@
      "gate, waiting = _coll_gate(ents, secs)",
      "import murals1010",
      "murals = murals1010.held(ents, secs)",
-     "can = len(_coll_open(tabs, gate, murals))",
+     "kenton = kenton_held(ents, secs)",
+     "can = len(_coll_open(tabs, gate, murals | kenton))",
      "row = {'src': 'collect', 'inv': 0, 'idx': 0, 'kind': 'collect', 'name': 'Collectibles', 'value': found, 'max': found + can}",
      "if found + can < findable:",
      "scans = _coll_guard()[0]",
@@ -1493,6 +1495,8 @@
      "heldWatches=left(COLL_HIDEOUT_WATCHES), waiting=waiting)",
      "if gate and left(murals):            # with the gate shut they are among heldScans",
      "row['heldMurals'] = left(murals)",
+     "if left(kenton):                     # 1.2.4: no Kenton key is a scan key, so they are never among heldScans",
+     "row['heldKenton'] = left(kenton)",
      "return [row]",
      "except (SaveError, KeyError, IndexError, TypeError, ValueError, ImportError):"
     ]
@@ -2944,6 +2948,7 @@
    "_coll_guard": "45be5fba6f094b562da4a372c5a420b8fae349f8fcc18cadfd5b5c4414590bb6",
    "_story_parking": "b82fbf61aabc871b4e00b2445e9e34f9714975ee8dcef8ee7d1e8a2ea27c934a",
    "explore_items": "9181d1258313617dc2223b5b6269ec7907a5cdf68ddd44b8ecd66739b96cc7d1",
+   "kenton_held": "5eb9f4ac9c272a2116e1daf605e9b7fd64fb07982bb5295b0a201dd2eb70afee",
    "npc_look_items": "277b554d90b2e7690e3a46296623203760eb6f92e857323c29f57f0403da3127",
    "playas_items": "eb4db4d4da2cba9cb221ae98c70f49ae028d8d8cdf9823e4a3e13fbed2c5f3b1",
    "stall_lock": "66adffadc300f9e09d3f30a83f7c68144a5f1d5b07e57157783c1ff9a58618e6",
@@ -3266,6 +3271,7 @@
     "0xa0159a4d, 0x50c8c888, 0x33c441b0, 0xcefaf090, 0x53c7ad65, 0xb02ce62e, 0xabd9fea9))",
     "COLL_HIDEOUT_WATCHES = frozenset((0xe3ac8044, 0xb24d97bb, 0x13495f7d, 0x5866552d, 0xd5795e0e, 0x1d3b4c56, 0x02a4a9ab,",
     "0x751a8e9d))",
+    "KENTON_MISSIONS = (0x8286bde8, 0x8acced29)",
     "SCAN_GATE = 'unidentified'",
     "EXPLORE_KINDS = ('uniquecars', 'stunts', 'waink', 'activities', 'fishing', 'explore')"
    ]

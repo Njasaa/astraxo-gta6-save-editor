@@ -133,21 +133,24 @@ REL = load_rel_money() if REL_MONEY_PY.is_file() else None
 # some left to the game has 'held' (how many: 1..151), 'heldScans' (the scan keys among them: 0..146; the others, 0..5,
 # are Wyman's cars) and 'waiting', and its 'max' is BASE's less exactly 'held' (collect_max_ok). A row with none held
 # is BASE's row (no such keys). 0.8.9 leaves 15 wreck shells ('heldShells') and 8 hideout watches ('heldWatches') too.
+# 1.2.4 leaves Kenton's 30 treasures and 4 Ocio pickups ('heldKenton', 1..34, only when some are held) until his missions are done.
 ROUND_SCAN = {'tracker': frozenset(('name', 'value', 'cars', 'fixable', 'carNames')), 'variants': frozenset(('name', 'clothes')),
-              'wardrobe': frozenset(('max',)), 'collect': frozenset(('max', 'held', 'heldScans', 'heldShells', 'heldWatches', 'waiting'))}
+              'wardrobe': frozenset(('max',)), 'collect': frozenset(('max', 'held', 'heldScans', 'heldShells', 'heldWatches', 'heldKenton', 'waiting'))}
 
 
 def collect_max_ok(x, y):
     """0.8.7: a 'collect' row that differs from BASE's (y): 'held' 1..174, max = BASE's max - held, and still at least
     its value; 'heldScans' 0..146, 'heldShells' 0..15, 'heldWatches' 0..8, with at most 5 others (Wyman's cars); 'waiting' a part of
     ['story', 'wyman'] in that order; BASE's row has none of these keys."""
-    sh, wa = x.get('heldShells'), x.get('heldWatches')
+    sh, wa, kn = x.get('heldShells'), x.get('heldWatches'), x.get('heldKenton', 0)
     held, hs, a, b, w = x.get('held'), x.get('heldScans'), x.get('max'), y.get('max'), x.get('waiting')
-    return type(held) is int and 1 <= held <= 174 and type(a) is int and type(b) is int and b - a == held \
+    if 'heldKenton' in x and not (type(kn) is int and 1 <= kn <= 34):         # 1.2.4: there only when some are held
+        return False
+    return type(held) is int and 1 <= held <= 174 + kn and type(a) is int and type(b) is int and b - a == held \
         and type(hs) is int and 0 <= hs <= 146 and type(sh) is int and 0 <= sh <= 15 and type(wa) is int \
-        and 0 <= wa <= 8 and 0 <= held - hs - sh - wa <= 5 \
+        and 0 <= wa <= 8 and 0 <= held - hs - sh - wa - kn <= 5 \
         and a >= x.get('value', 0) and w in ([], ['story'], ['wyman'], ['story', 'wyman']) \
-        and not {'held', 'heldScans', 'heldShells', 'heldWatches', 'waiting'} & set(y)
+        and not {'held', 'heldScans', 'heldShells', 'heldWatches', 'heldKenton', 'waiting'} & set(y)
 
 
 def wardrobe_new_story(nth):
@@ -562,6 +565,13 @@ def t_census(saves, copies):
           and not _ws({k: v for k, v in _cn(150).items() if k != 'heldShells'}, _c) and not _ws({k: v for k, v in _cn(150).items() if k != 'heldWatches'}, _c)
           and not _ws(_cn(150, heldShells=None), _c) and not _ws(_cn(150), dict(_c, heldShells=0)) and not _ws(_cn(150), dict(_c, heldWatches=0)),
           'P the collect row: max down by exactly what is held back (1..174: scans 0..146, shells 0..15, watches 0..8, cars 0..5), with waiting; nothing else, never up')
+    # 1.2.4: Kenton's 34 keys are held on top, counted in heldKenton (1..34, absent when none)
+    check(_ws(_cn(208, heldScans=146, heldShells=15, heldWatches=8, heldKenton=34), _c) and _ws(_cn(34, heldScans=0, heldKenton=34, waiting=[]), _c)
+          and _ws(_cn(1, heldScans=0, heldKenton=1, waiting=[]), _c) and not _ws(_cn(209, heldScans=146, heldShells=15, heldWatches=8, heldKenton=34), _c)
+          and not _ws(_cn(35, heldScans=0, heldKenton=35, waiting=[]), _c) and not _ws(_cn(10, heldScans=0, heldKenton=0, waiting=[]), _c)
+          and not _ws(_cn(10, heldScans=0, heldKenton=None, waiting=[]), _c) and not _ws(_cn(40, heldScans=0, heldKenton=34, waiting=[]), _c)
+          and not _ws(_cn(34, heldScans=0, heldKenton=34, waiting=[]), dict(_c, heldKenton=34)),
+          "P the collect row: Kenton's keys held on top, exactly heldKenton (1..34), never a sixth car")
     _g = {'src': 'garagemove', 'kind': 'garagemove', 'inv': 0, 'idx': 0, 'name': 'Cars moved between garages', 'value': 0,
           'max': 1, 'garages': 0}
     check(scan_same({'items': [_r, _g], 'stats': 1}, {'items': [_r], 'stats': 1})

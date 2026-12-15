@@ -1,6 +1,7 @@
 """All collectibles leaves Wyman's cars and the locked scan keys to the game (2026-12-10, the owner with Whiteshark:
 "the wynants cars need also to be excluded"; engine/money.py: _coll_guard, _coll_gate, _coll_open, collectible_items,
-_apply_collectibles). Uses saves on this PC read only; nothing is written back, nothing is sent anywhere.
+_apply_collectibles). 1.2.4: Kenton's treasures wait for his two missions (money.kenton_held, Save Garage 1.60.0 by
+NotHGM). Uses saves on this PC read only; nothing is written back, nothing is sent anywhere.
 Run: python -I engine/test_collect_guard.py          (a sample of the saves, about a minute)
      python -I engine/test_collect_guard.py --all    (every save, slow)"""
 import hashlib
@@ -112,6 +113,29 @@ check(len(set(SG_SHELLS)) == 15 and SHELLS == set(SG_SHELLS)
       "the shells are Save Garage's WYMAN_SHELLS_ALL (1.55.0 on; pinned here, and its own list where engine/sgx has it), the watches its HIDEOUT_WATCHES")
 check(not (SCANS | LEFT) & {k & M32 for k in money.COLL_SKIP}, 'none of them is in COLL_SKIP')
 check(REL is not None, "0.8.6's money.py is there for the control", REL_MONEY_PY)
+# 1.2.4: Kenton's 30 treasures and the 4 N.S. del Ocio pickups, pinned as Save Garage 1.62.0 lists them
+SG_KENTON = (0x82c98b2b, 0x6582624d, 0xee45df9f, 0xd6057100, 0xdf7ca845, 0x97b48f8b, 0x691fe532, 0xc138c2c1,     # 1.62.0
+             0x68e510ef, 0xad2576d1, 0xab4a4eeb, 0xa2f04a0d, 0x28b6d5cb, 0x52b83662, 0xcb19ec97, 0x74265e93,
+             0x5e98f6be, 0x2b67b3f1, 0x52ca3266, 0x653a219b, 0x521b7e54, 0x0f8ac5dd, 0x6c8870a3, 0x2b02365a,
+             0x4254a188, 0xa539f30a, 0x2708959b, 0x2e399177, 0x6dab17f2, 0xeed658e3)
+SG_OCIO = (0x62d8e946, 0x398596a0, 0x4753323b, 0xcd743e73)       # DOUBLOONS_OCIO: 0xf69a5e42 + 0..3
+KEN = {k & M32 for k in c2.KENTON_TREASURES} | {k & M32 for k in c2.DOUBLOONS_OCIO}
+check(len(KEN) == 34 and KEN == set(SG_KENTON) | set(SG_OCIO) and not KEN & (SCANS | LEFT) and money.KENTON_MISSIONS == (0x8286bde8, 0x8acced29)
+      and money.KENTON_MISSIONS == (money.joaat('csc_trh_rival') & M32, money.joaat('csc_trh_plane') & M32),
+      "Kenton: 30 treasures + 4 Ocio pickups, in no other list; the missions are csc_trh_rival and csc_trh_plane", len(KEN))
+from sgx import tasks  # noqa: E402
+
+
+def kenton_done(b):
+    """Both of Kenton's missions have a completion record, read on its own way (featurelib.Save), None if unreadable."""
+    try:
+        done = {h & M32 for h, _ in tasks.records(fl.Save(b))}
+    except Exception:
+        return None
+    return all(x in done for x in money.KENTON_MISSIONS)
+
+
+KEN_SEEN = {'shut': 0, 'shut_open': 0, 'done': 0, 'done_open': 0}
 
 # B. saves on this PC
 m = xt._mods()
@@ -140,7 +164,13 @@ for h, p in found_saves:
     open_shells = sum(1 for (n, k), v in ent0.items() if k in SHELLS and not v[1])
     open_watches = sum(1 for (n, k), v in ent0.items() if k in WATCHES and not v[1])
     open_left = open_wyman + open_shells + open_watches
-    held = open_left + (0 if gate_open else open_scans)
+    kdone = kenton_done(b)
+    open_kenton = sum(1 for (n, k), v in ent0.items() if k in KEN and not v[1])
+    kheld = 0 if kdone else open_kenton
+    KEN_SEEN['done' if kdone else 'shut'] += 1
+    if open_kenton:
+        KEN_SEEN['done_open' if kdone else 'shut_open'] += 1
+    held = open_left + (0 if gate_open else open_scans) + kheld
     group = ('open' if found < findable else 'full') if gate_open else 'held' if held else 'none'
     if not ALL and got[group] >= WANT[group]:
         continue
@@ -156,6 +186,8 @@ for h, p in found_saves:
     check(gate_open == (g['open'] is True) and waiting == [w for w in g['waitingFor'] if w in ('story', 'wyman')],
           "%s: the gate is Save Garage's scan gate" % t, (gate_open, waiting, g['open'], g['waitingFor']))
     check(not (gate_open and open_wyman), "%s: an open gate means Wyman's five cars are collected" % t, open_wyman)
+    check(money.kenton_held(ents, secs) == (frozenset() if kdone else frozenset(KEN)),
+          "%s: Kenton's keys are held exactly while his missions are not both done (done: %s)" % (t, kdone))
     rows = money.collectible_items(ents, secs)
     row = rows[0] if len(rows) == 1 else {}
     check(row.get('value') == found and row.get('max') == findable - held and row.get('max', -1) >= found,
@@ -163,7 +195,8 @@ for h, p in found_saves:
     if held:
         check(row.get('held') == held and row.get('heldScans') == (0 if gate_open else open_scans)
               and row.get('heldShells') == open_shells and row.get('heldWatches') == open_watches
-              and row['held'] - row['heldScans'] - row['heldShells'] - row['heldWatches'] == open_wyman
+              and row.get('heldKenton', 0) == kheld
+              and row['held'] - row['heldScans'] - row['heldShells'] - row['heldWatches'] - row.get('heldKenton', 0) == open_wyman
               and row.get('waiting') == waiting and (waiting or gate_open),
               "%s: some are left to the game: the row says how many of each and what the scans wait for" % t, row)
         if sim is None and open_scans and open_wyman:
@@ -197,6 +230,12 @@ for h, p in found_saves:
     check(set(ent1) == set(ent0), '%s: the same entries after' % t)
     wy = [hex(k) for (n, k) in ent0 if k in LEFT and ent1[(n, k)] != ent0[(n, k)]]
     check(not wy, "%s: not one of Wyman's cars, their shells or the hideout watches is touched" % t, wy)
+    kt = [hex(k) for (n, k) in ent0 if k in KEN and ent1[(n, k)] != ent0[(n, k)]]
+    kl = [hex(k) for (n, k) in ent1 if k in KEN and not ent1[(n, k)][1]]
+    if kdone:
+        check(not kl, "%s: Kenton's missions done: all his treasures are found after" % t, kl[:5])
+    else:
+        check(not kt, "%s: Kenton's missions not done: not one of his treasures is touched" % t, kt[:5])
     sc = [hex(k) for (n, k) in ent0 if k in SCANS and ent1[(n, k)] != ent0[(n, k)]]
     if gate_open:
         left = [hex(k) for (n, k) in ent1 if k in SCANS and not ent1[(n, k)][1]]
@@ -204,7 +243,8 @@ for h, p in found_saves:
     else:
         check(not sc, '%s: gate shut: not one scan key is touched' % t, sc[:5])
     skip = {k & M32 for k in money.COLL_SKIP}
-    rest = [hex(k) for (n, k) in ent1 if k not in SCANS and k not in LEFT and k not in skip and not ent1[(n, k)][1]]
+    rest = [hex(k) for (n, k) in ent1 if k not in SCANS and k not in LEFT and k not in skip and not ent1[(n, k)][1]
+            and not (k in KEN and not kdone)]
     check(not rest, '%s: every other collectible is found after (not the ones left to the game)' % t, rest[:5])
     f1, n1 = money._coll_count(tabs1)
     row1 = (money.collectible_items(ents1, secs1) or [{}])[0]
@@ -245,14 +285,15 @@ for h, p in found_saves:
         if out0 is not None:
             controls += 1
             ent_old = entries(tables(out0)[2])
-            marked = sum(1 for (n, k) in ent0 if (k in SCANS or k in LEFT) and not ent0[(n, k)][1] and ent_old[(n, k)][1])
+            marked = sum(1 for (n, k) in ent0 if (k in SCANS or k in LEFT or (k in KEN and not kdone)) and not ent0[(n, k)][1]
+                         and ent_old[(n, k)][1])
             if held:
-                check(marked == open_scans + open_left and marked >= held,
+                check(marked == open_scans + open_left + kheld and marked >= held,
                       "%s: control: 0.8.6 marked the %d entries that are left alone now" % (t, held),
-                      (marked, open_scans, open_left))
+                      (marked, open_scans, open_left, kheld))
             else:
                 check(out0 == out, '%s: none left to the game: byte for byte what 0.8.6 wrote' % t)
-            diff = [hex(k) for (n, k) in ent1 if ent1[(n, k)] != ent_old[(n, k)] and not (k in LEFT or (k in SCANS and not gate_open))]
+            diff = [hex(k) for (n, k) in ent1 if ent1[(n, k)] != ent_old[(n, k)] and not (k in LEFT or (k in SCANS and not gate_open) or (k in KEN and not kdone))]
             check(not diff, '%s: every collectible that is added is written as 0.8.6 wrote it' % t, diff[:5])
 
     # B4. some of them: exactly that many, the first ones the editor may mark, none of the others
@@ -282,6 +323,7 @@ if sim is not None:
     open_shells = sum(1 for (n, k), v in ent0.items() if k in SHELLS and not v[1])
     open_watches = sum(1 for (n, k), v in ent0.items() if k in WATCHES and not v[1])
     open_left = open_wyman + open_shells + open_watches
+    open_ken = 0 if kenton_done(b) else sum(1 for (n, k), v in ent0.items() if k in KEN and not v[1])   # 1.2.4: its own gate
     real_gate = c2.scan_gate
     asked = []                                        # 2026-12-11: the gate each call asks for (Save Garage 1.57.0 has two)
 
@@ -311,7 +353,7 @@ if sim is not None:
             continue
         finally:
             c2.scan_gate = real_gate
-        want_held = open_left + (0 if want_open else open_scans)
+        want_held = open_left + (0 if want_open else open_scans) + open_ken
         check(gate == (want_open, want_wait), 'C. %s, a gate that %s: counts as %s' % (t, label, 'open' if want_open else 'shut'), gate)
         check(row.get('held') == want_held and row.get('heldScans') == (0 if want_open else open_scans)
               and row.get('waiting') == want_wait and row['max'] == findable - want_held,
@@ -339,5 +381,36 @@ print('  (%d distinct saves found, %d looked at, %d tested%s: %d gate shut with 
       'some to add, %d gate open and all found, %d gate shut with none left; %d with the 0.8.6 control; %.0f s)'
       % (len(found_saves), looked, tested, ' (--all)' if ALL else '', got['held'], got['open'], got['full'], got['none'],
          controls, time.time() - T0))
+# D. Kenton's gate by itself (review of 1.2.4): a save with both missions done and treasures to find is always tested; the
+#    records missing, unreadable or with one mission only keep all 34 keys held (made up in memory on a real save)
+done_open = next(((h, p) for h, p in found_saves if kenton_done(p.read_bytes()) and any(
+    k in KEN and not v[1] for (n, k), v in entries(tables(p.read_bytes())[2]).items())), None)
+check(done_open is not None, "D. a save on this PC has Kenton's missions done and treasures still to find")
+if done_open is not None:
+    b = done_open[1].read_bytes()
+    ents, secs, tabs = tables(b)
+    row = money.collectible_items(ents, secs)[0]
+    out = money.patch(b, [{'src': 'collect', 'inv': 0, 'idx': 0, 'value': row['value'], 'newValue': row['max']}])[0]
+    left = [hex(k) for (n, k), v in entries(tables(out)[2]).items() if k in KEN and not v[1]]
+    check('heldKenton' not in row and not left, "D. %s: missions done: every Kenton key is found after" % done_open[0][:8], left[:5])
+    sec_c = money._sec(ents, tasks.SEC_COMPLETION)
+    real = secs[sec_c]
+    one = {h & M32 for h, _ in tasks.records(fl.Save(b))}
+    for label, txt in (('a completion section that cannot be read', b'{"broken": '),
+                       ('records with one mission only', real.replace(b'%d' % money.KENTON_MISSIONS[1], b'%d' % 12345))):
+        secs2 = list(secs)
+        secs2[sec_c] = txt
+        if label.startswith('records') and secs2[sec_c] == real:
+            hx = ('%08x' % money.KENTON_MISSIONS[1]).encode()
+            secs2[sec_c] = real.replace(hx, b'00003039')
+            if secs2[sec_c] == real:
+                check(False, 'D. could make up %s' % label)
+                continue
+        held = money.kenton_held(ents, secs2)
+        r2 = money.collectible_items(ents, secs2)
+        check(held == frozenset(KEN) and r2 and r2[0].get('heldKenton') == len([1 for (n, k), v in entries(tabs).items() if k in KEN and not v[1]]),
+              "D. %s: all 34 Kenton keys are held again" % label, (len(held), r2 and r2[0].get('heldKenton')))
+print("  Kenton: %(shut)d saves with his missions not both done (%(shut_open)d with treasures to find), %(done)d done (%(done_open)d with treasures to find)" % KEN_SEEN)
+check(KEN_SEEN['shut_open'] >= 1, "Kenton: at least one tested save had his missions open and treasures to find", KEN_SEEN)
 print('%d passed, %d failed' % (len(PASS), len(FAIL)))
 sys.exit(1 if FAIL else 0)
