@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-1.2.5-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-1.2.6-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -75,6 +75,7 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 | 🔧 **Car Editor** *(Trial)* | Its own page for your cars, in 3D: every part, parts of other cars, one-click looks, paint finishes, wheel fit, presets, share codes. Data and ideas from [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM and its Car Editor Studio by [expcodes](https://github.com/expcodes/save-garage). | |
 | 🖋️ **Tattoo editor** *(Trial)* | By [lm3dptfy](https://github.com/lm3dptfy): add or take off tattoos by name, with pictures. | |
 | 🎭 **Characters** *(Trial)* | Play with 1,246 other looks, like Niko Bellic, with a search, and go back to your own. Looks and code from [Save Garage](https://github.com/NotHGM/save-garage) 1.61.0 by NotHGM (`engine/sgx161`); Nicole from a community save by 1djj. | |
+| **Playtime** *(Trial)* | Set hours and minutes for Lucia and Jason or split a new total between them. Appears only when the saved times agree. Thanks to [SPINOZAi](https://github.com/SPINOZAi). | |
 | 💈 **Hair editor** *(Trial)* | By [lm3dptfy](https://github.com/lm3dptfy): hairstyles, beards, brows and lashes by name, with pictures, also story looks no barber sells. From [Save Garage](https://github.com/NotHGM/save-garage) by NotHGM. | |
 | 🛡️ **Bulletproof cars** *(Trial)* | In the Car Studio. From [Save Garage](https://github.com/NotHGM/save-garage/issues/370) by NotHGM, by LeeXDA21 and RH-J3; parts tested by players. | |
 | 🧍 **Outfit studio** *(Trial)* | Dress the real 3D Lucia or Jason piece by piece, then save the look as an outfit. | |

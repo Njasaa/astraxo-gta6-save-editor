@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.2.5'
+VERSION = '1.2.6'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -7730,6 +7730,10 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.2.6': [
+        ('New', 'Playtime (Trial): edit total, Lucia and Jason playtime in hours and minutes. Thanks to SPINOZAi.'),
+        ('Improved', 'Barber (Trial): more hair choices and a clearer way to remove a beard. Thanks to lm3dptfy.'),
+    ],
     '1.2.5': [   # 2026-12-15, the owner: "Yes, start 1.2.5" (Save Garage audit fixes + the Scooter Bros spot)
         ('Fixed', 'Upload (Trial): with "Console Settings" ticked on the PS5, the upload now stops safely instead of changing PS5 settings. Credit: NotHGM.'),
         ('Fixed', 'Garages (Trial): adding cars always leaves one spot empty, so calling a ride in Scooter Bros no longer crashes the game.'),
