@@ -172,7 +172,7 @@ for f in saves:
         check((TT.read(h1)['characters']['lucia']['have'].get(item) or {}).get('worn') and {c['key']: c['current'] for c in BB.read(h1)['characters']}['lucia']['style']['id'] == 'a187dec1',
               '%s: a new tattoo and new hair together: both are worn' % name, item)
     done += 1
-    # a look whose hair the Barber could change (Briana): left alone too, as the way back to the own look would undo the hair
+    # Hair can change on Briana too.
     on = C.apply(b, [{'inv': 0, 'look': 'briana', 'clothes': True, 'own': C.own(b, 0)}])[0]
     h, n = app._barber_apply(on, {'lucia': {'style': 'a187dec1'}})
     check(n == 1 and now(h)[0] == 'briana', '%s: hair while Lucia wears Briana\u2019s look: it goes on as well' % name, now(h))

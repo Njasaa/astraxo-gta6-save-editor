@@ -2695,8 +2695,11 @@ def barber_read(slot_file):
     except FE as e:
         raise _barber_fail(e)
     other = _barber_other_look(raw)
+    locked = _barber_locked(raw)
     for c in r['characters']:            # another character's look is on: its hair changes, and the page says the own look has its own
         c['otherLook'] = c['key'] in other
+        if c['key'] in locked and not c['problem']:
+            c['problem'] = 'barber_no_hair'
     return _barber_visible(_barber_pics(r))
 
 
@@ -2722,6 +2725,14 @@ def _barber_other_look(data):
         return set()
 
 
+def _barber_locked(data):
+    # Niko replaces the entire appearance record including the hairstyle row.
+    if data.startswith(b'JSAV') and own_looks is not None and any(r['inv'] == 1 and r['now'] == 'hitman'
+                                     for r in own_looks.characters.read(data)):
+        return {'jason'}
+    return set()
+
+
 def _barber_look_moves(raw, data):
     """The characters whose look (Characters) changes between raw and data, this upload's other changes: their hair waits
     for an upload of its own, as the own look kept on this PC is the one before (own_looks)."""
@@ -2730,7 +2741,7 @@ def _barber_look_moves(raw, data):
     def looks(buf):
         rows = own_looks.characters.read(buf)
         by_inv = {row['inv']: row['now'] for row in rows}
-        if len(rows) != 2 or set(by_inv) != {0, 1}:
+        if len(rows) != 2 or set(by_inv) != {0, 1} or None in by_inv.values():
             raise ValueError('Incomplete character list')
         return by_inv
     try:
@@ -2772,6 +2783,8 @@ def _barber_apply(data, barber, raw=None):
     BB, FE = _barber_mod()
     try:
         if isinstance(barber, dict):     # what is not understood, the Barber itself refuses below
+            for who in sorted(_barber_locked(data) & {k for k, v in barber.items() if v}):
+                raise FE('barber_no_hair', BB.P.NAME[who])
             for who in sorted(_barber_look_moves(raw, data) & {k for k, v in barber.items() if v}):
                 raise FE('barber_look_change', BB.P.NAME[who])
             if any(isinstance(v, dict) and ('brows' in v or 'lashes' in v) for v in barber.values()):
