@@ -122,6 +122,21 @@ for f in saves:
     back = C.apply(C.apply(hair, [{'inv': 0, 'look': 'vicki', 'clothes': True, 'own': C.own(hair, 0)}])[0], [{'inv': 0, 'look': 'own', 'clothes': True, 'own': C.own(hair, 0)}])[0]
     cur = {c['key']: c['current'] for c in BB.read(back)['characters']}['lucia']
     check(now(back) == ['own', 'own'] and cur['style']['id'] == '9b3c1601', '%s: new hair, then Vicki\u2019s look, then the own look back: the new hair is back too' % name, cur.get('style'))
+    # 1.2.3: the same for Jason with Niko Bellic, whose look replaces whole look records and takes the hairstyle row: every beard,
+    # one hairstyle of each source and one colour from here, then Niko, then back with the own copy: the whole save as it was
+    picks = [{'beard': o['id']} for o in BB.OFFER['jason'].get('beard', ())] + [{k: next(o['id'] for o in lst if o['source'] == src)}
+             for k, lst in BB.OFFER['jason'].items() if k != 'beard' for src in sorted({o['source'] for o in lst})]
+    wrong, all_picks = [], len(picks)
+    if done:                                                 # every pick on the first save (its time), the mixed ones on each
+        picks = picks[:2] + [p for p in picks if 'beard' not in p]
+    for pick in picks:
+        mine = app._barber_apply(b, {'jason': pick})[0]
+        him = C.apply(mine, [{'inv': 1, 'look': 'hitman', 'own': C.own(mine, 1)}])[0]
+        if now(mine) != ['own', 'own'] or now(him) != ['own', 'hitman'] or C.apply(him, [{'inv': 1, 'look': 'own', 'own': C.own(mine, 1)}])[0] != mine:
+            wrong.append((pick, now(mine), now(him)))
+    e = refused(lambda: app._barber_apply(him, {'jason': {'beard': 'dd236196'}}))
+    check(all_picks > 60 and len(picks) > 4 and not wrong and e is not None and 'bring the own look back first' in e.detail,
+          '%s: %d hair picks for Jason, each then Niko Bellic, then back: the whole save as before Niko; hair while he is on: refused' % (name, len(picks)), wrong[:4])
     # tattoos and hair in one Prepare: the hair goes on after the tattoos and leaves them worn
     TT = app._tattoo_mod()[0]
     r = TT.read(b)

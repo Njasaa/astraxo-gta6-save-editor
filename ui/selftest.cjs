@@ -1543,7 +1543,7 @@ async function charactersChecks() {
   // the page file and the picture go with the engine's files (until 1.0.5 the build left all of them out of every snapshot but
   // the owner's; since then every build has them) and the build runs this test in every snapshot, so: all of them are there, or none
   // 2026-12-11: engine/sgx is the whole of Save Garage 1.57.0, so storyhair157.py is gone (charlooks.py imports its storyhair.py, which every build ships)
-  const mods = ['play_as.py','play_as_looks.py','characters.py','own_looks.py','sgx/charlooks.py','sgx/charlooksdata.py','sgx/charlooksworn.py'].map(f=>fs.existsSync(path.join(here,'../engine',f)));
+  const mods = ['play_as.py','play_as_looks.py','characters.py','own_looks.py','sgx/charlooks.py','sgx/charlooksdata.py','sgx/charlooksworn.py','sgx161/charlooks.py','sgx161/charlooksnpc.py','sgx161/charlooksworn.py','sgx161/charlookscache.py','sgx161/barber.py','sgx161/bodysliders.py','sgx161/nikolookdata.py'].map(f=>fs.existsSync(path.join(here,'../engine',f)));
   const pf = path.join(here,'playas-mandy.webp'), pb = fs.existsSync(pf) ? fs.readFileSync(pf) : null;
   check(mods.every(m=>m === mods[0]) && !!pb === mods[0] && HAVE === mods[0],'Characters: the page file and the picture are in ui exactly where the engine files are in engine (the source and every build since 1.0.5)', mods.join());
   check(!pb || (pb.length > 2000 && pb.length < 65536 && pb.slice(0,4).toString('latin1') === 'RIFF' && pb.slice(8,12).toString('latin1') === 'WEBP'),'Characters: where the picture of Mandy ships, it is a WebP under 64 KB');
@@ -1571,7 +1571,7 @@ async function charactersChecks() {
   // ---- the owner's build
   const asked = [];   // every question the page asks: there must be none, the way back is in the category
   // a demo scene; v: what the first save's Lucia has ('' her own look, else a look's id, with its clothes); pol: what the policy says besides
-  const withLook = async (scene, v = '', pol = {}, prep = null) => { const q = createHarness(true, new Map(), false, '&ch=1'), D = q.sandbox.SaveDemo;
+  const withLook = async (scene, v = '', pol = {}, prep = null, ch = 1) => { const q = createHarness(true, new Map(), false, '&ch=' + ch), D = q.sandbox.SaveDemo;
     q.sandbox.SaveDemo = {...D, create:id=>{ const f = {...D.create(id)}; f.state = JSON.parse(JSON.stringify(f.state)); Object.assign(f.state.policy, pol);
       const row = f.state.slots[0]?.items.find(i=>i.kind === 'characters' && i.inv === 0); if (row && v) Object.assign(row, {now:v, clothes:true});
       return f; }};
@@ -1767,7 +1767,7 @@ async function charactersChecks() {
     check(!/customer/i.test(JSON.stringify(CT)) && !/Save Garage|NotHGM/.test(JSON.stringify(CT)),'Characters: "user" words only, and no credit on the cards');
     g.language('de'); go(g, 'characters'); check(deep(pane()).includes(CT.de.warnText) && deep(el(g, 'cat-characters')).includes('Charaktere') && deep(el(g, 'ch-h-0')).includes('Für Lucia'),'The language of the page is used'); g.language('en'); }
   // About & credits: Save Garage is named for it in this build
-  { const a = deep((await withLook('about', '', {owner:true})).root.querySelector('.main-card')); check(a.includes('Characters (Trial)') && a.includes('come from Save Garage by NotHGM, GPL-3.0.') && !a.includes('Mandy'),'About, the owner’s build: the Characters line names Save Garage by NotHGM'); }
+  { const a = deep((await withLook('about', '', {owner:true})).root.querySelector('.main-card')); check(a.includes('Characters (Trial)') && a.includes('come from Save Garage 1.61.0 by NotHGM, GPL-3.0 (engine/sgx161, unchanged).') && a.includes('Nicole is from a community save by 1djj.') && !a.includes('Mandy'),'About, the owner’s build: the Characters line names Save Garage by NotHGM'); }
   // real transport (memory only): what Prepare sends for a look, without its clothes, and for the way back
   const sendAfter = async (clicks, change = null) => { const r = createHarness(false, new Map(), false, '&ch=1'); await flush();
     const D = r.sandbox.SaveDemo, srv = D.create('edit').state, sent = []; if (change) change(srv);
@@ -1798,8 +1798,70 @@ async function charactersChecks() {
     check(plain && both && !both.some(c=>outfit(c) && c.inv === 0) && both.filter(c=>c.src === 'characters').length === 1 && norm(both.filter(c=>c.src !== 'characters')) === norm(plain.filter(c=>!(outfit(c) && c.inv === 0))),'Max everything, then a look: Prepare sends the look and no saved-outfits change for Lucia; everything else is as without it, Jason’s changes too');
     check(plain && off && norm(off) === norm(plain),'Max everything, a look, the look off again: Prepare sends exactly what it sends without it');
     check(both && first && norm(first) === norm(both),'The look first, then Max everything: the same request'); }
+  // 2026-12-14 the long list (?ch=2: Niko, looks with clothes nobody has tried, 300 street people for each character): a search,
+  // four filters, "Show more", the switch for clothes nobody has tried, and a look an older version wrote
+  { const q = await withLook('edit', '', {}, null, 2), qc = n => q.root.querySelectorAll('.ch-part')[n].querySelectorAll('.ch-card'), ids = n => qc(n).map(c=>c.attrs['data-look']), count = n => deep(el(q, `ch-count-${n}`)).trim();
+    const type = (n, s) => { const b = el(q, `ch-q-${n}`); b.value = s; q.dispatch('input', b); }, kind = (n, k) => q.click(`#ch-kind-${n}-${k}`), all = n => q.sandbox.SaveDemo.create('edit').state.characters.looks.filter(l=>l.inv === n);
+    go(q, 'characters');
+    check([0, 1].every(n=>qc(n).length === 36 && count(n) === `${all(n).length} looks` && deep(el(q, `ch-more-${n}`)).trim() === 'Show 72 more') && ids(0)[0] === 'mandy' && ids(0).slice(0, 4).join() === 'mandy,vicki,sexyy_red,valentina','A long list: 36 cards, the best known first, how many there are, and "Show 72 more"');
+    q.click('#ch-more-1'); check(qc(1).length === 108 && qc(0).length === 36,'Show more: 72 more for Jason, Lucia’s list as it was');
+    type(1, 'freddie g'); check(ids(1).join() === 'freddie' && count(1) === '1 looks' && !el(q, 'ch-more-1') && el(q, 'ch-q-1').attrs.value === 'freddie g' && qc(0).length === 36,'The search finds a look by its other name too, and only in its own part');
+    type(1, 'CESAR'); check(ids(1).join() === 'cesar','... whatever the case and the accents');
+    type(1, 'dre’q'); check(ids(1).join() === 'drequan','... and the apostrophes');
+    type(1, '<img src=x onerror=alert(1)>'); check(!qc(1).length && deep(q.root.querySelectorAll('.ch-part')[1]).includes(C.none) && !q.root.querySelector('img'),'Nothing found says so, and what is typed stays text');
+    type(1, ''); check(qc(1).length === 36,'An empty search: the list again');
+    kind(1, 'fSeen'); check(all(1).filter(l=>l.seen).map(l=>l.id).join() === ids(1).join() && ids(1).includes('hitman') && el(q, 'ch-kind-1-fSeen').attrs['aria-pressed'] === 'true' && el(q, 'ch-kind-1-fAll').attrs['aria-pressed'] === 'false','Filter: only looks that somebody saw work');
+    kind(1, 'fPeople'); check(count(1) === '300 looks' && ids(1).every(i=>i.startsWith('g_x_')),'Filter: the people of the streets'); kind(1, 'fStory'); check(count(1) === `${all(1).length - 300} looks` && !ids(1).some(i=>i.startsWith('g_x_')),'Filter: the people of the story'); kind(1, 'fAll');
+    // what is known of each, and only that
+    const mk = (n, id) => deep(el(q, `ch-${n}-${id}`).querySelector('.ch-mark')).replace(/\s+/g,' ').trim();
+    check(mk(0, 'andrea') === C.players && mk(1, 'cal') === C.part && mk(1, 'hitman') === `${C.players} · ${C.whole}` && mk(0, 'g_x_0_7') === `${C.one} · ${C.face}` && mk(0, 'andy') === C.never,'The marks: players, one player, with small faults, comes with clothes, never tried', [mk(0, 'andrea'), mk(1, 'cal'), mk(1, 'hitman'), mk(0, 'g_x_0_7')].join(' | '));
+    // clothes nobody has tried stay off until the second switch; Niko always has his
+    q.click('#ch-1-cal'); check(!el(q, 'ch-try-1').checked && /Jason → Cal\s+· without their clothes/.test(rl(q).replace(/\s+/g,' ')),'Clothes nobody has tried: off at first, and the Review says so');
+    { const t2 = el(q, 'ch-try-1'); t2.checked = true; q.dispatch('change', t2); }
+    check(on(q, 'cal', 1) && /Jason → Cal\s+· with their clothes/.test(rl(q).replace(/\s+/g,' ')) && mk(1, 'cal') === `${C.part} · ${C.tryMark}`,'The second switch puts them on, and the card says they were never tried');
+    type(1, 'golfer'); check(ids(1)[0] === 'cal' && on(q, 'cal', 1) && ids(1).length > 1,'The picked look stays in view whatever is searched'); type(1, '');
+    for (const id of ['ch-clothes-1', 'ch-try-1']) { const t2 = el(q, id); t2.checked = false; q.dispatch('change', t2); }
+    q.click('#ch-1-hitman'); check(on(q, 'hitman', 1) && !on(q, 'cal', 1) && /Jason → Niko Bellic\s+· with their clothes/.test(rl(q).replace(/\s+/g,' ')),'Niko Bellic comes with his clothes, both switches off too');
+    check(deep(el(q, 'ch-load-1')).includes('Niko Bellic: in the game, open Load Game and pick this save by hand.') && deep(el(q, 'ch-load-1')).includes('Jason may show instead') && !el(q, 'ch-load-0'),'Niko picked: how to load the save in the game is there, for Jason only');
+    q.click('#ch-1-hitman'); check(!el(q, 'ch-load-1'),'Niko not picked: no such line');
+    check(!asked.length,'No question for any of it', asked.join(' | ')); }
+  // a look an older version wrote: the part says so, and the same look can be picked again (else it is "now" and shut)
+  { const look = again => withLook('edit', '', {}, r=>{ const D = r.sandbox.SaveDemo; r.sandbox.SaveDemo = {...D, create:id=>{ const f = D.create(id); Object.assign(f.state.slots[0].items.find(i=>i.kind === 'characters' && i.inv === 0), {now:'celine',clothes:false,again}); return f; }}; }, 2);
+    const a = await look(true), b = await look(false); go(a, 'characters'); go(b, 'characters');
+    check(deep(el(a, 'ch-again-0')).includes('Celine') && !el(a, 'ch-0-celine').disabled && deep(el(a, 'ch-0-celine')).includes(C.again) && deep(el(a, 'ch-now-0')).includes('Now: Celine'),'A look an older version wrote: the part says what to do, and its card says "Put it on again"');
+    a.click('#ch-0-celine'); check(on(a, 'celine') && rl(a).includes('Lucia → Celine'),'... and it is picked');
+    check(!el(b, 'ch-again-0') && el(b, 'ch-0-celine').disabled && deep(el(b, 'ch-0-celine')).includes(C.onNow),'The same look written by this version: on now, nothing to pick'); }
+  // ... such a look is repaired as it is: with its clothes when they are on, without them when they are not, whatever the switch
+  // says (the engine cannot take an older version's clothes off without the own copy)
+  { const was = clothes => s=>{ Object.assign(s.slots[0].items.find(i=>i.kind === 'characters' && i.inv === 0), {now:'celine', clothes, again:true}); };
+    for (const clothes of [true, false]) for (const swtch of [true, false]) {
+      const p = await sendAfter([r=>sw(r, 0, swtch), r=>card(r, 'celine')], was(clothes));
+      check(JSON.stringify(p) === JSON.stringify([{src:'characters',inv:0,idx:0,value:0,newValue:1,now:'celine',look:'celine',clothes}]),`On again, ${clothes ? 'with' : 'without'} its clothes, the switch ${swtch ? 'on' : 'off'}: sent as it is`, JSON.stringify(p)); }
+    const p = await sendAfter([r=>sw(r, 0, false), r=>card(r, 'briana')], was(true));
+    check(p?.length === 1 && p[0].look === 'briana' && p[0].clothes === false,'... but another look goes by the switch', JSON.stringify(p)); }
+  // Niko is on and Jason's own look is not kept: the tattoos do not come back, and the card says so; not after another look
+  { const on1 = (now, marks = false) => withLook('edit', '', {}, r=>{ const D = r.sandbox.SaveDemo; r.sandbox.SaveDemo = {...D, create:id=>{ const f = D.create(id); Object.assign(f.state.slots[0].items.find(i=>i.kind === 'characters' && i.inv === 1), {now,clothes:now === 'hitman'}); f.state.characters.marks[f.state.slots[0].file] = [false, marks]; return f; }}; }, 2);
+    const a = await on1('hitman'), b = await on1('cal'), c = await on1('hitman', true); go(a, 'characters'); go(b, 'characters');
+    check(deep(el(a, 'ch-1-own')).includes('Tattoos of Jason do not come back either.') && deep(el(a, 'ch-load-1')).includes('Load Game'),'Niko is on, no own copy: "Back to Jason" says that his tattoos do not come back; how to load the save is there');
+    go(c, 'characters'); check(deep(el(c, 'ch-1-own')).includes('not kept on this PC') && !deep(el(c, 'ch-1-own')).includes('Tattoos') && deep(el(c, 'ch-load-1')).includes('Load Game'),'... but where the engine kept the tattoos from before him, it does not say so');
+    check(deep(el(b, 'ch-1-own')).includes('not kept on this PC') && !deep(el(b, 'ch-1-own')).includes('Tattoos') && !el(b, 'ch-load-1'),'Another look on: neither of the two'); }
+  // the engine's state has only the list's key: the page asks for the list once, again ten seconds after a failure, and again
+  // when the key is another one (an update)
+  { const r = createHarness(false, new Map(), false, '&ch=1'); await flush();
+    const srv = r.sandbox.SaveDemo.create('edit').state, full = srv.characters.looks; let asks = 0, fail = true; srv.characters = {key:'k1', kept:srv.characters.kept};
+    r.sandbox.fetch = async(url, options = {})=>{
+      if (options.method !== 'POST') return {ok:true,json:async()=>JSON.parse(JSON.stringify(srv))};
+      if (url === '/api/characters_looks') { asks++; if (fail) throw new Error('down'); return {ok:true,json:async()=>({key:srv.characters.key, looks:JSON.parse(JSON.stringify(full))})}; }
+      return {ok:true,json:async()=>({})}; };
+    const turn = async ms => { r.advance(ms); for (let k = 0; k < 12; k++) await flush(); }, cards = () => { go(r, 'characters'); return r.root.querySelectorAll('.ch-card').length; };
+    await r.timeouts.pop().fn(); for (let k = 0; k < 12; k++) await flush();
+    check(asks === 1 && cards() === 0,'The list is asked for when the state names it; without it there is no card', asks);
+    await turn(5000); check(asks === 1,'After a failure it is not asked for every second', asks);
+    fail = false; await turn(6000); check(asks === 2 && cards() === 33,'... but again ten seconds later, and then the cards are the engine’s looks', asks);
+    await turn(60000); await r.timeouts.pop().fn(); for (let k = 0; k < 12; k++) await flush(); check(asks === 2,'It is not asked for again while the key is the same', asks);
+    srv.characters.key = 'k2'; await r.timeouts.pop().fn(); for (let k = 0; k < 12; k++) await flush(); check(asks === 3,'Another key (an update): once more', asks); }
   check(asked.length === 0,'... and no question on the way', asked.join(' | '));
-  console.log('PASS: 2026-12-11 Characters (Trial): own category (two parts, 33 looks, marks, pictures or letters, the clothes switch, the way back), one pick each, Review, Max everything and saved picks leave it alone, saved outfits and “Wear it now” out and back again, the Outfit studio, what Prepare sends, 10 languages, About & credits; a build without it has no tile and asks for nothing.');
+  console.log('PASS: 2026-12-11 Characters (Trial): own category (two parts, 33 looks, marks, pictures or letters, the clothes switch, the way back), one pick each, Review, Max everything and saved picks leave it alone, saved outfits and “Wear it now” out and back again, the Outfit studio, what Prepare sends, 10 languages, About & credits; a build without it has no tile and asks for nothing. 2026-12-14: the long list (search, filters, Show more, clothes nobody has tried, Niko and how to load him, a look of an older version repaired as it is), fetched once by its key.');
 }
 // 2026-12-13 Car Studio 3D (Trial, ui/car3d.js). The drawing needs WebGL and the models, so it is not tested here. Tested: which
 // files make up a car (plan, filesFor, on a small made-up list read by Save Garage's own reader), what the last click changed,

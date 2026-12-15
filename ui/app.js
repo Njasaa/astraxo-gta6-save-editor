@@ -1721,7 +1721,7 @@
       + sec('Trophies (Trial)', [esc('The trophy list (names, grades, what to do) and most of the code that sets trophy progress come from Save Garage by NotHGM, GPL-3.0 (engine/sgx, unchanged; the page layout is adapted). All stunts and the race and drone lines use Whiteshark’s modules (engine/contrib).')])
       + sec('Outfit editor (Trial)', [esc('The Outfit editor is Save Garage’s Custom Outfit Editor by NotHGM, with its checks, running inside this editor unchanged (engine/sgx). Found through Sidesave / GTA 6 Unlocks by JTA2K.'), '<span class="mono">github.com/NotHGM/save-garage · github.com/Gabaniasty/sidesave</span>'])
       + sec('Completion tab (Trial)', [esc('The Completion tab, with its 100% checklist, missed events, cheats and every option in it, comes from Save Garage by NotHGM (GPL-3.0): the same rules and the same save code, in this editor’s own look.'), '<span class="mono">github.com/NotHGM/save-garage</span>'])
-      + (state?.characters ? sec('Characters (Trial)', [esc('The looks of the other characters (which face, hair, body and clothes each one wears) and the way to write them come from Save Garage by NotHGM, GPL-3.0.'), '<span class="mono">github.com/NotHGM/save-garage</span>']) : '')
+      + (state?.characters ? sec('Characters (Trial)', [esc('The looks of the other characters (which face, hair, body and clothes each one wears) and the way to write them come from Save Garage 1.61.0 by NotHGM, GPL-3.0 (engine/sgx161, unchanged). Nicole is from a community save by 1djj.'), '<span class="mono">github.com/NotHGM/save-garage</span>']) : '')
       + sec('Share codes (Trial)', [esc('The share code formats are Save Garage’s, by NotHGM (GPL-3.0): SG1 for outfits, SGV1 for vehicles. Save Garage reads the codes made here, and this editor reads its codes.'),
         esc('Its short codes, SG2 for outfits and SGV2 for vehicles, work here too.'),
         esc('The cars in Community cars and the outfits marked as made by the community are shared codes that were sent to us, some with a picture. Where no name stands with one, we do not know who made the code or took the picture. The pictures show game content © Rockstar Games.')])
@@ -2536,12 +2536,20 @@
   // 2026-12-11 Characters (Trial): ui/characters.js and its pictures were in the owner's build only (every build has them
   // since 1.0.5), so index.html does not name the file. It is asked for when the engine sends the looks (state.characters):
   // a build without it shows no tile and asks for nothing. If it does not come, there is no tile either.
-  let CH = null, chAsked = false;
+  // 2026-12-14: about 1,300 looks. The state has only their key; the list is asked for once (POST /api/characters_looks), and
+  // again ten seconds later (on the page's one-second tick) when that did not work. (The demo has its few looks in the state, as the engine had before.)
+  let CH = null, chAsked = false, chList = [], chKey = '', chNext = 0;
+  const chLooks = () => state?.characters?.looks || chList;
   function chLoad() {
-    if (CH || PART === 'side' || !state?.characters?.looks?.length) return;
+    const key = state?.characters?.key;
+    if (key && key !== chKey && Date.now() >= chNext && !MOCK && PART !== 'side') {
+      chNext = Infinity;
+      request('characters_looks').then(r=>{ chList = Array.isArray(r?.looks) ? r.looks : []; chKey = key; chNext = 0; render(); }, ()=>{ chNext = Date.now() + 10000; });
+    }
+    if (CH || PART === 'side' || !state?.characters || !chLooks().length) return;
     if (typeof window.CharactersTab === 'function') {
-      CH = window.CharactersTab({esc, icon, face, who:WHO, blocked, lang:()=>lang, trial:()=>t('trialTag'), trialTag:()=>t('reviewTrial'), looks:()=>state?.characters?.looks || [],
-        row:n=>rowOf('characters', n), kept:n=>state?.characters?.kept?.[selected]?.[n] || null, slotName:slotLabel, seen:f=>PIC_SEEN.has(f),
+      CH = window.CharactersTab({esc, icon, face, who:WHO, blocked, lang:()=>lang, trial:()=>t('trialTag'), trialTag:()=>t('reviewTrial'), looks:chLooks, redraw:()=>render(),
+        row:n=>rowOf('characters', n), kept:n=>state?.characters?.kept?.[selected]?.[n] || null, marks:n=>!!state?.characters?.marks?.[selected]?.[n], slotName:slotLabel, seen:f=>PIC_SEEN.has(f),
         hold:lookKeep, release:lookBack, held:n=>!!lookKept[n], changed:()=>{ syncPicks(); render(); }});
       return;
     }
@@ -6984,7 +6992,7 @@
   });
   root.addEventListener('input',event=>{
     const el = event.target;
-    if (CX?.input(el)) return;   // 2026-12-10 Completion tab: its two searches
+    if (CX?.input(el) || CH?.input(el)) return;   // 2026-12-10 Completion tab: its two searches, 2026-12-14 Characters: its two
     if (el.id === 'garlic-key') { keyUi.value = el.value; return; }
     if (/^gx-/.test(el.id || '') && window.GaragePage?.input(el, garageHost())) return;   // 2026-12-11 the Garage page: its search
     if (/^(oz|cc)-/.test(el.id || '')) { const h = outfitsHost(); if (window.OutfitsPage?.input(el, h) || window.CommunityCars?.input(el, h)) return; }   // 2026-12-11 Outfits and Community cars: search, a pasted code
@@ -7118,5 +7126,5 @@
   window.addEventListener('message',event=>{ if (PART !== 'side' && event.source === window.parent && window.parent !== window && event.data?.axo === 'home') goHome(); });   // lights the chapter in view; reads the open tab's list there
   if (MOCK) setScenario('edit');
   else { render(); void poll(); }
-  setInterval(()=>{ demoKey(); tick(); docTick(); clabTick(); mbTick(); frTick(); },1000);
+  setInterval(()=>{ demoKey(); tick(); docTick(); clabTick(); mbTick(); frTick(); chLoad(); },1000);
 })();

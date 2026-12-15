@@ -1564,6 +1564,9 @@ try:
     rep['page'] = len(page or b'')
     rep['models'] = len(car_editor.load()['cars'])
     rep['car'] = len((car_editor.car('buffalo6') or {}).get('w') or '')
+    import characters, own_looks
+    looks = own_looks.characters.looks()
+    rep['looks'] = [len(looks), len({(x['id'], x['inv']) for x in looks}), len(characters.CL.NK.RECORDS), len(characters.look_kits(1))]
     rep['offer'] = len(nv.catalog_data()['offer'])
     look = next(x for x in json.loads(page)['looks'] if x[0] == 'police')
     words = [look[3][k:k + 8] for k in range(0, len(look[3]), 8)]
@@ -1609,6 +1612,8 @@ def t16_frozen_data(exe):
     check(rep.get('page', 0) > 500000 and rep.get('models') == 324, 'T16 the exe reads the parts of the Car Editor', rep)
     check(rep.get('offer', 0) > 400 and rep.get('car', 0) > 100, 'T16 and the cars with their parts', rep)
     check(rep.get('police') is True and not rep.get('error'), 'T16 and puts the police look on a car', rep)
+    k = rep.get('looks') or [0, 0, 0, 0]
+    check(k[:3] == [1246, 1246, 4] and k[3] > 1000, 'T16 and the looks of Characters, Niko Bellic too (1.2.3)', k)
     c = [str(x).lower() for x in rep.get('curl') or ['', '', '']]
     check(c[0].startswith(str(other).lower()) and c[1] == c[2] and c[1].endswith('system32\\curl.exe'),
           'T16 with another curl first in PATH the exe uses Windows\' own for GarlicSaves (1.2.1)', rep.get('curl'))

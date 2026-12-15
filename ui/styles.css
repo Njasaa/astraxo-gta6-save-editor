@@ -2325,10 +2325,22 @@ html.phone .swap-folder-row [type=submit]{grid-column:1/-1}
 .ch-name{padding:0 4px;font:700 15px/1.2 var(--font-display,inherit);color:var(--ink);overflow-wrap:anywhere}
 .ch-mark{display:flex;align-items:flex-start;gap:5px;padding:0 4px;font-size:12px;line-height:1.35;color:var(--faint)}
 .ch-mark .ico{flex:none;width:13px;height:13px;margin-top:1px;stroke-width:3}
-.ch-mark.ch-ps5{color:var(--good)}.ch-mark.ch-saves{color:var(--cyan-hi)}.ch-mark.ch-bare{color:var(--warn)}
+.ch-mark.ch-ps5{color:var(--good)}.ch-mark.ch-saves,.ch-mark.ch-players,.ch-mark.ch-one{color:var(--cyan-hi)}.ch-mark.ch-bare,.ch-mark.ch-fault{color:var(--warn)}
+/* 2026-12-14 the long list: search, filters, "Show more", and the small switch for clothes nobody has tried */
+.ch-try{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:13px;color:var(--ink-2);cursor:pointer}
+.ch-try input{width:18px;height:18px;margin:0;accent-color:var(--amber)}
+.ch-try:has(input:disabled){opacity:.5;cursor:not-allowed}
+.ch-find{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.ch-q{flex:1 1 180px;min-width:0;max-width:320px;min-height:40px;padding:0 14px;border-radius:999px;font:inherit;font-size:14px;color:var(--ink);background:var(--field);border:1px solid var(--edge)}
+.ch-kinds{display:flex;flex-wrap:wrap;gap:6px}
+.ch-kinds button,.ch-more{all:unset;box-sizing:border-box;min-height:36px;padding:7px 14px;border-radius:999px;font-weight:700;font-size:13px;line-height:1.5;text-align:center;color:var(--ink-2);background:var(--tile-2);border:1px solid var(--line-2);cursor:pointer}
+.ch-kinds button:hover,.ch-more:hover{border-color:var(--pc);color:var(--ink)}
+.ch-kinds button[aria-pressed="true"]{color:#fff;border-color:transparent;background:var(--g-sunset)}
+.ch-q:focus-visible,.ch-kinds button:focus-visible,.ch-more:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.ch-more{display:block;width:100%;min-height:44px;margin-top:12px;padding:10px 14px}
 @media (max-width:560px){.ch-part{padding:12px}.ch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ch-switch{width:100%}}
 @media (prefers-reduced-motion:reduce){.ch-card,.ch-switch input,.ch-switch input::before{transition:none}.ch-card:hover:not(:disabled){transform:none}}
-@media (forced-colors:active){.ch-card.on,.ch-back.on{outline:2px solid Highlight}.ch-card.now{outline:1px dashed Highlight}.ch-switch input{appearance:auto;-webkit-appearance:auto}.ch-switch input::before{display:none}}
+@media (forced-colors:active){.ch-card.on,.ch-back.on{outline:2px solid Highlight}.ch-card.now{outline:1px dashed Highlight}.ch-kinds button[aria-pressed="true"]{outline:2px solid Highlight}.ch-switch input{appearance:auto;-webkit-appearance:auto}.ch-switch input::before{display:none}}
 /* 0.5.1: the group folds. Closed for each loaded save; the head is a button with an Open / Hide pill that calls softly while closed */
 .tz-title{display:block;min-width:0}
 .trial-zone-head:hover{background:rgba(255,255,255,.04)}

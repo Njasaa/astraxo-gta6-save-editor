@@ -2218,7 +2218,8 @@ def playas_items(b):
 def npc_look_items(b):
     """2026-12-11 Trial: the Characters category (engine/characters.py), one row for Lucia (inv 0) and one for Jason (1):
     'now' is the look the save has ('own' | a look's id | 'mixed' | None), 'clothes' whether that look's clothes are on,
-    'problem' what stops a look here (None | 'layout'); 'game' and 'own' (which game the save is of, a mark of the own look
+    'problem' what stops a look here (None | 'layout'), 'again' whether the look that is on can be put on once more to repair
+    it (2026-12-14: an older version wrote it); 'game' and 'own' (which game the save is of, a mark of the own look
     that is on) are for the app alone: it finds the kept copy with them (app._characters_view). The row says 0 and a change
     sends 1, with 'look' (a look's id, or 'own' for the own look back), 'clothes' (True | False) and 'now' as the row had it.
     While 'now' is another look, patch refuses saved outfits and "wear it now" for that character, as with playas_items. Only
@@ -2227,7 +2228,7 @@ def npc_look_items(b):
         import characters
         return [{'src': 'characters', 'inv': r['inv'], 'idx': 0, 'kind': 'characters', 'name': 'Look of %s' % characters.NAME[r['inv']],
                  'value': 0, 'max': 1, 'now': r['now'], 'clothes': r['clothes'], 'problem': r['problem'], 'game': r['game'],
-                 'own': r['own']} for r in characters.read(b)]
+                 'own': r['own'], 'again': r['again']} for r in characters.read(b)]
     except Exception:                            # a missing module: no rows, the scan goes on
         return []
 
@@ -2698,7 +2699,7 @@ def patch(b, changes, policy=None):
             if any(n == it['inv'] for n, _ in want_playas):
                 raise SaveError('playas_unknown')
             want_looks.append({'inv': it['inv'], 'look': ch['look'], 'clothes': ch.get('clothes', True), 'own': ch.get('own'),
-                               'here': ch.get('here', True)})
+                               'here': ch.get('here', True), 'rest': ch.get('rest')})        # rest: own_looks.py
             continue
         if it['kind'] == 'medals':               # 2026-12-05 Trial: all 42 or nothing, on the finished save (neon_medals)
             if ch['newValue'] not in (it['value'], it['max']):

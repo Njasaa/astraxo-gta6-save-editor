@@ -9,6 +9,9 @@
 // engine); without one it shows the first letters on a tile, and a file that does not load never shows a broken picture
 // (app.js PIC_SEEN). What the words say about the kept copy comes from state.characters.kept ('here': this save slot's own
 // copy, 'same': the save has that very look on now); the copy stays in the engine.
+// 2026-12-14 (the owner: "Yes, add them"): Save Garage's other looks too, 482 for Lucia and 764 for Jason. A long list
+// gets a search, four filters and "Show more" (STEP cards at a time, the best known first); the look that is on and the one
+// picked are always drawn. Clothes that nobody has seen work ('try') go on only with the second switch, off at first.
 (() => {
   const COPY = {
     en: {name: 'Characters', hint: 'Be Mandy, Vicki and more', intro: 'Lucia or Jason gets the look of another character: face, hair, body and clothes. One pick each, and a way back.',
@@ -16,120 +19,140 @@
       on: 'On {who}', nowOwn: 'Now: {who}’s own look', nowLook: 'Now: {name}', nowDressed: 'Now: {name}, with their clothes', nowMixed: 'Now: parts of another look', clothes: 'With their clothes',
       ps5: 'Works on your PS5', saves: 'Seen working in players’ saves', never: 'Never tried', bare: 'Not tried without their clothes', face: 'only face and hair', onNow: 'On now', dress: 'Add the clothes', undress: 'Take the clothes off',
       back: 'Back to {who}', backCopy: '{who}’s own look was kept on this PC on {date}. It comes back exactly, clothes too.', backOther: '{who} gets the face, hair and body kept on this PC from {slot}, {date}, and keeps the clothes worn now.',
-      backStart: '{who}’s own look is not kept on this PC. {who} gets the look the game starts with and keeps the clothes worn now.', kept: '{who}’s own look was kept on this PC on {date}. This save has it now.',
+      backStart: '{who}’s own look is not kept on this PC. {who} gets the look the game starts with and keeps the clothes worn now.', noTattoos: 'Tattoos of {who} do not come back either.', loadIt: '{name}: in the game, open Load Game and pick this save by hand. After a normal start {who} may show instead.', kept: '{who}’s own look was kept on this PC on {date}. This save has it now.',
       layout: 'This save keeps the look of {who} in a way this page does not know, so no look can be picked here.',
       picksOut: 'Your saved outfits and “Wear it now” picks for {who} are out of this edit: they cannot go with a look. They come back when you take the look off again.',
       offSave: '{who} has the look of {name} in this save.', offPick: 'The look of {name} is picked for {who} in this edit.', offBack: '“Back to {who}” is picked in this edit.',
       offTail: 'Saved outfits and “Wear it now” do not go with a look, so they are off for {who} here. The other outfit tabs and the clothes still work.', offMixed: 'another character',
       ownFirst: 'To wear saved outfits again, put {who}’s own look back first: “Back to {who}”.',
+      again: 'Put it on again', againText: 'The look of {name} is not written here the way this version does it. If it does not show in the game, pick it once more.', tries: 'Also clothes nobody has tried', tryMark: 'Clothes never tried', whole: 'comes with clothes',
+      players: 'Players saw it work', one: 'One player saw it work', part: 'Works for some, with faults', fAll: 'All', fSeen: 'Seen working', fStory: 'Story people', fPeople: 'Street people', search: 'Search a name', found: '{n} looks', none: 'No look with that name here.', more: 'Show {n} more',
       newLook: 'new look', ownLook: 'own look', dressed: 'with their clothes', undressed: 'without their clothes'},
     zh: {name: '角色', hint: '变成 Mandy、Vicki 等角色', intro: '让 Lucia 或 Jason 换上其他角色的外观：脸、头发、身体和衣服。每人选一个，也可以变回来。',
       warn: '新功能：请保留存档备份。', warnText: '只有外观会变，声音和剧情仍是 Lucia 和 Jason 的。在游戏里先以 Jason 载入存档，再切换到 Lucia。如果外观没有出现，请再载入一次存档。',
       on: '{who} 的外观', nowOwn: '现在：{who} 自己的外观', nowLook: '现在：{name}', nowDressed: '现在：{name}，带衣服', nowMixed: '现在：混有其他外观', clothes: '带上角色的衣服',
       ps5: '在你的 PS5 上有效', saves: '在玩家的存档中有效', never: '从未试过', bare: '不带衣服没有试过', face: '只有脸和头发', onNow: '现在使用', dress: '加上衣服', undress: '去掉衣服',
       back: '变回 {who}', backCopy: '{who} 自己的外观已于 {date} 保存在这台电脑上，会原样恢复，衣服也一样。', backOther: '{who} 会恢复这台电脑上从 {slot}（{date}）保存的脸、头发和身体，并保留现在穿的衣服。',
-      backStart: '这台电脑上没有保存 {who} 自己的外观。{who} 会得到游戏开始时的外观，并保留现在穿的衣服。', kept: '{who} 自己的外观已于 {date} 保存在这台电脑上。这个存档现在用的就是它。',
+      backStart: '这台电脑上没有保存 {who} 自己的外观。{who} 会得到游戏开始时的外观，并保留现在穿的衣服。', noTattoos: '{who} 的纹身也不会回来。', loadIt: '{name}：请在游戏里打开“载入游戏”，手动选择这个存档。正常启动后可能显示的仍是 {who}。', kept: '{who} 自己的外观已于 {date} 保存在这台电脑上。这个存档现在用的就是它。',
       layout: '这个存档保存 {who} 外观的方式是本页不认识的，所以这里不能选外观。',
       picksOut: '你为 {who} 选的保存套装和“现在穿上”已从这次编辑中取出：它们不能和外观一起使用。取消外观后会回来。',
       offSave: '这个存档里 {who} 用的是 {name} 的外观。', offPick: '这次编辑为 {who} 选了 {name} 的外观。', offBack: '这次编辑选了“变回 {who}”。',
       offTail: '保存的套装和“现在穿上”不能和外观一起使用，所以在这里对 {who} 关闭。其他套装标签和衣服仍可使用。', offMixed: '其他角色',
       ownFirst: '要再次穿上保存的套装，请先变回 {who} 自己的外观：“变回 {who}”。',
+      again: '重新换上', againText: '{name} 的外观在这个存档里不是按本版本的方式写入的。如果游戏里没有显示，请再选一次。', tries: '也带上没人试过的衣服', tryMark: '衣服从未试过', whole: '自带衣服',
+      players: '玩家确认有效', one: '一位玩家确认有效', part: '对部分玩家有效，有问题', fAll: '全部', fSeen: '确认有效', fStory: '剧情人物', fPeople: '街头路人', search: '搜索名字', found: '{n} 个外观', none: '这里没有这个名字的外观。', more: '再显示 {n} 个',
       newLook: '新外观', ownLook: '自己的外观', dressed: '带衣服', undressed: '不带衣服'},
     'zh-TW': {name: '角色', hint: '變成 Mandy、Vicki 等角色', intro: '讓 Lucia 或 Jason 換上其他角色的外觀：臉、頭髮、身體和衣服。每人選一個，也可以變回來。',
       warn: '新功能：請保留存檔備份。', warnText: '只有外觀會變，聲音和劇情仍是 Lucia 和 Jason 的。在遊戲裡先以 Jason 載入存檔，再切換到 Lucia。如果外觀沒有出現，請再載入一次存檔。',
       on: '{who} 的外觀', nowOwn: '現在：{who} 自己的外觀', nowLook: '現在：{name}', nowDressed: '現在：{name}，帶衣服', nowMixed: '現在：混有其他外觀', clothes: '帶上角色的衣服',
       ps5: '在你的 PS5 上有效', saves: '在玩家的存檔中有效', never: '從未試過', bare: '不帶衣服沒有試過', face: '只有臉和頭髮', onNow: '現在使用', dress: '加上衣服', undress: '去掉衣服',
       back: '變回 {who}', backCopy: '{who} 自己的外觀已於 {date} 儲存在這台電腦上，會原樣恢復，衣服也一樣。', backOther: '{who} 會恢復這台電腦上從 {slot}（{date}）儲存的臉、頭髮和身體，並保留現在穿的衣服。',
-      backStart: '這台電腦上沒有儲存 {who} 自己的外觀。{who} 會得到遊戲開始時的外觀，並保留現在穿的衣服。', kept: '{who} 自己的外觀已於 {date} 儲存在這台電腦上。這個存檔現在用的就是它。',
+      backStart: '這台電腦上沒有儲存 {who} 自己的外觀。{who} 會得到遊戲開始時的外觀，並保留現在穿的衣服。', noTattoos: '{who} 的紋身也不會回來。', loadIt: '{name}：請在遊戲裡打開「載入遊戲」，手動選擇這個存檔。正常啟動後可能顯示的仍是 {who}。', kept: '{who} 自己的外觀已於 {date} 儲存在這台電腦上。這個存檔現在用的就是它。',
       layout: '這個存檔保存 {who} 外觀的方式是本頁不認識的，所以這裡不能選外觀。',
       picksOut: '你為 {who} 選的儲存套裝和「現在穿上」已從這次編輯中取出：它們不能和外觀一起使用。取消外觀後會回來。',
       offSave: '這個存檔裡 {who} 用的是 {name} 的外觀。', offPick: '這次編輯為 {who} 選了 {name} 的外觀。', offBack: '這次編輯選了「變回 {who}」。',
       offTail: '儲存的套裝和「現在穿上」不能和外觀一起使用，所以在這裡對 {who} 關閉。其他套裝標籤和衣服仍可使用。', offMixed: '其他角色',
       ownFirst: '要再次穿上儲存的套裝，請先變回 {who} 自己的外觀：「變回 {who}」。',
+      again: '重新換上', againText: '{name} 的外觀在這個存檔裡不是按本版本的方式寫入的。如果遊戲裡沒有顯示，請再選一次。', tries: '也帶上沒人試過的衣服', tryMark: '衣服從未試過', whole: '自帶衣服',
+      players: '玩家確認有效', one: '一位玩家確認有效', part: '對部分玩家有效，有問題', fAll: '全部', fSeen: '確認有效', fStory: '劇情人物', fPeople: '街頭路人', search: '搜尋名字', found: '{n} 個外觀', none: '這裡沒有這個名字的外觀。', more: '再顯示 {n} 個',
       newLook: '新外觀', ownLook: '自己的外觀', dressed: '帶衣服', undressed: '不帶衣服'},
     ja: {name: 'キャラクター', hint: 'Mandy や Vicki などになる', intro: 'Lucia または Jason を別のキャラクターの見た目にします。顔、髪、体、服が変わります。1 人に 1 つ選べて、元にも戻せます。',
       warn: '新機能：セーブのバックアップを残してください。', warnText: '変わるのは見た目だけで、声とストーリーは Lucia と Jason のままです。ゲームでは先に Jason でセーブを読み込み、それから Lucia に切り替えてください。見た目が出ないときは、もう一度読み込んでください。',
       on: '{who} の見た目', nowOwn: '今：{who} 本人の見た目', nowLook: '今：{name}', nowDressed: '今：{name}（服も）', nowMixed: '今：別の見た目が混ざっています', clothes: 'そのキャラクターの服も',
       ps5: 'あなたの PS5 で動作', saves: 'プレイヤーのセーブで動作', never: 'まだ試していません', bare: '服なしは試していません', face: '顔と髪だけ', onNow: '使用中', dress: '服も着る', undress: '服をやめる',
       back: '{who} に戻す', backCopy: '{who} 本人の見た目は {date} にこの PC に保存済みです。服も含めて、そのまま戻ります。', backOther: 'この PC に {slot}（{date}）から保存した {who} の顔、髪、体に戻ります。今着ている服はそのままです。',
-      backStart: 'この PC に {who} 本人の見た目は保存されていません。{who} はゲーム開始時の見た目になり、今着ている服はそのままです。', kept: '{who} 本人の見た目は {date} にこの PC に保存済みです。このセーブは今その見た目です。',
+      backStart: 'この PC に {who} 本人の見た目は保存されていません。{who} はゲーム開始時の見た目になり、今着ている服はそのままです。', noTattoos: '{who} のタトゥーも戻りません。', loadIt: '{name}：ゲームの「ゲームをロード」を開き、このセーブを手動で選んでください。普通に起動すると {who} のまま表示されることがあります。', kept: '{who} 本人の見た目は {date} にこの PC に保存済みです。このセーブは今その見た目です。',
       layout: 'このセーブは {who} の見た目をこのページが知らない形で保存しているため、ここでは選べません。',
       picksOut: '{who} に選んだ保存コーデと「今すぐ着る」は、見た目と一緒に使えないため、この編集から外しました。見た目をやめると戻ります。',
       offSave: 'このセーブの {who} は {name} の見た目です。', offPick: 'この編集で {who} に {name} の見た目を選んでいます。', offBack: 'この編集で「{who} に戻す」を選んでいます。',
       offTail: '保存コーデと「今すぐ着る」は見た目と一緒に使えないため、ここでは {who} には使えません。ほかのコーデのタブと服は使えます。', offMixed: '別のキャラクター',
       ownFirst: '保存コーデをまた着るには、先に {who} 自身の見た目に戻してください：「{who} に戻す」。',
+      again: 'もう一度つける', againText: 'このセーブの {name} の見た目は、このバージョンの書き方と違います。ゲームに出ないときは、もう一度選んでください。', tries: '誰も試していない服も', tryMark: '服は未確認', whole: '服つき',
+      players: 'プレイヤーが動作を確認', one: 'プレイヤー 1 人が動作を確認', part: '一部のプレイヤーで動作、問題あり', fAll: 'すべて', fSeen: '動作確認済み', fStory: 'ストーリーの人物', fPeople: '街の人', search: '名前で検索', found: '{n} 件', none: 'その名前の見た目はここにありません。', more: 'あと {n} 件を表示',
       newLook: '新しい見た目', ownLook: '本人の見た目', dressed: '服も', undressed: '服なし'},
     ko: {name: '캐릭터', hint: 'Mandy, Vicki 등으로 변신', intro: 'Lucia나 Jason이 다른 캐릭터의 외형이 돼요. 얼굴, 머리, 몸, 옷이 바뀌어요. 한 명에 하나씩 고르고, 되돌릴 수도 있어요.',
       warn: '새 기능: 세이브 백업을 남겨 두세요.', warnText: '외형만 바뀌고 목소리와 이야기는 Lucia와 Jason 그대로예요. 게임에서 먼저 Jason으로 세이브를 불러온 뒤 Lucia로 바꾸세요. 외형이 보이지 않으면 세이브를 한 번 더 불러오세요.',
       on: '{who}의 외형', nowOwn: '지금: {who} 본래 외형', nowLook: '지금: {name}', nowDressed: '지금: {name}, 옷 포함', nowMixed: '지금: 다른 외형이 섞여 있음', clothes: '그 캐릭터의 옷도',
       ps5: '내 PS5에서 작동함', saves: '플레이어 세이브에서 작동함', never: '아직 해 본 적 없음', bare: '옷 없이는 해 본 적 없음', face: '얼굴과 머리만', onNow: '사용 중', dress: '옷도 입기', undress: '옷 벗기',
       back: '{who}(으)로 돌아가기', backCopy: '{who} 본래 외형은 {date}에 이 PC에 저장했어요. 옷까지 그대로 돌아와요.', backOther: '이 PC에 {slot}({date})에서 저장한 {who}의 얼굴, 머리, 몸으로 돌아가요. 지금 입은 옷은 그대로예요.',
-      backStart: '이 PC에 저장된 {who} 본래 외형이 없어요. {who}은(는) 게임을 시작할 때의 외형이 되고, 지금 입은 옷은 그대로예요.', kept: '{who} 본래 외형은 {date}에 이 PC에 저장했어요. 이 세이브는 지금 그 외형이에요.',
+      backStart: '이 PC에 저장된 {who} 본래 외형이 없어요. {who}은(는) 게임을 시작할 때의 외형이 되고, 지금 입은 옷은 그대로예요.', noTattoos: '{who}의 문신도 돌아오지 않아요.', loadIt: '{name}: 게임에서 “게임 불러오기”를 열고 이 세이브를 직접 고르세요. 그냥 시작하면 {who}이(가) 보일 수 있어요.', kept: '{who} 본래 외형은 {date}에 이 PC에 저장했어요. 이 세이브는 지금 그 외형이에요.',
       layout: '이 세이브는 {who}의 외형을 이 페이지가 모르는 방식으로 저장하고 있어서 여기서는 고를 수 없어요.',
       picksOut: '{who}에게 고른 저장 코디와 “지금 입기”는 외형과 함께 쓸 수 없어서 이번 편집에서 뺐어요. 외형을 끄면 다시 돌아와요.',
       offSave: '이 세이브의 {who}은(는) {name}의 외형이에요.', offPick: '이번 편집에서 {who}에게 {name}의 외형을 골랐어요.', offBack: '이번 편집에서 “{who}(으)로 돌아가기”를 골랐어요.',
       offTail: '저장 코디와 “지금 입기”는 외형과 함께 쓸 수 없어서 여기서는 {who}에게 쓸 수 없어요. 다른 코디 탭과 옷은 쓸 수 있어요.', offMixed: '다른 캐릭터',
       ownFirst: '저장 코디를 다시 입으려면 먼저 {who} 자신의 외형으로 돌리세요: “{who}(으)로 돌아가기”.',
+      again: '다시 입히기', againText: '이 세이브의 {name} 외형은 이 버전의 방식으로 쓰여 있지 않습니다. 게임에 안 나오면 한 번 더 고르세요.', tries: '아무도 해 보지 않은 옷도', tryMark: '옷은 해 본 적 없음', whole: '옷 포함',
+      players: '플레이어들이 작동 확인', one: '플레이어 한 명이 작동 확인', part: '일부 플레이어에게 작동, 문제 있음', fAll: '전체', fSeen: '작동 확인됨', fStory: '스토리 인물', fPeople: '거리의 사람들', search: '이름 검색', found: '외형 {n}개', none: '그 이름의 외형이 여기에 없습니다.', more: '{n}개 더 보기',
       newLook: '새 외형', ownLook: '본래 외형', dressed: '옷 포함', undressed: '옷 없이'},
     es: {name: 'Personajes', hint: 'Sé Mandy, Vicki y más', intro: 'Lucia o Jason toma el aspecto de otro personaje: cara, pelo, cuerpo y ropa. Una elección para cada uno, y se puede volver atrás.',
       warn: 'Nuevo: guarda una copia de tu partida.', warnText: 'Solo cambia el aspecto. La voz y la historia siguen siendo de Lucia y Jason. En el juego, carga la partida primero como Jason y luego cambia a Lucia. Si el aspecto no aparece, carga la partida otra vez.',
       on: 'En {who}', nowOwn: 'Ahora: el propio aspecto de {who}', nowLook: 'Ahora: {name}', nowDressed: 'Ahora: {name}, con su ropa', nowMixed: 'Ahora: partes de otro aspecto', clothes: 'Con su ropa',
       ps5: 'Funciona en tu PS5', saves: 'Visto funcionando en partidas de jugadores', never: 'Nunca probado', bare: 'No probado sin su ropa', face: 'solo cara y pelo', onNow: 'Puesto ahora', dress: 'Añadir la ropa', undress: 'Quitar la ropa',
       back: 'Volver a {who}', backCopy: 'El propio aspecto de {who} se guardó en este PC el {date}. Vuelve exactamente igual, con su ropa.', backOther: '{who} recupera la cara, el pelo y el cuerpo guardados en este PC de {slot}, {date}, y conserva la ropa que lleva.',
-      backStart: 'El propio aspecto de {who} no está guardado en este PC. {who} recibe el aspecto con el que empieza el juego y conserva la ropa que lleva.', kept: 'El propio aspecto de {who} se guardó en este PC el {date}. Esta partida lo tiene ahora.',
+      backStart: 'El propio aspecto de {who} no está guardado en este PC. {who} recibe el aspecto con el que empieza el juego y conserva la ropa que lleva.', noTattoos: 'Los tatuajes de {who} tampoco vuelven.', loadIt: '{name}: en el juego, abre Cargar partida y elige esta partida a mano. Con un inicio normal puede verse a {who}.', kept: 'El propio aspecto de {who} se guardó en este PC el {date}. Esta partida lo tiene ahora.',
       layout: 'Esta partida guarda el aspecto de {who} de una forma que esta página no conoce, así que aquí no se puede elegir ninguno.',
       picksOut: 'Los conjuntos guardados y «Ponérselo ya» que elegiste para {who} salen de esta edición: no pueden ir con un aspecto. Vuelven cuando quites el aspecto.',
       offSave: '{who} tiene el aspecto de {name} en esta partida.', offPick: 'El aspecto de {name} está elegido para {who} en esta edición.', offBack: '«Volver a {who}» está elegido en esta edición.',
       offTail: 'Los conjuntos guardados y «Ponérselo ya» no van con un aspecto, así que aquí están desactivados para {who}. Las otras pestañas de conjuntos y la ropa siguen funcionando.', offMixed: 'otro personaje',
       ownFirst: 'Para volver a ponerte conjuntos guardados, primero devuelve a {who} su propio aspecto: «Volver a {who}».',
+      again: 'Ponerlo otra vez', againText: 'El aspecto de {name} no está escrito aquí como lo hace esta versión. Si no se ve en el juego, elígelo otra vez.', tries: 'También ropa que nadie ha probado', tryMark: 'Ropa nunca probada', whole: 'viene con ropa',
+      players: 'Jugadores lo vieron funcionar', one: 'Un jugador lo vio funcionar', part: 'Funciona a algunos, con fallos', fAll: 'Todos', fSeen: 'Visto funcionando', fStory: 'Gente de la historia', fPeople: 'Gente de la calle', search: 'Buscar un nombre', found: '{n} aspectos', none: 'Aquí no hay ningún aspecto con ese nombre.', more: 'Mostrar {n} más',
       newLook: 'aspecto nuevo', ownLook: 'su propio aspecto', dressed: 'con su ropa', undressed: 'sin su ropa'},
     'pt-BR': {name: 'Personagens', hint: 'Seja Mandy, Vicki e mais', intro: 'Lucia ou Jason fica com o visual de outro personagem: rosto, cabelo, corpo e roupas. Uma escolha para cada um, e dá para voltar.',
       warn: 'Novo: guarde um backup do seu save.', warnText: 'Só o visual muda. A voz e a história continuam de Lucia e Jason. No jogo, carregue o save primeiro como Jason e depois troque para Lucia. Se o visual não aparecer, carregue o save mais uma vez.',
       on: 'Em {who}', nowOwn: 'Agora: o próprio visual de {who}', nowLook: 'Agora: {name}', nowDressed: 'Agora: {name}, com as roupas', nowMixed: 'Agora: partes de outro visual', clothes: 'Com as roupas do personagem',
       ps5: 'Funciona no seu PS5', saves: 'Visto funcionando em saves de jogadores', never: 'Nunca testado', bare: 'Não testado sem as roupas', face: 'só rosto e cabelo', onNow: 'Em uso', dress: 'Pôr as roupas', undress: 'Tirar as roupas',
       back: 'Voltar a ser {who}', backCopy: 'O próprio visual de {who} foi guardado neste PC em {date}. Ele volta exatamente igual, com as roupas.', backOther: '{who} recebe de volta o rosto, o cabelo e o corpo guardados neste PC de {slot}, {date}, e mantém as roupas de agora.',
-      backStart: 'O próprio visual de {who} não está guardado neste PC. {who} fica com o visual do começo do jogo e mantém as roupas de agora.', kept: 'O próprio visual de {who} foi guardado neste PC em {date}. Este save está com ele agora.',
+      backStart: 'O próprio visual de {who} não está guardado neste PC. {who} fica com o visual do começo do jogo e mantém as roupas de agora.', noTattoos: 'As tatuagens de {who} também não voltam.', loadIt: '{name}: no jogo, abra Carregar jogo e escolha este save à mão. Num início normal pode aparecer {who}.', kept: 'O próprio visual de {who} foi guardado neste PC em {date}. Este save está com ele agora.',
       layout: 'Este save guarda o visual de {who} de um jeito que esta página não conhece, então nenhum visual pode ser escolhido aqui.',
       picksOut: 'Os conjuntos salvos e o “Vestir agora” que você escolheu para {who} saíram desta edição: eles não combinam com um visual. Eles voltam quando você tirar o visual.',
       offSave: '{who} está com o visual de {name} neste save.', offPick: 'O visual de {name} está escolhido para {who} nesta edição.', offBack: '“Voltar a ser {who}” está escolhido nesta edição.',
       offTail: 'Os conjuntos salvos e o “Vestir agora” não vão junto com um visual, então aqui ficam desligados para {who}. As outras abas de conjuntos e as roupas continuam funcionando.', offMixed: 'outro personagem',
       ownFirst: 'Para vestir conjuntos salvos de novo, primeiro volte {who} ao próprio visual: “Voltar a ser {who}”.',
+      again: 'Pôr de novo', againText: 'O visual de {name} não está gravado aqui do jeito desta versão. Se ele não aparecer no jogo, escolha de novo.', tries: 'Também roupas que ninguém testou', tryMark: 'Roupas nunca testadas', whole: 'vem com roupas',
+      players: 'Jogadores viram funcionar', one: 'Um jogador viu funcionar', part: 'Funciona para alguns, com falhas', fAll: 'Todos', fSeen: 'Visto funcionando', fStory: 'Gente da história', fPeople: 'Gente da rua', search: 'Buscar um nome', found: '{n} visuais', none: 'Nenhum visual com esse nome aqui.', more: 'Mostrar mais {n}',
       newLook: 'visual novo', ownLook: 'próprio visual', dressed: 'com as roupas', undressed: 'sem as roupas'},
     de: {name: 'Charaktere', hint: 'Sei Mandy, Vicki und mehr', intro: 'Lucia oder Jason bekommt das Aussehen eines anderen Charakters: Gesicht, Haare, Körper und Kleidung. Eine Wahl pro Person, und es gibt einen Weg zurück.',
       warn: 'Neu: Behalte ein Backup deines Spielstands.', warnText: 'Nur das Aussehen ändert sich. Stimme und Geschichte bleiben die von Lucia und Jason. Lade den Spielstand im Spiel zuerst als Jason und wechsle dann zu Lucia. Wenn das Aussehen nicht erscheint, lade den Spielstand noch einmal.',
       on: 'Für {who}', nowOwn: 'Jetzt: eigenes Aussehen von {who}', nowLook: 'Jetzt: {name}', nowDressed: 'Jetzt: {name}, mit Kleidung', nowMixed: 'Jetzt: Teile eines anderen Aussehens', clothes: 'Mit der Kleidung des Charakters',
       ps5: 'Läuft auf deiner PS5', saves: 'Läuft in Spielständen von Spielern', never: 'Nie getestet', bare: 'Ohne Kleidung nicht getestet', face: 'nur Gesicht und Haare', onNow: 'Jetzt an', dress: 'Kleidung dazu', undress: 'Kleidung weg',
       back: 'Zurück zu {who}', backCopy: 'Das eigene Aussehen von {who} wurde am {date} auf diesem PC gesichert. Es kommt genau so zurück, mit der Kleidung.', backOther: '{who} bekommt Gesicht, Haare und Körper zurück, so wie sie auf diesem PC aus {slot} ({date}) gesichert sind, und behält die Kleidung von jetzt.',
-      backStart: 'Das eigene Aussehen von {who} ist nicht auf diesem PC gesichert. {who} bekommt das Aussehen vom Spielbeginn und behält die Kleidung von jetzt.', kept: 'Das eigene Aussehen von {who} wurde am {date} auf diesem PC gesichert. Dieser Spielstand hat es jetzt.',
+      backStart: 'Das eigene Aussehen von {who} ist nicht auf diesem PC gesichert. {who} bekommt das Aussehen vom Spielbeginn und behält die Kleidung von jetzt.', noTattoos: 'Auch die Tattoos von {who} kommen nicht zurück.', loadIt: '{name}: Öffne im Spiel „Spiel laden“ und wähle diesen Spielstand von Hand. Nach einem normalen Start kann {who} zu sehen sein.', kept: 'Das eigene Aussehen von {who} wurde am {date} auf diesem PC gesichert. Dieser Spielstand hat es jetzt.',
       layout: 'Dieser Spielstand speichert das Aussehen von {who} auf eine Art, die diese Seite nicht kennt. Hier kann keines gewählt werden.',
       picksOut: 'Deine gespeicherten Outfits und „Jetzt tragen“ für {who} sind aus dieser Bearbeitung genommen: Sie passen nicht zu einem anderen Aussehen. Sie kommen zurück, wenn du das Aussehen wieder abwählst.',
       offSave: '{who} hat in diesem Spielstand das Aussehen von {name}.', offPick: 'Für {who} ist in dieser Bearbeitung das Aussehen von {name} gewählt.', offBack: '„Zurück zu {who}“ ist in dieser Bearbeitung gewählt.',
       offTail: 'Gespeicherte Outfits und „Jetzt tragen“ gehen nicht zusammen mit einem anderen Aussehen, deshalb sind sie hier für {who} aus. Die anderen Outfit-Tabs und die Kleidung gehen weiter.', offMixed: 'einem anderen Charakter',
       ownFirst: 'Um wieder gespeicherte Outfits zu tragen, gib {who} zuerst das eigene Aussehen zurück: „Zurück zu {who}“.',
+      again: 'Noch einmal anlegen', againText: 'Das Aussehen von {name} ist hier nicht so geschrieben, wie es diese Version macht. Wenn es im Spiel nicht zu sehen ist, wähle es noch einmal.', tries: 'Auch Kleidung, die niemand getestet hat', tryMark: 'Kleidung nie getestet', whole: 'kommt mit Kleidung',
+      players: 'Spieler sahen es funktionieren', one: 'Ein Spieler sah es funktionieren', part: 'Läuft bei manchen, mit Fehlern', fAll: 'Alle', fSeen: 'Läuft nachweislich', fStory: 'Leute der Story', fPeople: 'Leute der Straße', search: 'Name suchen', found: '{n} Looks', none: 'Hier gibt es keinen Look mit diesem Namen.', more: '{n} weitere zeigen',
       newLook: 'neues Aussehen', ownLook: 'eigenes Aussehen', dressed: 'mit Kleidung', undressed: 'ohne Kleidung'},
     fr: {name: 'Personnages', hint: 'Devenez Mandy, Vicki et d’autres', intro: 'Lucia ou Jason prend l’apparence d’un autre personnage : visage, cheveux, corps et vêtements. Un choix pour chacun, et un retour possible.',
       warn: 'Nouveau : gardez une copie de votre sauvegarde.', warnText: 'Seule l’apparence change. La voix et l’histoire restent celles de Lucia et de Jason. Dans le jeu, chargez d’abord la sauvegarde avec Jason, puis passez à Lucia. Si l’apparence ne s’affiche pas, chargez la sauvegarde encore une fois.',
       on: 'Sur {who}', nowOwn: 'Maintenant : la propre apparence de {who}', nowLook: 'Maintenant : {name}', nowDressed: 'Maintenant : {name}, avec ses vêtements', nowMixed: 'Maintenant : des parties d’une autre apparence', clothes: 'Avec ses vêtements',
       ps5: 'Marche sur votre PS5', saves: 'Vu en marche dans des sauvegardes de joueurs', never: 'Jamais essayé', bare: 'Pas essayé sans ses vêtements', face: 'visage et cheveux seulement', onNow: 'En place', dress: 'Ajouter les vêtements', undress: 'Enlever les vêtements',
       back: 'Revenir à {who}', backCopy: 'La propre apparence de {who} a été gardée sur ce PC le {date}. Elle revient à l’identique, avec ses vêtements.', backOther: '{who} retrouve le visage, les cheveux et le corps gardés sur ce PC depuis {slot}, {date}, et garde les vêtements portés maintenant.',
-      backStart: 'La propre apparence de {who} n’est pas gardée sur ce PC. {who} reçoit l’apparence du début du jeu et garde les vêtements portés maintenant.', kept: 'La propre apparence de {who} a été gardée sur ce PC le {date}. Cette sauvegarde l’a maintenant.',
+      backStart: 'La propre apparence de {who} n’est pas gardée sur ce PC. {who} reçoit l’apparence du début du jeu et garde les vêtements portés maintenant.', noTattoos: 'Les tatouages de {who} ne reviennent pas non plus.', loadIt: '{name} : dans le jeu, ouvre Charger une partie et choisis cette sauvegarde à la main. Après un démarrage normal, {who} peut s’afficher.', kept: 'La propre apparence de {who} a été gardée sur ce PC le {date}. Cette sauvegarde l’a maintenant.',
       layout: 'Cette sauvegarde garde l’apparence de {who} d’une façon que cette page ne connaît pas : aucune apparence ne peut être choisie ici.',
       picksOut: 'Vos tenues enregistrées et « Porter maintenant » pour {who} sont retirées de cette modification : elles ne vont pas avec une apparence. Elles reviennent quand vous enlevez l’apparence.',
       offSave: '{who} a l’apparence de {name} dans cette sauvegarde.', offPick: 'L’apparence de {name} est choisie pour {who} dans cette modification.', offBack: '« Revenir à {who} » est choisi dans cette modification.',
       offTail: 'Les tenues enregistrées et « Porter maintenant » ne vont pas avec une apparence, elles sont donc désactivées ici pour {who}. Les autres onglets de tenues et les vêtements marchent toujours.', offMixed: 'un autre personnage',
       ownFirst: 'Pour porter à nouveau des tenues enregistrées, remettez d’abord l’apparence de {who} : « Revenir à {who} ».',
+      again: 'Remettre', againText: 'L’apparence de {name} n’est pas écrite ici comme cette version le fait. Si elle ne se voit pas dans le jeu, choisissez-la encore une fois.', tries: 'Aussi des vêtements que personne n’a essayés', tryMark: 'Vêtements jamais essayés', whole: 'vient avec ses vêtements',
+      players: 'Des joueurs l’ont vue marcher', one: 'Un joueur l’a vue marcher', part: 'Marche pour certains, avec des défauts', fAll: 'Toutes', fSeen: 'Vues en marche', fStory: 'Gens de l’histoire', fPeople: 'Gens de la rue', search: 'Chercher un nom', found: '{n} apparences', none: 'Aucune apparence de ce nom ici.', more: 'En montrer {n} de plus',
       newLook: 'nouvelle apparence', ownLook: 'sa propre apparence', dressed: 'avec ses vêtements', undressed: 'sans ses vêtements'},
     ru: {name: 'Персонажи', hint: 'Станьте Mandy, Vicki и другими', intro: 'Lucia или Jason получает внешность другого персонажа: лицо, волосы, тело и одежду. Один выбор для каждого, и всё можно вернуть.',
       warn: 'Новое: держите копию сохранения.', warnText: 'Меняется только внешность. Голос и сюжет остаются Lucia и Jason. В игре сначала загрузите сохранение за Jason, потом переключитесь на Lucia. Если внешность не появилась, загрузите сохранение ещё раз.',
       on: 'Для {who}', nowOwn: 'Сейчас: {who}, своя внешность', nowLook: 'Сейчас: {name}', nowDressed: 'Сейчас: {name}, с одеждой', nowMixed: 'Сейчас: части другой внешности', clothes: 'С одеждой персонажа',
       ps5: 'Работает на вашей PS5', saves: 'Работает в сохранениях игроков', never: 'Никто не пробовал', bare: 'Без одежды не пробовали', face: 'только лицо и волосы', onNow: 'Сейчас', dress: 'Добавить одежду', undress: 'Убрать одежду',
       back: 'Вернуть {who}', backCopy: '{who}: своя внешность сохранена на этом ПК {date}. Она вернётся точно такой же, вместе с одеждой.', backOther: '{who}: вернутся лицо, волосы и тело, сохранённые на этом ПК из {slot}, {date}. Надетая сейчас одежда останется.',
-      backStart: '{who}: своя внешность на этом ПК не сохранена. Будет внешность из начала игры, а надетая сейчас одежда останется.', kept: '{who}: своя внешность сохранена на этом ПК {date}. Сейчас в этом сохранении именно она.',
+      backStart: '{who}: своя внешность на этом ПК не сохранена. Будет внешность из начала игры, а надетая сейчас одежда останется.', noTattoos: '{who}: татуировки тоже не вернутся.', loadIt: '{name}: в игре откройте «Загрузить игру» и выберите это сохранение вручную. При обычном запуске может показаться {who}.', kept: '{who}: своя внешность сохранена на этом ПК {date}. Сейчас в этом сохранении именно она.',
       layout: 'В этом сохранении внешность {who} записана так, как эта страница не знает, поэтому выбрать ничего нельзя.',
       picksOut: 'Выбранные для {who} сохранённые комплекты и «Надеть сейчас» убраны из этой правки: с другой внешностью они не работают. Они вернутся, когда вы отмените внешность.',
       offSave: 'В этом сохранении у {who} внешность {name}.', offPick: 'В этой правке для {who} выбрана внешность {name}.', offBack: 'В этой правке выбрано «Вернуть {who}».',
       offTail: 'Сохранённые комплекты и «Надеть сейчас» не работают с другой внешностью, поэтому здесь они для {who} выключены. Остальные вкладки и одежда работают.', offMixed: 'другого персонажа',
       ownFirst: 'Чтобы снова носить сохранённые комплекты, сначала верните {who} свою внешность: «Вернуть {who}».',
+      again: 'Надеть ещё раз', againText: 'Внешность {name} записана здесь не так, как это делает эта версия. Если в игре её не видно, выберите её ещё раз.', tries: 'И одежду, которую никто не пробовал', tryMark: 'Одежду не пробовали', whole: 'вместе с одеждой',
+      players: 'Игроки видели, что работает', one: 'Один игрок видел, что работает', part: 'Работает у части игроков, с огрехами', fAll: 'Все', fSeen: 'Точно работают', fStory: 'Люди из сюжета', fPeople: 'Люди с улиц', search: 'Поиск по имени', found: 'Обликов: {n}', none: 'Здесь нет облика с таким именем.', more: 'Показать ещё {n}',
       newLook: 'новая внешность', ownLook: 'своя внешность', dressed: 'с одеждой', undressed: 'без одежды'}
   };
   window.CharactersTab = ctx => {
@@ -141,13 +164,18 @@
 
     let P = [null, null];                                                            // the pick of each character: a look's id, 'own', or null
     const dress = [true, true];                                                      // "With their clothes"
+    const tries = [false, false];                                                    // "Also clothes nobody has tried"
+    const STEP = 36, KINDS = {fAll: () => true, fSeen: l => !!l.seen, fStory: l => l.kind !== 'people', fPeople: l => l.kind === 'people'};
+    const find = [0, 1].map(() => ({q: '', kind: 'fAll', n: STEP}));                 // the search, the filter and how many cards are drawn
     const looks = n => ctx.looks().filter(l => l.inv === n), lookOf = (n, id) => looks(n).find(l => l.id === id) || null;
     const isOn = r => !!r?.now && r.now !== 'own';                                   // another look, or parts of one, is in the save
     const nameOf = (n, id) => lookOf(n, id)?.name || say('offMixed');
-    const dressed = (n, l) => dress[n] && l.clothes;
+    const dressed = (n, l) => !!l.clothes && (l.whole === true || dress[n] && (!l.try || tries[n]));
+    // what a pick of l sends: on again (an older version wrote it) repairs the look as it is, with or without its clothes
+    const wears = (n, l) => { const r = ctx.row(n); return r?.again && r.now === l.id ? r.clothes === true : dressed(n, l); };
     // the save has exactly this already; without a kept copy of its own the own clothes are not known (another save's copy brings
     // only face, hair and body), so "off" would change nothing either
-    const idle = (n, l) => { const r = ctx.row(n); return r.now === l.id && (r.clothes === dressed(n, l) || !dressed(n, l) && !ctx.kept(n)?.here); };
+    const idle = (n, l) => { const r = ctx.row(n); return r.now === l.id && !r.again && (r.clothes === dressed(n, l) || !dressed(n, l) && !ctx.kept(n)?.here); };
     // "Back to Lucia" has something to do: another look is on, or the save's own kept copy is not the look it has now
     const canBack = n => { const k = ctx.kept(n); return isOn(ctx.row(n)) || !!k?.here && !k.same; };
 
@@ -165,16 +193,17 @@
     }
 
     // ---- drawing
-    const letters = name => /\d+$/.exec(name)?.[0] || String(name).split(/\s+/).slice(0, 2).map(w => /^[A-Z]{2}$/.test(w) ? w : [...w][0] || '').join('').slice(0, 2);
+    const letters = (name, people) => !people && /\d+$/.exec(name)?.[0] || String(name).split(/\s+/).slice(0, 2).map(w => /^[A-Z]{2}$/.test(w) ? w : [...w][0] || '').join('').slice(0, 2);
     function mark(n, l) {
-      const bare = l.seen && l.clothes && !dress[n];                                 // what is known of the four is known with their clothes
-      const kind = bare ? 'bare' : l.seen === 'ps5' || l.seen === 'saves' ? l.seen : 'never';
-      return `<small class="ch-mark ch-${kind}">${kind === 'ps5' || kind === 'saves' ? icon('check') : ''}<span>${x(kind)}${l.body === false ? ' · ' + x('face') : ''}</span></small>`;
+      const bare = (l.seen === 'ps5' || l.seen === 'saves') && l.clothes && !dress[n];   // what is known of the four is known with their clothes
+      const kind = bare ? 'bare' : ['ps5', 'saves', 'players', 'one', 'part'].includes(l.seen) ? l.seen : 'never';
+      const more = (l.body === false ? ' · ' + x('face') : '') + (l.whole ? ' · ' + x('whole') : '') + (kind !== 'never' && l.try && wears(n, l) ? ' · ' + x('tryMark') : '');
+      return `<small class="ch-mark ch-${kind === 'part' ? 'fault' : kind}">${kind === 'bare' || kind === 'never' ? '' : icon('check')}<span>${x(kind)}${more}</span></small>`;
     }
     function card(n, l, k) {
       const r = ctx.row(n), now = r.now === l.id, on = P[n] === l.id, off = idle(n, l), pic = PIC.test(l.pic || '') ? l.pic : '';
-      const tag = now ? off ? x('onNow') : x(dressed(n, l) ? 'dress' : 'undress') : '';
-      return `<button type="button" class="ch-card${on ? ' on' : ''}${now ? ' now' : ''}" id="ch-${n}-${esc(l.id)}" data-action="chPick" data-who="${n}" data-look="${esc(l.id)}" aria-pressed="${on}" ${ctx.blocked() || off ? 'disabled' : ''}><span class="feature-pic ch-pic ch-c${k % 6}${pic && ctx.seen(pic) ? ' pic-ok' : ''}" aria-hidden="true"><b class="ch-letter">${esc(letters(l.name))}</b>${pic ? `<svg class="fa-pimg" viewBox="0 0 64 64"><image href="${pic}" width="64" height="64" preserveAspectRatio="xMidYMid slice"/></svg>` : ''}</span>${on ? `<span class="ch-tick" aria-hidden="true">${icon('check')}</span>` : ''}${tag ? `<em class="ch-tag">${tag}</em>` : ''}<strong class="ch-name">${esc(l.name)}</strong>${mark(n, l)}</button>`;
+      const tag = now ? off ? x('onNow') : x(r.again ? 'again' : dressed(n, l) ? 'dress' : 'undress') : '';
+      return `<button type="button" class="ch-card${on ? ' on' : ''}${now ? ' now' : ''}" id="ch-${n}-${esc(l.id)}" data-action="chPick" data-who="${n}" data-look="${esc(l.id)}" aria-pressed="${on}" ${ctx.blocked() || off ? 'disabled' : ''}><span class="feature-pic ch-pic ch-c${k % 6}${pic && ctx.seen(pic) ? ' pic-ok' : ''}" aria-hidden="true"><b class="ch-letter">${esc(letters(l.name, l.kind === 'people'))}</b>${pic ? `<svg class="fa-pimg" viewBox="0 0 64 64"><image href="${pic}" width="64" height="64" preserveAspectRatio="xMidYMid slice"/></svg>` : ''}</span>${on ? `<span class="ch-tick" aria-hidden="true">${icon('check')}</span>` : ''}${tag ? `<em class="ch-tag">${tag}</em>` : ''}<strong class="ch-name">${esc(l.name)}</strong>${mark(n, l)}</button>`;
     }
     // "Back to Lucia": a card while another look is on, and whenever this save's own copy is kept; with that very look on there
     // is nothing to pick, and the card says so. (A copy of another save says nothing about a save with its own look on.)
@@ -182,15 +211,28 @@
       const k = ctx.kept(n), v = k ? {who, date: when(k.at), slot: ctx.slotName(k.slot)} : {who};
       if (!isOn(ctx.row(n)) && !k?.here) return '';
       const on = P[n] === 'own', off = !canBack(n);
-      return `<button type="button" class="ch-back${on ? ' on' : ''}${off ? ' now' : ''}" id="ch-${n}-own" data-action="chPick" data-who="${n}" data-look="own" aria-pressed="${on}" ${ctx.blocked() || off ? 'disabled' : ''}>${ctx.face(n)}<span class="ch-back-text"><strong>${x('back', v)}${off ? `<em class="ch-tag">${x('onNow')}</em>` : ''}</strong><small>${x(off ? 'kept' : k ? k.here ? 'backCopy' : 'backOther' : 'backStart', v)}</small></span>${off ? '' : `<span class="feature-check" aria-hidden="true">${on ? icon('check') : ''}</span>`}</button>`;
+      return `<button type="button" class="ch-back${on ? ' on' : ''}${off ? ' now' : ''}" id="ch-${n}-own" data-action="chPick" data-who="${n}" data-look="own" aria-pressed="${on}" ${ctx.blocked() || off ? 'disabled' : ''}>${ctx.face(n)}<span class="ch-back-text"><strong>${x('back', v)}${off ? `<em class="ch-tag">${x('onNow')}</em>` : ''}</strong><small>${x(off ? 'kept' : k ? k.here ? 'backCopy' : 'backOther' : 'backStart', v)}${!off && !k && !ctx.marks(n) && lookOf(n, ctx.row(n).now)?.whole ? ' ' + x('noTattoos', v) : ''}</small></span>${off ? '' : `<span class="feature-check" aria-hidden="true">${on ? icon('check') : ''}</span>`}</button>`;
+    }
+    // the cards of one character: what the search and the filter leave, STEP at a time; the look that is on and the pick come
+    // first when they are not among them. A list that fits in one go has no search, as before
+    const plain = v => String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, '').toLowerCase();
+    function list(n) {
+      const all = looks(n), f = find[n], r = ctx.row(n);
+      if (all.length <= STEP) return `<div class="ch-grid">${all.map((y, k) => card(n, y, k)).join('')}</div>`;
+      const words = plain(f.q).split(/\s+/).filter(Boolean), hit = all.filter(l => KINDS[f.kind](l) && words.every(w => plain(`${l.name} ${l.aka || ''}`).includes(w)));
+      const show = hit.slice(0, f.n), first = all.filter(l => (l.id === P[n] || l.id === r.now) && !show.includes(l)), left = hit.length - show.length;
+      return `<div class="ch-find"><input type="search" id="ch-q-${n}" class="ch-q" maxlength="40" autocomplete="off" spellcheck="false" value="${esc(f.q)}" placeholder="${x('search')}" aria-label="${x('search')}"><div class="ch-kinds" role="group">${Object.keys(KINDS).map(k => `<button type="button" id="ch-kind-${n}-${k}" data-action="chKind" data-who="${n}" data-kind="${k}" aria-pressed="${f.kind === k}">${x(k)}</button>`).join('')}</div><span class="ch-count muted small" id="ch-count-${n}" role="status">${x('found', {n: hit.length})}</span></div>`
+        + (hit.length ? '' : `<p class="ch-none muted">${x('none')}</p>`)
+        + `<div class="ch-grid">${[...first, ...show].map(y => card(n, y, all.indexOf(y))).join('')}</div>`
+        + (left > 0 ? `<button type="button" class="ch-more" id="ch-more-${n}" data-action="chMore" data-who="${n}">${x('more', {n: Math.min(STEP * 2, left)})}</button>` : '');
     }
     function part(n) {
       const r = ctx.row(n), who = ctx.who[n];
       if (!r) return '';
       const l = lookOf(n, r.now), now = r.problem ? '' : r.now === 'own' ? x('nowOwn', {who}) : l ? x(r.clothes ? 'nowDressed' : 'nowLook', {name: l.name}) : x('nowMixed');
-      return `<section class="ch-part ch-who-${n}" aria-labelledby="ch-h-${n}"><div class="ch-head">${ctx.face(n)}<div><h3 id="ch-h-${n}">${x('on', {who})} <em class="trial-chip">${esc(ctx.trial())}</em></h3>${now ? `<p class="muted small" id="ch-now-${n}">${now}</p>` : ''}</div>${r.problem ? '' : `<label class="ch-switch"><input type="checkbox" id="ch-clothes-${n}" data-ch-clothes="${n}" ${dress[n] ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('clothes')}</span></label>`}</div>`
+      return `<section class="ch-part ch-who-${n}" aria-labelledby="ch-h-${n}"><div class="ch-head">${ctx.face(n)}<div><h3 id="ch-h-${n}">${x('on', {who})} <em class="trial-chip">${esc(ctx.trial())}</em></h3>${now ? `<p class="muted small" id="ch-now-${n}">${now}</p>` : ''}</div>${r.problem ? '' : `<label class="ch-switch"><input type="checkbox" id="ch-clothes-${n}" data-ch-clothes="${n}" ${dress[n] ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('clothes')}</span></label>${looks(n).some(y => y.try) ? `<label class="ch-try"><input type="checkbox" id="ch-try-${n}" data-ch-try="${n}" ${tries[n] && dress[n] ? 'checked' : ''} ${ctx.blocked() || !dress[n] ? 'disabled' : ''}><span>${x('tries')}</span></label>` : ''}`}</div>`
         + (r.problem ? `<p class="ch-none muted" id="ch-none-${n}">${x('layout', {who})}</p></section>`
-          : `${backCard(n, who)}${P[n] && ctx.held(n) ? `<p class="ch-held small" id="ch-held-${n}" role="status">${x('picksOut', {who})}</p>` : ''}<div class="ch-grid">${looks(n).map((y, k) => card(n, y, k)).join('')}</div></section>`);
+          : `${backCard(n, who)}${l && r.again ? `<p class="ch-held small" id="ch-again-${n}">${x('againText', {name: l.name})}</p>` : ''}${((y) => y?.whole ? `<p class="ch-held small" id="ch-load-${n}">${x('loadIt', {name: y.name, who})}</p>` : '')(P[n] ? lookOf(n, P[n]) : l)}${P[n] && ctx.held(n) ? `<p class="ch-held small" id="ch-held-${n}" role="status">${x('picksOut', {who})}</p>` : ''}${list(n)}</section>`);
     }
 
     return {
@@ -199,10 +241,10 @@
       clear() { P = [null, null]; },                                                  // another save, or Undo all; the switches stay
       pane: () => `<div class="banner warn ch-warn" role="note">${icon('alert')}<span><strong>${x('warn')}</strong> ${x('warnText')}</span></div>${[0, 1].map(part).join('')}`,
       // what Prepare sends besides the row's own fields; now: the look the choice was made on (the engine refuses another one)
-      change: n => P[n] ? {now: ctx.row(n)?.now ?? null, look: P[n], clothes: dress[n]} : {},
+      change: n => P[n] ? {now: ctx.row(n)?.now ?? null, look: P[n], clothes: P[n] === 'own' ? dress[n] : wears(n, lookOf(n, P[n]) || {})} : {},
       review(n) {
         const l = lookOf(n, P[n]), own = P[n] === 'own', who = ctx.who[n];
-        return `<li><span>${own ? x('back', {who}) : `${esc(who)} → ${esc(l?.name || '')}`} <small>${l?.clothes ? `· ${x(dress[n] ? 'dressed' : 'undressed')} ` : ''}<span class="trial">${esc(ctx.trialTag())}</span></small></span><span class="mono"><b>${x(own ? 'ownLook' : 'newLook')}</b></span></li>`;
+        return `<li><span>${own ? x('back', {who}) : `${esc(who)} → ${esc(l?.name || '')}`} <small>${l?.clothes ? `· ${x(wears(n, l) ? 'dressed' : 'undressed')} ` : ''}<span class="trial">${esc(ctx.trialTag())}</span></small></span><span class="mono"><b>${x(own ? 'ownLook' : 'newLook')}</b></span></li>`;
       },
       // why saved outfits and "Wear it now" are off for this character (plain text)
       offText(n) {
@@ -216,14 +258,24 @@
         return r && isOn(r) && !r.problem && P[n] !== 'own' ? say('ownFirst', {who: ctx.who[n]}) : '';
       },
       click(action, el) {
+        const n = Number(el?.dataset?.who), f = find[n];
+        if (action === 'chKind' && f && KINDS[el.dataset.kind]) { f.kind = el.dataset.kind; f.n = STEP; ctx.redraw(); return true; }
+        if (action === 'chMore' && f) { f.n += STEP * 2; ctx.redraw(); return true; }
         if (action !== 'chPick') return false;
-        if (!ctx.blocked()) toggle(Number(el.dataset.who), el.dataset.look);
+        if (!ctx.blocked()) toggle(n, el.dataset.look);
+        return true;
+      },
+      input(el) {                                                                    // the search
+        const n = /^ch-q-([01])$/.exec(el?.id || '')?.[1];
+        if (n === undefined) return false;
+        find[n].q = String(el.value).slice(0, 40); find[n].n = STEP;
+        ctx.redraw();
         return true;
       },
       toggled(el) {                                                                  // the switch "With their clothes"
-        const n = Number(el?.dataset?.chClothes);
-        if (el?.dataset?.chClothes === undefined || !(n in dress)) return false;
-        if (!ctx.blocked()) dress[n] = el.checked === true;
+        const at = el?.dataset?.chClothes ?? el?.dataset?.chTry, n = Number(at);        // ... and "Also clothes nobody has tried"
+        if (at === undefined || !(n in dress)) return false;
+        if (!ctx.blocked()) (el.dataset.chClothes === undefined ? tries : dress)[n] = el.checked === true;
         const l = lookOf(n, P[n]);
         if (l && idle(n, l)) set(n, null); else ctx.changed();                        // the pick would change nothing any more
         return true;

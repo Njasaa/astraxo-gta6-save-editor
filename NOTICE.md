@@ -96,7 +96,7 @@ list; the stunt record fill settles in one run; the WAiNK scan gate is never byp
 while the gate is closed and writes the 100% figure. `engine/explore_trials.py` (Astra XO) offers them in the editor and
 checks every result before it is written. Whiteshark does not make, check or support this editor's builds.
 
-## Play as Mandy (community saves), and the other characters (Save Garage 1.57.0)
+## Play as Mandy (community saves), and the other characters (Save Garage 1.57.0 and 1.61.0)
 
 "Play as Mandy" (Trial, 2026-12-10; since 2026-12-11 a card of the Characters category, below) gives Lucia the look of
 the character Mandy. The idea is not ours: the look is in save files shared widely in the GTA VI save community
@@ -117,7 +117,7 @@ these rules, as the Characters category below uses them too.
 
 The Characters category (Trial, 2026-12-11; in the owner's build only at first, in every build since 1.0.5 of 2026-12-12,
 never in the library editor; the same rules for saved outfits as the card) gives Lucia or Jason the look of another
-character, 33 in all, and gives their own look back. Mandy with her
+character (33 at first, 1,246 since 2026-12-14), and gives their own look back. Mandy with her
 clothes is written by `engine/play_as.py`, as before. The other 32 looks, and Mandy without her clothes, come from Save
 Garage 1.57.0 by NotHGM (https://github.com/NotHGM/save-garage, commit 0962b68de5fd36df0a4a9c74e8023f5398702651), GPL-3.0
 with the additional terms in `NOTICE-SaveGarage`. Three of his files are in `engine/sgx`, copied as they are but for their
@@ -128,8 +128,17 @@ picks, the clothes, the way back, the checks), `engine/own_looks.py` (keeps the 
 another look goes in) and `ui/characters.js` (the page). No picture, text or page code of Save Garage is used for it.
 What is known: only Mandy, with her clothes, was loaded on a PS5 by us. Vicki, Sexyy Red and Valentina get exactly the
 kits of saves that players report working on PS5 and Xbox (his notes in `charlooksworn.py`); we have not loaded them.
-For the other 29 no working save is known, and their cards say "Never tried". Their clothes go on as the outfit worn now,
-where Save Garage puts them into a free saved outfit: that way is ours, and it is not tried on a PS5 either.
+For the other 29 no working save was known then, and their cards said "Never tried". Their clothes go on as the outfit worn
+now, where Save Garage puts them into a free saved outfit: that way is ours, and it is not tried on a PS5 either.
+
+Since 2026-12-14 (Trial) the looks, and the code that writes them, come from Save Garage 1.61.0 by NotHGM (commit
+bed8c3cf53f43b9955e6d86010736a033fb7604d), GPL-3.0 with the same additional terms. Seven of his files are in `engine/sgx161`,
+copied as they are but for their imports: `charlooks.py` (the newer writer, with Niko Bellic), `charlooksnpc.py` (the story
+people and the people of the streets), `charlooksworn.py`, `charlookscache.py` (the game's drawing data of each piece),
+`barber.py` (the hairstyle row), `nikolookdata.py` (Niko Bellic as players' saves hold him) and `bodysliders.py` (the values of
+his `bodysliders.json`: which pieces are a body shape; his body sliders came from expcodes' pull request 332 to him). What players of Save Garage
+told of a look is what its card says ("Players saw it work"); we have not loaded these looks ourselves. Nicole is from a
+community save by 1djj, as his file says. Left out by us: the nudists and the looks with a sexual or rude name.
 
 ## GarlicTransfer
 

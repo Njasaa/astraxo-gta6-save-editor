@@ -14,10 +14,10 @@ saves are read into memory only and nothing on disk changes.
                unless a piece the look put on is worn in a way only the look wrote (the game never wore it so in this
                save): then it gets the refusal it gets without the look (unknown_state), which "Allow" does not lift;
                before the rule it was written (on Jason: the Layered necklace 63bdda43, the Earpiece 3023c5cd). The same
-               copy without that piece goes in with "Allow", the same bytes as before
+               copy without that piece (or the two of them) goes in with "Allow", the same bytes as before
   C his saves  saves given on the command line (copies of real saves with a look on): the same, for each character
 
-python engine/test_look_copy.py [save ...]"""
+python engine/test_look_copy.py [--all] [save ...]   (--all: B2 with the clothes of every look)"""
 import glob, hashlib, os, re, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +36,8 @@ except ImportError:
 passed = failed = 0
 T0 = time.time()
 GEN = 'cbe62f7c'
+ALL = '--all' in sys.argv[1:]
+sys.argv[1:] = [a for a in sys.argv[1:] if a != '--all']
 SAVES = sorted(glob.glob(os.path.join(HERE, '..', 'testdata', 'outfits', '*.dat')))
 
 
@@ -195,12 +197,27 @@ else:
     print('B2. save01.dat, each look with its clothes: "Allow" and a way of wearing only the look wrote', flush=True)
     LIFTED = set(OE.ALLOWED_CODES) | {'look_garment', 'unowned_garment', 'unverified_garment'}   # what "Allow" lets in
     KNOWN = {('jason', '63bdda43'), ('jason', '3023c5cd')}
+    # 2026-12-14, all 301 looks with clothes: the pieces "Allow" cannot lift, one after the other ("as before" for every other look)
+    EXPECT = {
+        'benicio_banda': [('unknown_state', '63bdda43')], 'billy': [('unknown_state', '63bdda43')], 'darianna': [('unknown_state', 'd083c7b8')],
+        'dealergoon_joe': [('unknown_state', '63bdda43')], 'debora': [('garment_dropped', '8da57a1c')],
+        'deputy_giordano': [('unknown_state', '03b49e0f')], 'donatello_lambrini': [('unknown_state', '4f96eaf5')],
+        'dylan_mac': [('unknown_state', '63bdda43')], 'ej_billysgang': [('unknown_state', '53a416ea')], 'gustavo': [('unknown_state', '3023c5cd')],
+        'joe_lannuzzi': [('unknown_state', '4f96eaf5')], 'luis': [('unknown_state', '63bdda43')],
+        'mendez': [('unknown_state', '03b49e0f'), ('unknown_state', '3023c5cd')], 'moses_watkins': [('not_compatible', '2a7b538b')],
+        'nolan_crockett': [('unknown_state', '63bdda43')], 'parole_officer': [('unknown_state', '03b49e0f')],
+        'pete_galecki': [('unknown_state', '3023c5cd')], 'tal_dj_sj': [('unknown_state', 'bec96d09')],
+        'wyman': [('unknown_state', '63bdda43'), ('not_compatible', '2a7b538b')], 'zach': [('not_compatible', 'a2a8f72c')],
+    }
     b0 = open(os.path.join(HERE, '..', 'testdata', 'outfits', 'save01.dat'), 'rb').read()
     worn0 = [{k['id'] for k in c['current']['kits']} for c in OE.read(b0)['characters']]   # worn before a look
     tried, kept, hard, bad, cases = 0, 0, 0, [], {}
-    for L in looks:
-        if not L['clothes']:
-            continue
+    # 2026-12-14: 301 looks have clothes. Every one of the first 33, every one whose clothes are known to show, and every
+    # eighth of the others (--all: every one)
+    dressed = [x for x in looks if x['clothes']]
+    first = {x[:2] for x in characters._TABLE[:33]}
+    sure = [x for x in dressed if (x['inv'], x['id']) in first or not x.get('try')]
+    for L in dressed if ALL else sure + [x for x in dressed if x not in sure][::8]:
         inv, tried = L['inv'], tried + 1
         who = OE.WHO[inv]
         b1, _log = characters.apply(b0, [{'inv': inv, 'look': L['id'], 'clothes': True}])
@@ -216,23 +233,36 @@ else:
             kept += 1                                    # as before (or nothing written, before and now)
         elif old.startswith('ok') and code(new) not in LIFTED and m and m.group(1) in came:
             hard += 1
-            cases[(who, m.group(1), L['id'])] = (b1, e, free, now, new, old)
+            cases[L['id']] = (who, b1, e, free, now, new, old, came)
         else:
             bad.append((L['id'], new[:150], old[:60]))
-        for p in sorted(came & {p for w, p in KNOWN if w == who}):            # the two known pieces: always checked
-            cases.setdefault((who, p, L['id']), (b1, e, free, now, new, old))
+        if came & {p for w, p in KNOWN if w == who}:                          # the two known pieces: always checked
+            cases.setdefault(L['id'], (who, b1, e, free, now, new, old, came))
     check(not bad and kept + hard == tried,
           'save01.dat, %d looks with their clothes: with "Allow" a whole copy of what is worn goes in as before the rule (%d), or is '
           'refused for a piece the look put on in a way only the look wrote (%d)' % (tried, kept, hard), bad)
-    check({(w, p) for w, p, _ in cases} >= KNOWN, 'save01.dat, jason: looks put on the Layered necklace 63bdda43 and the Earpiece 3023c5cd',
+    tried_ids = {x['id'] for x in (dressed if ALL else sure + [x for x in dressed if x not in sure][::8])}
+    check(set(cases) == set(EXPECT) & tried_ids, 'save01.dat: exactly the looks known to have such a piece (%d)' % len(cases),
+          (sorted(set(cases) - set(EXPECT)), sorted(set(EXPECT) & tried_ids - set(cases))))
+    check({(c[0], p) for c in cases.values() for p in c[7]} >= KNOWN, 'save01.dat, jason: looks put on the Layered necklace 63bdda43 and the Earpiece 3023c5cd',
           sorted(cases))
-    for (who, p, lid), (b1, e, free, now, new, old) in sorted(cases.items()):
-        tag = 'save01.dat, %s, the look %s with its clothes, piece %s' % (who, lid, p)
-        want = 'unknown_state' if (who, p) in KNOWN else code(new)
-        m = re.search(r'Piece ([0-9a-f]{8})', new)
-        check(old.startswith('ok') and new.startswith('refused') and code(new) == want and m and m.group(1) == p,
-              '%s: with "Allow" a whole copy is refused (%s, the piece named: "Allow" does not lift it); before the rule it was written'
-              % (tag, want), (new[:200], old[:60]))
+    for lid, (who, b1, e, free, now, new, old, came) in sorted(cases.items()):
+        tag = 'save01.dat, %s, the look %s with its clothes' % (who, lid)
+        # 2026-12-14: a look can have more than one such piece (Mendez: the earpiece and a duty belt). The editor names one at a
+        # time: each named one is taken off until the rest goes in. Exactly the pieces of EXPECT, in this order, with their codes
+        named, rest = [], list(now)
+        while len(named) < 8:
+            said = write(b1, {who: {'slots': {free: {'kits': rest, 'label': GEN, 'allowUnwritten': True}}}})
+            m = re.search(r'Piece ([0-9a-f]{8})', said)
+            if said.startswith('ok') or not m:
+                break
+            named.append((code(said), m.group(1)))
+            rest = [k for k in rest if k[0] != m.group(1)]
+        want, p = named[0] if named else ('', '')
+        check(old.startswith('ok') and new.startswith('refused') and named == EXPECT.get(lid) and {x for _, x in named} <= came
+              and {x for w, x in KNOWN if w == who and x in came} <= {x for c, x in named if c == 'unknown_state'},
+              '%s: with "Allow" a whole copy is refused for exactly %s ("Allow" does not lift it); before the rule it was written'
+              % (tag, ', '.join('%s %s' % x for x in named)), (lid, named, new[:200], old[:60]))
         check(new.startswith('refused') and app.OE_SAY.get(want, '\0') in new, "%s: Prepare's sentence says why" % tag, new)
         try:
             app._oe_guard(OE, b1, e)
@@ -241,10 +271,10 @@ else:
             soft = app._oe_refused(OE, b1, e, x)
         check(soft and soft['code'] == want and soft['piece'] == p and soft['who'] == who and soft['slot'] == free,
               "%s: the page's answer: the code, the piece to take off, the place" % tag, soft)
-        less = {who: {'slots': {free: {'kits': [k for k in now if k[0] != p], 'label': GEN, 'allowUnwritten': True}}}}
+        less = {who: {'slots': {free: {'kits': rest, 'label': GEN, 'allowUnwritten': True}}}}
         new, old = write(b1, less), write(b1, less, False)
         check(new.startswith('ok') and new == old,
-              '%s: the same copy without that piece goes in with "Allow", the same bytes as before' % tag, (new[:150], old[:90]))
+              '%s: the same copy without %s goes in with "Allow", the same bytes as before' % (tag, ' and '.join(x for _, x in named)), (new[:150], old[:90]))
 
 # ---- C. saves given on the command line ----
 if sys.argv[1:]:
@@ -258,7 +288,7 @@ for p in sys.argv[1:]:
         if not ed:
             print('     %s: no place the game lists, left out' % tag, flush=True)
             continue
-        only = app._oe_look_kits(who) or ()
+        only = app._oe_look_kits(who, app._oe_looks_now(b).get(inv)) or ()
         hold = inv in on and any(int(k[0], 16) in only for k in now)
         if not hold:
             same(b, inv, tag + (', a look on, no piece of it worn' if inv in on else ''))

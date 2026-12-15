@@ -22,6 +22,14 @@ With a commit label no git is run in the checkout at all. Its five new network a
 app and garlic use them). The lines of SOURCE.txt about our own ports outside engine/sgx ("engine/...") are kept.
 Afterwards every copied module must import (in a fresh Python, nothing written next to the copy); one that does not stops
 the run with a list.
+
+2026-12-14, a few modules of a NEWER Save Garage in a package of their own, beside engine/sgx (which stays as it is):
+  python -I -B tools/vendor_savegarage.py --beside sgx161 charlooks,barber,... <checkout> "<commit> Version 1.61.0"
+Writes engine/sgx161 (replacing it) with only those modules. An import of one of them is made relative; an import of
+another Save Garage module is taken from engine/sgx ("from sgx import items"), so everything else of the editor keeps the
+copy it is tested with. Refused: a module that uses a name the engine/sgx copy of another module does not have. A data file
+that one of them reads ('bodysliders.json') becomes a module with the same name, bodysliders.py, DATA = what the file holds:
+a build takes every module along, and a file only when it is listed. Without that file in the checkout the copy stops.
 """
 import os
 import re
@@ -29,6 +37,13 @@ import shutil
 import subprocess
 import sys
 
+BESIDE = None                             # --beside: the package of its own (see above)
+if len(sys.argv) > 3 and sys.argv[1] == '--beside':
+    BESIDE = sys.argv[2]
+    del sys.argv[1:3]
+    sys.argv.insert(1, '--add')
+    if not re.fullmatch(r'sgx\d{3}', BESIDE):
+        raise SystemExit('--beside needs a package name like sgx161')
 ADD = []                                  # --add: only these modules (see above)
 if len(sys.argv) > 2 and sys.argv[1] == '--add':
     ADD = [n for n in sys.argv[2].split(',') if n]
@@ -55,6 +70,74 @@ else:
     except OSError:
         commit = ''
 
+
+def beside():
+    """engine/<BESIDE>: the modules of ADD alone, the rest of Save Garage's from engine/sgx."""
+    import ast
+    import importlib
+    import json
+    import pprint
+    sgx, pkg = os.path.join(here, '..', 'engine', 'sgx'), os.path.join(here, '..', 'engine', BESIDE)
+    have = {f[:-3] for f in os.listdir(sgx) if f.endswith('.py')} - {'__init__'}
+    if not re.match(r'[0-9a-f]{12}', commit) or set(ADD) - mods:
+        raise SystemExit('--beside needs a commit label and modules of the checkout: %s' % ', '.join(ADD))
+    head = ('# Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,\n'
+            '# https://github.com/NotHGM/save-garage), %s. Copied unchanged into Astra XO\'s engine/%s by\n'
+            '# tools/vendor_savegarage.py --beside: only its imports of other Save Garage modules were changed.\n') % (commit[:12], BESIDE)
+    sys.path.insert(0, os.path.join(here, '..', 'engine'))
+
+    def imports(m):
+        parts = [p.strip() for p in m.group('names').split(',')]
+        lines = []
+        for pre, names in (('import ', [p for p in parts if p.split()[0] not in mods]),
+                           ('from . import ', [p for p in parts if p.split()[0] in ADD]),
+                           ('from sgx import ', [p for p in parts if p.split()[0] in mods and p.split()[0] not in ADD])):
+            if names:
+                lines.append('%s%s%s' % (m.group('ind'), pre, ', '.join(names)))
+        lines[-1] += m.group('tail')
+        return '\n'.join(lines)
+
+    done = {}
+    for name in ADD:
+        with open(os.path.join(eng, name + '.py'), encoding='utf-8') as f:
+            src = f.read()
+        tree = ast.parse(src)
+        names = {a.asname or a.name: a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name in mods and a.name not in ADD}
+        lost = sorted(set(names.values()) - have)
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and names.get(n.value.id) in have \
+                    and not hasattr(importlib.import_module('sgx.' + names[n.value.id]), n.attr):
+                lost.append('%s.%s' % (names[n.value.id], n.attr))
+        if lost or frm.search(src) and {m.group('mod') for m in frm.finditer(src)} & mods or dyn.search(src):
+            raise SystemExit('%s needs what engine/sgx does not have: %s' % (name, ', '.join(dict.fromkeys(lost)) or 'another kind of import'))
+        done[name] = head + one.sub(imports, src)
+        for data in re.findall(r"'(\w+)\.json'", src):
+            try:
+                with open(os.path.join(eng, data + '.json'), encoding='utf-8') as f:
+                    done[data] = '%s# The values of its %s.json.\nDATA = %s\n' % (head, data, pprint.pformat(json.load(f), width=150, compact=True, sort_dicts=False))
+            except OSError:
+                raise SystemExit('%s reads %s.json, which the checkout does not have' % (name, data))
+    if os.path.isdir(pkg):
+        shutil.rmtree(pkg)
+    os.makedirs(pkg)
+    for name, text in done.items():
+        with open(os.path.join(pkg, name + '.py'), 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+    with open(os.path.join(pkg, '__init__.py'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('"""Some of Save Garage\'s modules (by NotHGM, GPL-3.0; see SOURCE.txt and NOTICE-SaveGarage) of a newer version\n'
+                'than engine/sgx, which they use for the rest."""\n')
+    with open(os.path.join(pkg, 'SOURCE.txt'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write('Save Garage by NotHGM, https://github.com/NotHGM/save-garage, GPL-3.0 with the additional terms in\n'
+                'NOTICE-SaveGarage. Commit: %s\nCopied by tools/vendor_savegarage.py --beside: %s.\n'
+                'Their imports of each other were made relative, those of other Save Garage modules point to engine/sgx; nothing\n'
+                'else changed. A data file of his (.json) is a module here, with the same values.\n' % (commit, ', '.join(n + '.py' for n in sorted(done))))
+    code = 'import sys\nsys.path.insert(0, sys.argv[1])\nimport importlib\nfor m in sys.argv[3:]:\n    importlib.import_module(sys.argv[2] + "." + m)\n'
+    bad = subprocess.run([sys.executable, '-I', '-B', '-c', code, os.path.join(here, '..', 'engine'), BESIDE] + sorted(done), capture_output=True, text=True)
+    if bad.returncode:
+        raise SystemExit('these copied modules do not import:\n%s' % bad.stderr[-2000:])
+    print('copied %d modules into %s (each one imports)' % (len(done), os.path.normpath(pkg)))
+
+
 HEADER = ('# Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,\n'
           '# https://github.com/NotHGM/save-garage), %s. Copied unchanged into Astra XO\'s engine/sgx by\n'
           '# tools/vendor_savegarage.py: only its imports of other Save Garage modules were made relative.\n') % commit[:12]
@@ -77,6 +160,10 @@ def fix_import(m):
     return '\n'.join(lines)
 
 
+if BESIDE:
+    sys.dont_write_bytecode = True
+    beside()
+    sys.exit()
 kept = []                                 # SOURCE.txt's lines on our own ports outside engine/sgx: they stay
 if ADD:
     have = {f[:-3] for f in os.listdir(out) if f.endswith('.py')}

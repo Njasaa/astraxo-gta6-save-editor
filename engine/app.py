@@ -82,7 +82,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.2.2'
+VERSION = '1.2.3'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -2271,6 +2271,8 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
         if isinstance(x, dict) and x.get('what') == 'named' and neon_outfits is not None:
             for line in neon_outfits.named_say(x).split('\n'):   # 2026-12-12: a line per outfit let in with Add anyway
                 log(line)
+        if isinstance(x, dict) and x.get('what') == 'characters' and x.get('lost'):     # 2026-12-14: said, never silent
+            log('Characters (Trial): the hairstyle bought for %s could not be put back. The barber has it.' % x['who'].capitalize())
     with LOCK:
         if skipped:
             slot['skipped'] = skipped
@@ -2298,7 +2300,9 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
             own_looks.keep(DATA / 'own_looks', slot.get('account'), slot['file'], own)
         except OSError as e:             # no way back kept, so no look: the last prepared save stays as it was
             raise Fail('look_not_kept', type(e).__name__)
-        log('Characters (Trial): the own look of %s is kept on this PC' % ' and '.join(own_looks.characters.NAME[i] for i, _ in own))
+        who = [own_looks.characters.NAME[i] for i, x in own if 'records' in x]
+        if who:
+            log('Characters (Trial): the own look of %s is kept on this PC' % ' and '.join(who))
     # the History names each part once, in the order it was applied (2026-12-11: the Completion picks first)
     _import_slot(slot, data, ([{'kind': 'swap', 'from': 0, 'to': 1}] if slot.get('base') else [])
                  + ([{'kind': 'completion', 'from': 0, 'to': cp_n}] if cp_n else []) + done
@@ -3031,19 +3035,25 @@ def _oe_guard(OE, b, oe):
 # with a look on without its clothes wears three costume pieces of her own there, one of them a piece the PS5 drops). A
 # character without such a look, and a build without the modules that read looks (no rows from money.playas_items and
 # npc_look_items), are checked exactly as before.
-_OE_LOOKS_ON = {}                        # save bytes -> _oe_looks_on's answer, the last few (the page checks one save often)
+_OE_LOOKS_ON = {}                        # save bytes -> _oe_looks_now's answer, the last few (the page checks one save often)
 
 
 def _oe_looks_on(b):
-    """frozenset of the characters (0 Lucia, 1 Jason) of save b that have another character's look on, by money.patch's
-    own rule (look_on: a look row that says 1, or a look that is not the own one; 'mixed' counts). Empty without those rows."""
+    """frozenset of the characters (0 Lucia, 1 Jason) of save b that have another character's look on (_oe_looks_now)."""
+    return frozenset(_oe_looks_now(b))
+
+
+def _oe_looks_now(b):
+    """{character: the look that is on ('mixed' counts)} of save b, by money.patch's own rule (look_on: a look row that says
+    1, or a look that is not the own one). Empty without those rows."""
     memo = isinstance(b, bytes)
     hit = _OE_LOOKS_ON.get(b) if memo else None
     if hit is not None:
         return hit
     rows = money.playas_items(b) + money.npc_look_items(b)
-    on = frozenset(x['inv'] for x in rows if x.get('kind') == 'playas' and x.get('value') == 1
-                   or x.get('kind') == 'characters' and x.get('now') not in (None, 'own'))
+    on = {x['inv']: x['now'] if x['kind'] == 'characters' else 'mandy'               # (the Characters rows come last)
+          for x in rows if x.get('kind') == 'playas' and x.get('value') == 1
+          or x.get('kind') == 'characters' and x.get('now') not in (None, 'own')}
     if memo:
         if len(_OE_LOOKS_ON) >= 4:
             _OE_LOOKS_ON.clear()
@@ -3064,30 +3074,27 @@ def _oe_look_records():
 _OE_LOOK_KITS = {}
 
 
-def _oe_look_kits(who):
-    """The kits that only another character's look puts on character who ('lucia' | 'jason'), ints: the face, hair and
+def _oe_look_kits(who, now=None):
+    """(now: the look that is on; its own pieces count also where own looks have them too: characters.look_kits.) The kits that only another character's look puts on character who ('lucia' | 'jason'), ints: the face, hair and
     body kits the look writer counts as a look's (its _MARKS: not the start look's, not what a barber or a salon
     sells) and every look's clothes (Save Garage's looks: their outfit and worn record; the older module's: its three
     records), less the start look's kits. None when those modules are not there as known: then every kit of the look's
     records that she cannot own counts (the stricter rule)."""
-    if who not in _OE_LOOK_KITS:
+    if (who, now) not in _OE_LOOK_KITS:
         try:
             import characters
             import play_as_looks
-            from sgx import charlooks as CL
+            from sgx161 import charlooks as CL
             inv = characters.WHO.index(who)
             start = {k for g in CL.GROUPS for k in CL.OWN_LOOK[who][g]}
-            kits = {int(x, 16) for x in characters._MARKS[inv]}
-            for p in CL.PRESETS.values():
-                if p['who'] == who and p['id'] != 'own':
-                    kits |= {int(k, 16) for part in ('outfit', 'worn') for k, _ in p.get(part, ()) if k not in start}
+            kits = set(characters.look_kits(inv, now))
             for x in play_as_looks.LOOKS:
                 if x['who'] == inv:
                     kits |= {k for part in ('base', 'both', 'worn') for k in x[part] if '%08x' % k not in start}
-            _OE_LOOK_KITS[who] = frozenset(kits)
+            _OE_LOOK_KITS[who, now] = frozenset(kits)
         except Exception:                # noqa: BLE001 - missing, or not laid out as known: the stricter rule
-            _OE_LOOK_KITS[who] = None
-    return _OE_LOOK_KITS[who]
+            _OE_LOOK_KITS[who, now] = None
+    return _OE_LOOK_KITS[who, now]
 
 
 def _oe_without(OE, t, who, recs, drop):
@@ -3108,7 +3115,7 @@ def _oe_look(OE, b, plan, allowed):
     dressed = [who for who, (slots, _ack, _unt) in plan.items() if any(kits for kits, _label, _flag in slots.values())]
     if not dressed:
         return
-    on = _oe_looks_on(b)
+    on = _oe_looks_now(b)
     who_on = [who for who in dressed if OE.WHO.index(who) in on]
     if not who_on:
         return
@@ -3123,7 +3130,7 @@ def _oe_look(OE, b, plan, allowed):
             s = featurelib.Save(b)
             t, inv = s.text(OE.SEC), s.text(sgmoney.SEC_INV)
             ev = OE._Evidence(t, inv, who)                   # the proof OE.check and OE.apply take
-            only = _oe_look_kits(who)
+            only = _oe_look_kits(who, on[OE.WHO.index(who)])
             look = {g for si, (kits, _label, _flag) in ev.recs.items() if si in recs for g, _ in kits
                     if not ev.ownable(g) and (only is None or g in only)}
             new = {g for kits, _label, _flag in slots.values() for g, _ in kits}
@@ -6985,18 +6992,30 @@ def _slot_title(d):
     return _TITLES[d]
 
 
+_CH_LOOKS = {}
+
+
+def characters_looks():
+    """POST /api/characters_looks: {'key', 'looks': characters.looks(), each with 'pic' (its picture in ui/, when this build has
+    the file)}. 2026-12-14: about 1,300 looks, some 150 KB, so the page asks for them once and the state has only the key."""
+    if not _CH_LOOKS:
+        looks = []
+        for lk in own_looks.characters.looks() if own_looks is not None else []:
+            pic = 'playas-mandy.webp' if lk['id'] == 'mandy' else 'characters/%s.webp' % lk['id']     # the owner's own photo: Mandy
+            looks.append(dict(lk, pic=pic if (UI / pic).is_file() else None))
+        _CH_LOOKS.update(looks=looks, key=hashlib.sha256(json.dumps(looks, sort_keys=True).encode()).hexdigest()[:16])
+    return _CH_LOOKS
+
+
 def _characters_view(slots):
-    """state.characters, the Characters category (2026-12-11 Trial; only where money_policy has it on): {'looks':
-    characters.looks(), each with 'pic' (its picture in ui/, when this build has the file), 'kept': {slot file: [Lucia's,
-    Jason's]}} with {'at', 'slot', 'here' (it is this slot's own), 'same' (the save has that very look on now)} of the own
+    """state.characters, the Characters category (2026-12-11 Trial; only where money_policy has it on): {'key':
+    characters_looks()'s (the page asks for the looks when it has not got the ones of this key), 'marks': {slot file: [Lucia's,
+    Jason's]}: True where the save has no copy but the tattoos and the like from before Niko Bellic's look are kept
+    (own_looks.left), 'kept': {slot file: [Lucia's, Jason's]}} with {'at', 'slot', 'here' (it is this slot's own), 'same' (the save has that very look on now)} of the own
     look kept on this PC for this save (own_looks.find), or None. Told here and not in the rows: the page drops its picks when
     a save's rows change, and a Prepare keeps a new copy. The copy itself stays here, and so do the two values of the rows
     that find it, 'game' and 'own': they go out of `slots`, which is public_state's own copy."""
-    looks = []
-    for lk in own_looks.characters.looks():
-        pic = 'playas-mandy.webp' if lk['id'] == 'mandy' else 'characters/%s.webp' % lk['id']     # the owner's own photo: Mandy
-        looks.append(dict(lk, pic=pic if (UI / pic).is_file() else None))
-    kept = {}
+    kept, marks = {}, {}
     for sl in slots:
         for it in sl['items']:
             if it.get('kind') == 'characters':                       # two rows or none, Lucia's first (money.npc_look_items)
@@ -7004,7 +7023,9 @@ def _characters_view(slots):
                 k = own_looks.find(DATA / 'own_looks', sl.get('account'), sl['file'], it['inv'], game)
                 kept.setdefault(sl['file'], []).append({'at': k['at'], 'slot': k['slot'], 'here': k['here'],
                                                         'same': k['here'] and k['mark'] == mark} if k else None)
-    return {'looks': looks, 'kept': kept}
+                more = own_looks.left(DATA / 'own_looks', sl.get('account'), sl['file'], it['inv'], game) if game and not k else {}
+                marks.setdefault(sl['file'], []).append('records' in more)
+    return {'key': characters_looks()['key'], 'kept': kept, 'marks': marks}
 
 
 def public_state():
@@ -7495,6 +7516,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, share_apply(body.get('slot'), body.get('who'), body.get('outfit'), body.get('text'), body.get('pick')))
             if path == '/api/share_car_code':    # 0.8.9 Trial: a car of the open save as an SGV1 code
                 return self._send(200, share_car_code(body.get('slot'), body.get('key')))
+            if path == '/api/characters_looks':  # 2026-12-14 Trial: the looks of the Characters category, asked for once
+                return self._send(200, characters_looks() if money_policy(policy_now()).get('characters') else {'key': '', 'looks': []})
             if path == '/api/share_picks':       # 0.8.9 Trial: the ready shared builds
                 return self._send(200, share_picks())
             if path == '/api/share_parts_fit':   # 2026-12-11 Trial: a car parts code (SGP) on the cars of the open save
@@ -7645,6 +7668,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.2.3': [   # 2026-12-14, the owner about Save Garage 1.61.0's characters: "Yes, add them"
+        ('New', 'Characters (Trial): 1,246 looks, like Niko Bellic and Nicole, with a search. With Save Garage by NotHGM.'),
+        ('Improved', 'Characters (Trial): many looks did not show in the game. They are now saved another way: pick yours again.')],
     '1.2.2': [   # 2026-12-14, the owner about pull requests 11 and 12 by lm3dptfy: "my firend pull request implement them"
         ('New', 'Hair editor (Trial): pick hair, beards, brows and lashes by name, with pictures. Also looks no barber sells. By lm3dptfy.')],
     '1.2.1': [   # 2026-12-14: in the built program 1.2.0's Car Editor could not read its parts ("catalog_missing")

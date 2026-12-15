@@ -172,8 +172,11 @@ NEW_MODULES = {
     # it off again, with its own checks; own_looks.py keeps the own look in the app's data folder first. Their own tests:
     # engine/test_characters.py
     # 2026-12-12 (da765aa): only the name of Briana's look changed, to the owner's "Lucia Big Booty" (one line of _TABLE)
-    'characters.py': 'dbf4b50fb3a46c0c91d34fdb966557e4a344affd484da48e4cc6839870dbcedc',
-    'own_looks.py': 'd7fb8643e7162176d78932d6446fc7ec43711c3d5ba5996d9d46d2719d52c903',
+    # 2026-12-14 (Trial, the owner: "Yes, add them"): Save Garage 1.61.0's looks (engine/sgx161: 1,246, Niko too), written his new way;
+    # the hairstyle row and what Niko changes go back too; a look an older version wrote says "again". own_looks.py also keeps what
+    # such a save loses ('left'). Two reviews, each finding fixed and tested on real saves
+    'characters.py': '99cf74fcc992f3eb03be5487241a875e07d5f38b2abcc51e471145ebf0fa8439',
+    'own_looks.py': '5f12aa10866491367a4f06ec7cedf5a0a08c9e564aab725c417a34de10e0758d',
     # 2026-12-12: without Astra XO's token only programs of the user who runs the editor may use its page (another user
     # account's programs get 403 other_user), and its GarlicSaves relay. Its own tests: engine/test_same_user.py
     'same_user.py': '271b06f5d73abccfce5b92810d2c442eb36c8d052d96062011fb53358e05b4ae',

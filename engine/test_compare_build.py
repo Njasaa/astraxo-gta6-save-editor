@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix='gse-cb-') as tmp:
 
 # ---- 2 the compare part, on hand-made archive names ----
 def src_of(name):
-    return (cb.package_modules(ENG).get(name) if '.' in name or name in ('sgx', 'contrib') else None) or os.path.join(ENG, name + '.py')
+    return cb.package_modules(ENG).get(name) or os.path.join(ENG, name + '.py')          # a package (sgx, sgx161, contrib) or a module
 
 
 def run(names, stale=()):

@@ -50,7 +50,7 @@ $kindBytes = @{ owner = [Text.Encoding]::ASCII.GetBytes("OWNER_BUILD = True`nAST
 # The free edition has no Astra XO account: these engine modules are left out of its snapshot (and of the GitHub source).
 $freeLeftOut = @('axo_limits.py', 'members.py', 'claude_lab.py')   # 0.7.1: community.py ships (Community saves with their own optional sign-in)
 # "Play as Mandy" (2026-12-10 Trial) and the Characters category (2026-12-11 Trial: be Mandy, Vicki and the others;
-# engine\characters.py, own_looks.py, play_as.py, play_as_looks.py, Save Garage 1.57.0's character looks in engine\sgx,
+# engine\characters.py, own_looks.py, play_as.py, play_as_looks.py, Save Garage's character looks in engine\sgx and sgx161,
 # the page file ui\characters.js and its pictures) were left out of every snapshot but the owner's. Since 1.0.5
 # (2026-12-12, the owner: "Yes, open it") every build has all of them, and so has the GitHub source. The "Play as Mandy"
 # card stays in the owner's build only: engine\app.py money_policy keeps it off in every other build (its modules ship:

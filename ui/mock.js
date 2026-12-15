@@ -40,14 +40,24 @@ window.SaveDemo = (() => {
   const CH_LOOKS = [['mandy|Mandy|ps5|','vicki|Vicki|saves|','sexyy_red|Sexyy Red|saves|','valentina|Valentina|saves|','andrea|Andrea||','andy|Andy||','annabelle|Annabelle||','bailey|Bailey||','briana|Briana||','celine|Celine||','jaylah|Jaylah||','story_face_36|Story face 36||face'],
     ['andres|Andrés||','billy|Billy||','bledar|Bledar||','bush|Bush||','cal|Cal||','castro|Castro||','cesar|César||','chester|Chester||','danny|Danny||','dj_tipdollaz|DJ TipDollaz||','donnie|Donnie||','dook|Dook||','doug|Doug||','drequan|Dre’Quan||','dwnply|DWNPLY||','elonzo|Elonzo||','erjon|Erjon||','gustavo|Gustavo||','halifax|Halifax||','older_jason|Older Jason||','story_face_35|Story face 35||face']];
   function charactersDemo(s) {
-    if (typeof location !== 'object' || !/[?&]ch=1(&|$)/.test(location.search || '')) return s;
+    if (typeof location !== 'object' || !/[?&]ch=[12](&|$)/.test(location.search || '')) return s;
     const one = 'sdimg_SAVEDATASARC0001', two = 'sdimg_SAVEDATASARC0002', copy = {at:1795332060,slot:two}, kept = {};
     for (const x of s.slots || []) {
       const row = (inv, now, clothes, problem = null) => ({src:'characters',inv,idx:0,kind:'characters',name:'Look of ' + ['Lucia','Jason'][inv],value:0,max:1,now,clothes,problem});
       x.items.push(...(x.file === two ? [row(0,'mandy',true), row(1,'mixed',false)] : [row(0,'own',false), x.file === one ? row(1,'own',false) : row(1,null,false,'layout')]));
       kept[x.file] = [{...copy,here:x.file === two,same:false}, null];
     }
-    s.characters = {looks:CH_LOOKS.flatMap((list, inv)=>list.map(l=>{ const [id, name, seen, part] = l.split('|'); return {id,inv,name,seen,clothes:!part,body:!part,pic:id === 'mandy' ? 'playas-mandy.webp' : null}; })),kept};
+    s.characters = {looks:CH_LOOKS.flatMap((list, inv)=>list.map(l=>{ const [id, name, seen, part] = l.split('|'); return {id,inv,name,seen,clothes:!part,body:!part,pic:id === 'mandy' ? 'playas-mandy.webp' : null}; })),kept,marks:Object.fromEntries(Object.keys(kept).map(f=>[f,[false,false]]))};
+    // 2026-12-14 the long list: ?mock=1&ch=2 also has Niko (whole), looks with clothes nobody has tried, and 300 street people each
+    if (/[?&]ch=2(&|$)/.test(location.search || '')) {
+      const add = (inv, id, name, seen, more = {}) => ({id,inv,name,seen,clothes:false,body:true,kind:'story',pic:null,...more}), L = s.characters.looks;
+      for (const l of L) { l.kind = 'story'; if (!l.seen && l.clothes) l.try = true; }
+      Object.assign(L.find(l=>l.id === 'andrea'), {seen:'players'}); Object.assign(L.find(l=>l.id === 'cal'), {seen:'part'});
+      L.push(add(1, 'hitman', 'Niko Bellic', 'players', {clothes:true,whole:true}), add(1, 'freddie', 'Freddie', '', {clothes:true,try:true,aka:'Freddie Gibbs'}));
+      for (const inv of [0, 1]) for (let i = 1; i <= 300; i++) L.push(add(inv, `g_x_${inv}_${i}`, `${['Bar Staff','Beach','Golfer','Office Worker','Tourist'][i % 5]}${i > 5 ? ' ' + Math.ceil(i / 5) : ''}`, i === 7 ? 'one' : '', {body:false,kind:'people'}));
+      const rank = ['ps5','saves','players','one','part','']; L.sort((a, b)=>rank.indexOf(a.seen) - rank.indexOf(b.seen));
+      s.slots.find(x=>x.file === two).items.filter(i=>i.kind === 'characters').forEach(r=>Object.assign(r, r.inv ? {} : {now:'celine',clothes:false,again:true}));
+    }
     return s;
   }
   // 2026-12-11 the Money page (ui/money-page.js) with other money in the first save: ?mock=1&money=fine, stuck, zero or few
