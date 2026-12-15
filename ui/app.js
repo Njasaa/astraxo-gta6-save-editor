@@ -3190,7 +3190,7 @@
       const rb = rp ? `${rpStrip(rp)}<button type="button" class="rp-btn on" data-action="rpUndo" data-g="${esc(rp)}">${icon('swap')}<span>Undo replace</span></button>`
         : !owned && !on && !other && left <= 0 && replOn() && replSpots().length ? `<button type="button" class="rp-btn" data-action="rpOpen" data-way="garage" data-key="${esc(key)}">${icon('swap')}<span>Replace a car</span></button>` : '';
       return `<div class="pic-tile${on ? ' on' : ''}${owned ? ' owned' : ''}${dis && !owned && !on && !rb ? ' off' : ''}"${other ? ` title="${esc(tv('vehOtherWay',{way:t('vehPhone')}))}"` : ''}>${picBox('v', garageInfo(c) || {}, id, tag + (rp ? `<span class="tag trial">${esc(t('trialTag'))}</span>` : ''))}<label class="pic-main">${box(id)}<span class="pic-text"><span class="pic-name">${esc(name)}</span><small>${esc(gcGroup(c))}</small></span></label>${rb}</div>`; };
-    const note = free ? tv('gcFree',{n:left,free}) : t('gcNoFree');
+    const note = (free ? tv('gcFree',{n:left,free}) : t('gcNoFree')) + ' ' + t('gcKeep');   // 2026-12-15: money.KEEP_FREE, the Scooter Bros ride crash
     const groups = ['All', ...GARAGE_GROUPS.map(g=>g[0]).filter(g=>cars.some(c=>(c.cls || 'Cars') === g))];
     if (!groups.includes(carUi.cls)) carUi.cls = 'All';
     const shown = carsShown(cars);

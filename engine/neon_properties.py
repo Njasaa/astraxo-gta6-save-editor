@@ -108,6 +108,11 @@ def read(b):
     for g in gs:
         if g['id'] == '%08x' % SOUTHSIDE and not g['owned'] and _mission_first(b):
             g.update(wait=True, get='Do the 1010 mission first: Completion, Missed events')
+        if int(g['id'], 16) in money.GARAGE_NOT_IN_GAME:       # 1.2.5, Save Garage 1.62.0: no garage in the game
+            g.update(notInGame=True, get=('Not a garage in the game: its cars do not show on the map or in Scooter Bros. '
+                                          'Move them to another garage.') if g['owned'] else 'Not a garage in the game, so it is not offered.')
+            if not g['owned']:
+                g['wait'] = True
     return {'state': 'ok', 'owned': sum(g['owned'] for g in gs), 'garages': gs}
 
 
@@ -144,7 +149,7 @@ def _write_row(txt, guid, parent_idx, item, slot):
 
 def apply(b, ids):
     """ids: property ids (int or 8 hex) to give; owned ones are skipped. -> (new bytes, log). Raises
-    PropertyError('unknown' | 'layout' | 'mission_first' | 'verify_failed'), writing nothing."""
+    PropertyError('unknown' | 'not_in_game' | 'layout' | 'mission_first' | 'verify_failed'), writing nothing."""
     want = []
     for x in ids:
         k = int(x, 16) if isinstance(x, str) else x
@@ -155,6 +160,8 @@ def apply(b, ids):
     ents, secs, gaps, head, tail, i_inv, invs, inv, storage_guid = _ctx(b)
     have = _owned(inv)
     give = [k for k in want if k not in have]
+    if any(k in money.GARAGE_NOT_IN_GAME for k in give):     # 1.2.5: no garage in the game (Save Garage 1.62.0); owned: skipped
+        raise PropertyError('not_in_game')
     if not give:
         return b, []
     if SOUTHSIDE in give and _mission_first(b):

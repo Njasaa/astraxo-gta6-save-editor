@@ -681,7 +681,12 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None):
         elif cmd == 0x94:
             response_body = b""
             result = 0
-        elif cmd in (0xB0, 0xB1, 0xB3, 0xB4):
+        elif cmd == 0xB4:
+            # a console setting asked for on the control connection (Console Settings ticked): no answer at all, and this
+            # transfer ends (refuse_console_settings ends the data connection, main() closes this one)
+            refuse_console_settings("control", cmd, sub, body)
+            break
+        elif cmd in (0xB0, 0xB1, 0xB3):
             response_body = b""
             result = 0
         else:
@@ -704,6 +709,33 @@ def serve_command(sock, oracle_host, oracle_port, prepare_ipv6=None):
         if cmd not in (0x91, 0x93, 0xA1, 0xB3):
             break
     COMMAND_STATE["active"] = False
+
+
+# Console Settings (1.2.5; ported from Save Garage 1.61.0 by NotHGM, GitHub issue #436 "PS5 Bricked"): a PS5 whose player
+# ticks Console Settings in Data Transfer, not only User data, asks the source for the console's own settings with 0xB4
+# (a "GRP5" registry read: key, size), one request per setting, after the last save file. Until 1.2.4 the source answered
+# every one with zeros (1 for key 0x02020000), values the PS5 then took as its own: video output and no game sound followed.
+# This source has no console settings to give and never makes any up: the first 0xB4, on the data or the control
+# connection, gets no answer at all. It says so ("[refused] {...}": the engine stops the upload with console_settings),
+# then ends this transfer: the connection it came on is closed, and so is the other one, so the PS5 stops before any
+# setting reaches it. The open data connection's socket is COMMAND_STATE["data_sock"] (serve_data sets it).
+def refuse_console_settings(channel, cmd, sub, body, files=0):
+    """The PS5 asked for a console setting (cmd on the `channel` connection, "data" or "control"): say so, with the
+    setting's key when the request carries one, and end the other connection. The caller sends nothing and closes its own.
+    `files`: the save files this data connection had sent before."""
+    key = struct.unpack_from("<I", body)[0] if len(body) >= 4 else None
+    event = {"issue": "console_settings", "channel": channel, "cmd": f"{cmd:#04x}", "files": int(files)}
+    print("[refused] " + json.dumps(event), flush=True)
+    print(f"[compat] the PS5 asked for a console setting (cmd={cmd:#04x} sub={sub}"
+          f"{'' if key is None else f' key={key:#x}'} on the {channel} connection): Console Settings is ticked in Data "
+          "Transfer. The editor never sends console settings, so it sent nothing for it and ends this transfer", flush=True)
+    other = COMMAND_STATE.get("data_sock") if channel == "control" else (
+        COMMAND_STATE.get("sock") if COMMAND_STATE.get("active") else None)
+    if other is not None:
+        try:
+            other.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
 
 
 def data_server(listener, oracle_host, oracle_port):
@@ -730,6 +762,8 @@ def serve_data(client, oracle_host, oracle_port):
     print(f"[data] completion: {completion.hex()}", flush=True)
     sequence = 1
     send_sequence = 0
+    COMMAND_STATE["data_sock"] = client     # for refuse_console_settings (a 0xB4 on the control connection ends this one)
+    files_sent = 0                          # save files (0xB2 type 2) this data connection sent
     while True:
         try:
             header = recv_record(client, recv_key, recv_nonce, sequence)
@@ -777,6 +811,8 @@ def serve_data(client, oracle_host, oracle_port):
                 send_sequence = send_save_chunks(
                     client, send_key, send_nonce, send_sequence, file_type, file_id
                 )
+                if file_type == 2:
+                    files_sent += 1
         elif cmd == 0x92:
             response = struct.pack("<BBHIQ", cmd, sub, version, 0, len(body))
             send_record(client, send_key, send_nonce, send_sequence, response)
@@ -786,18 +822,10 @@ def serve_data(client, oracle_host, oracle_port):
                 send_sequence += 1
             break
         elif cmd == 0xB4:
-            key = struct.unpack_from("<I", body)[0]
-            value_size = struct.unpack_from("<Q", body, 8)[0]
-            value = struct.pack("<I", 1) if key == 0x02020000 else bytes(value_size)
-            print(f"[data] GRP5 key={key:#x} size={value_size}", flush=True)
-            response = struct.pack("<BBHIQ", cmd, sub, version, 0, 0)
-            send_record(client, send_key, send_nonce, send_sequence, response)
-            send_sequence += 1
-            descriptor = struct.pack("<I", 0x35505247) + body[:4] + struct.pack("<Q", body[4]) + body[8:16]
-            send_record(client, send_key, send_nonce, send_sequence, descriptor)
-            send_sequence += 1
-            send_record(client, send_key, send_nonce, send_sequence, value)
-            send_sequence += 1
+            # a console setting (Console Settings ticked): no answer, no value, and this transfer ends (see
+            # refuse_console_settings). Never zeros: the PS5 took them as its own video and sound settings (#436)
+            refuse_console_settings("data", cmd, sub, body, files_sent)
+            break
         elif cmd == 0xB5:
             value = user_registry_value(body)
             response = struct.pack("<BBHIQ", cmd, sub, version, 0, 0)

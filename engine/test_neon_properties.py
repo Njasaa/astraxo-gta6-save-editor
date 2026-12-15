@@ -53,14 +53,27 @@ for p, b in saves():
         continue
     check(len(r['garages']) == len(P.GARAGES), 'every garage listed', p)
     wait = [g['id'] for g in r['garages'] if g.get('wait')]          # 2026-12-14: the 1010 garage waits for its mission
-    check(wait in ([], ['6a1e2fa5']) and not any(g['owned'] for g in r['garages'] if g.get('wait')), 'only the 1010 garage waits', p)
-    if wait:
+    ocean = [g for g in r['garages'] if g['id'] == '1d285cdb']        # 1.2.5: no garage in the game (Save Garage 1.62.0)
+    check(len(ocean) == 1 and ocean[0].get('notInGame') is True and bool(ocean[0].get('wait')) == (not ocean[0]['owned'])
+          and not any(g.get('notInGame') for g in r['garages'] if g['id'] != '1d285cdb'),
+          'the Ocean Beach Garage is marked not in the game, and waits while not owned', p)
+    w1010 = [x for x in wait if x != '1d285cdb']
+    check(w1010 in ([], ['6a1e2fa5']) and not any(g['owned'] for g in r['garages'] if g.get('wait')), 'only the 1010 garage (and Ocean Beach) wait', p)
+    if w1010:
         waited += 1
         try:
-            P.apply(b, wait)
+            P.apply(b, w1010)
             check(False, 'the 1010 garage without its mission is refused', p)
         except P.PropertyError as e:
             check(str(e) == 'mission_first', 'the 1010 garage without its mission is refused', p)
+    if not ocean[0]['owned']:
+        try:
+            P.apply(b, ['1d285cdb'])
+            check(False, 'the Ocean Beach Garage is refused', p)
+        except P.PropertyError as e:
+            check(str(e) == 'not_in_game', 'the Ocean Beach Garage is refused', p)
+    else:
+        check(P.apply(b, ['1d285cdb']) == (b, []), 'an owned Ocean Beach Garage is skipped, nothing written', p)
     give = [g['id'] for g in r['garages'] if not g.get('wait')]
     lack = [g['id'] for g in r['garages'] if not g['owned'] and not g.get('wait')]
     if not lack:
@@ -111,7 +124,8 @@ for p, b in saves():
     gave += 1
     if patched < 3:
         rows = [i for i in money.scan(b)['items'] if i['kind'] == 'properties']
-        check(len(rows) == 1 and rows[0]['value'] == r['owned'] and rows[0]['max'] == len(P.GARAGES), 'scan offers the row', p)
+        check(len(rows) == 1 and rows[0]['value'] == r['owned'] and rows[0]['max'] == len(P.GARAGES) - (0 if ocean[0]['owned'] else 1),
+              'scan offers the row (its max: the garages of the game, and Ocean Beach only when owned)', p)
         o2, l2 = money.patch(b, [dict(rows[0], newValue=len(P.GARAGES) - len(wait), ids=lack)])
         check(o2 == out and l2[-1]['what'] == 'properties' and l2[-1]['trial'] is True, 'patch writes the same save', p)
         one = lack[:1]

@@ -134,8 +134,16 @@ REL = load_rel_money() if REL_MONEY_PY.is_file() else None
 # are Wyman's cars) and 'waiting', and its 'max' is BASE's less exactly 'held' (collect_max_ok). A row with none held
 # is BASE's row (no such keys). 0.8.9 leaves 15 wreck shells ('heldShells') and 8 hideout watches ('heldWatches') too.
 # 1.2.4 leaves Kenton's 30 treasures and 4 Ocio pickups ('heldKenton', 1..34, only when some are held) until his missions are done.
+# 1.2.5 (2026-12-15, a player: the Scooter Bros ride crashed the game with every parking spot full): Garage copies leave
+# one spot free, so garageFree is BASE's less the story parking less exactly KEEP_FREE (never below 0). Pinned here, not read
+# from money, so a change of money.KEEP_FREE fails this test.
+KEEP_FREE = 1
+# 1.2.5 (Save Garage 1.62.0): the Ocean Beach Garage (1d285cdb) is no garage of the game. Its free spots leave garageFree
+# (ocean_free, pinned here), and the 'properties' row marks it (props_ok): notInGame, a 'get' that says so, 'wait' while it
+# is not owned (so it is never offered), and 'max' less 1 when it is not owned. Every other garage is BASE's.
+OCEAN = 0x1d285cdb
 ROUND_SCAN = {'tracker': frozenset(('name', 'value', 'cars', 'fixable', 'carNames')), 'variants': frozenset(('name', 'clothes')),
-              'wardrobe': frozenset(('max',)), 'collect': frozenset(('max', 'held', 'heldScans', 'heldShells', 'heldWatches', 'heldKenton', 'waiting'))}
+              'wardrobe': frozenset(('max',)), 'properties': frozenset(('max', 'garages')), 'collect': frozenset(('max', 'held', 'heldScans', 'heldShells', 'heldWatches', 'heldKenton', 'waiting'))}
 
 
 def collect_max_ok(x, y):
@@ -161,11 +169,34 @@ def wardrobe_new_story(nth):
                if (item & 0xffffffff) in money.STORY_GARMENTS and (item & 0xffffffff) not in REL.STORY_GARMENTS)
 
 
+WORN = {}       # 1.2.5: {nth: catalog pieces in the outfit character nth has on} of the save scan_same compares (worn_now)
+
+
+def worn_now(b):
+    """1.2.5 (Save Garage 1.58.0): All clothing leaves out the unowned clothing of the outfit a character has on. Read here
+    on its own (sgx player._active_outfit_kits, not money.worn_kits): how many of the character's catalog pieces are in it,
+    owned or not, the most the max may go down by for that."""
+    from sgx import player as sgp
+    out = {0: 0, 1: 0}
+    try:
+        e, secs = money._load(b)[:2]
+        lt = secs[money._sec(e, money.LOOKS_SEC)]
+    except Exception:
+        return out
+    for nth, who in ((0, 'lucia'), (1, 'jason')):
+        try:
+            kits = {h & 0xffffffff for h in (sgp._active_outfit_kits(lt, who) or (None, None, ()))[2] if h is not None}
+        except Exception:
+            kits = set()
+        out[nth] = sum(1 for item, _ in money.unlocks()['wardrobe'].get(str(nth), []) if item & 0xffffffff in kits)
+    return out
+
+
 def wardrobe_max_ok(x, y):
     """0.8.7: a 'wardrobe' row's max is BASE's (y) less the newly story pieces the character does not own: never more
-    than BASE's, never less than BASE's minus all of them."""
+    than BASE's, never less than BASE's minus all of them. 1.2.5: less too, at most, the pieces of the worn outfit (WORN)."""
     a, b = x.get('max'), y.get('max')
-    return type(a) is int and type(b) is int and 0 <= b - a <= wardrobe_new_story(x.get('inv'))
+    return type(a) is int and type(b) is int and 0 <= b - a <= wardrobe_new_story(x.get('inv')) + WORN.get(x.get('inv'), 0)
 
 
 # 2026-12-11 (engine/bank.py, Trial: money that shops can spend; its own tests: engine/test_bank.py) changed the money rows
@@ -250,6 +281,43 @@ def car_row_gone(x):
     return x.get('src') == x.get('kind') == 'car' and x.get('model') in CAR_ROWS_GONE
 
 
+def ocean_free(b):
+    """The free spots of the Ocean Beach Garage's own garage rows in save b (not the story parking): 1.2.5 leaves them out."""
+    e, secs = money._load(b)[:2]
+    inv = money._invs(secs[money._sec(e, money.SEC_INV)])[0]
+    parents = money._data(inv.get(money.K_PARENTS))
+    main = money._rows(inv, money.K_MAIN)
+    amb = {r[money.K_GUID] for r in main if r[money.K_SLOT] == money.joaat('slotid_garage_container_ambient')}
+    item_of = {r[money.K_GUID]: r[money.K_ITEM] for r in main}
+    taken = {(parents[r[money.K_PARENT]], r[money.K_SLOT]) for r in money._rows(inv, money.K_CAR_LIST) if r[money.K_PARENT] < len(parents)}
+    props = money._garage_properties(inv)
+    return sum(1 for r in main if r[money.K_ITEM] in money.GARAGES and 0 <= r[money.K_PARENT] < len(parents)
+               and parents[r[money.K_PARENT]] not in amb and item_of.get(parents[r[money.K_PARENT]]) not in money.IMPOUND
+               and props.get(r[money.K_GUID]) is not None and props[r[money.K_GUID]] & 0xffffffff == OCEAN
+               for k in range(money.GARAGES[r[money.K_ITEM]]) if (r[money.K_GUID], money.joaat('slotid_vehicle_%d' % k)) not in taken)
+
+
+def props_ok(x, y):
+    """1.2.5: a 'properties' row that differs from BASE's (y) only by the Ocean Beach Garage's marks."""
+    gx, gy = x.get('garages'), y.get('garages')
+    if not isinstance(gx, list) or not isinstance(gy, list) or len(gx) != len(gy):
+        return False
+    oid, owned = '%08x' % OCEAN, None
+    for a, b in zip(gx, gy):
+        if a.get('id') != b.get('id'):
+            return False
+        if a['id'] != oid:
+            if a != b:
+                return False
+            continue
+        owned = b.get('owned')
+        extra = {'notInGame', 'get', 'wait'}       # BASE's row may have them too: BASE's money reads this tree's neon_properties
+        if any(a.get(k) != b.get(k) for k in set(a) | set(b) if k not in extra) or a.get('notInGame') is not True \
+                or 'Not a garage in the game' not in str(a.get('get')) or bool(a.get('wait')) == bool(owned):
+            return False
+    return owned is not None and type(x.get('max')) is int and x['max'] == y.get('max', -9) - (0 if owned else 1)
+
+
 def story_free(b):
     """The free spots of a safehouse's own (story) parking in save b: the spots 0.8.8's garageFree counted and 0.8.9's does
     not (money._garage_spots without its story rule). Review 2: the story parking is found here, not by money._story_parking
@@ -277,7 +345,8 @@ def scan_same(xn, xo, story=0):
             or any(xn[k] != xo[k] for k in xn if k not in ('items', 'garageFree')):
         return False
     a, b = xn.get('garageFree'), xo.get('garageFree')
-    if not (type(a) is int and type(b) is int and a == b - story) and not (a == b and not story):     # review 2: exactly
+    if not (type(a) is int and type(b) is int and a == max(0, b - story - KEEP_FREE)) \
+            and not (a is None and b is None and not story):     # review 2: exactly (1.2.5: KEEP_FREE); none on either side: no garage count
         return False
     if any(car_row_gone(x) for x in xn['items']):
         return False
@@ -306,6 +375,8 @@ def scan_same(xn, xo, story=0):
         if x.get('src') == 'wardrobe' and not wardrobe_max_ok(x, y):
             return False
         if x.get('src') == 'collect' and not collect_max_ok(x, y):
+            return False
+        if x.get('src') == 'properties' and not props_ok(x, y):
             return False
     return True
 
@@ -512,7 +583,11 @@ def t_census(saves, copies):
         so, xo = outcome(REL.scan, b) if REL else (sn, xn)      # 0.6.4: the last published scan (it reads more kinds than 0.3.1's)
         if sn != 'ok':
             scan_bad.append((h[:12], sn))
-        elif so != 'ok' or not scan_same(xn, xo, story_free(b)):
+        else:
+            WORN.clear(); WORN.update(worn_now(b))
+        if sn != 'ok':
+            pass
+        elif so != 'ok' or not scan_same(xn, xo, story_free(b) + ocean_free(b)):
             scan_differ.append((h[:12], so))
         if follows(b):
             good.append((h, s))
@@ -535,6 +610,7 @@ def t_census(saves, copies):
     # 0.8.7: the 'wardrobe' row: only its max, only down, and by no more than the newly story pieces of that character
     _w = {'src': 'wardrobe', 'kind': 'wardrobe', 'inv': 0, 'idx': 0, 'name': 'c', 'value': 5, 'max': 2000}
     _n0, _n1 = wardrobe_new_story(0), wardrobe_new_story(1)
+    WORN.clear()        # 1.2.5: the made-up rows below belong to no save: no worn outfit
     _ws = lambda new, old: scan_same({'items': [new], 'stats': 1}, {'items': [old], 'stats': 1})
     check((_n0, _n1) == (22, 20), 'P the catalog has 22 (Lucia) and 20 (Jason) wardrobe pieces that are story pieces since 0.8.7', (_n0, _n1))
     check(_ws(_w, _w) and _ws(dict(_w, max=2000 - 1), _w) and _ws(dict(_w, max=2000 - _n0), _w)
@@ -582,13 +658,15 @@ def t_census(saves, copies):
           and not scan_same({'items': [_r, dict(_g, garages=1)], 'stats': 1}, {'items': [_r, _g], 'stats': 1}),
           'P 0.8.5: a garagemove row BASE did not give may be new (one, value 0, exactly its shape); a changed one is a difference')
     _k = {'src': 'car', 'kind': 'car', 'inv': 0, 'idx': 10, 'name': 'Infernus 2', 'model': 'infernus2', 'value': 0}
-    check(scan_same({'items': [_r], 'garageFree': 3}, {'items': [_r, _k], 'garageFree': 5}, 2)
-          and not scan_same({'items': [_r], 'garageFree': 3}, {'items': [_r, _k], 'garageFree': 5}, 1)
+    check(scan_same({'items': [_r], 'garageFree': 2}, {'items': [_r, _k], 'garageFree': 5}, 2)      # 1.2.5: less KEEP_FREE too
+          and not scan_same({'items': [_r], 'garageFree': 3}, {'items': [_r, _k], 'garageFree': 5}, 2)   # 1.2.5: KEEP_FREE must go
+          and scan_same({'items': [_r], 'garageFree': 0}, {'items': [_r, _k], 'garageFree': 1}, 1)       # never below 0
+          and not scan_same({'items': [_r], 'garageFree': 2}, {'items': [_r, _k], 'garageFree': 5}, 1)
           and not scan_same({'items': [_r, _k], 'garageFree': 5}, {'items': [_r, _k], 'garageFree': 5})
           and not scan_same({'items': [_r], 'garageFree': 5}, {'items': [_r, dict(_k, model='comet7')], 'garageFree': 5})
           and not scan_same({'items': [_r], 'garageFree': 6}, {'items': [_r], 'garageFree': 5})
           and not scan_same({'items': [_r], 'garageFree': 5}, {'items': [_r], 'garageFree': 5}, 2),     # review 2: story spots must go
-          'P 0.8.9: only the two copies nothing can build may be gone (and must be), and garageFree goes down by exactly the story spots')
+          'P 0.8.9: only the two copies nothing can build may be gone (and must be), and garageFree goes down by exactly the story spots (1.2.5: and KEEP_FREE)')
     # 2026-12-11 the money rows (money_same): each on-purpose difference passes, each other one does not
     _b = {'inv': 0, 'idx': 4, 'type': 9, 'kind': 'bank', 'value': 900, 'max': 999999999}
     _bn = dict(_b, safe=500, spend=500, stuck=400, tier='gold', boxes=[], wrongBoxes=1, wrongLimit=0)

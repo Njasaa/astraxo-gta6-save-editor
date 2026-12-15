@@ -1358,11 +1358,14 @@ NEXT_TRY_LINE = 'DATA_TRY["waiting"] = False'
 # engine\test_paid_by_content.py checks them against 0.3.1 (C4-C5, and G: the records send_save_chunks sends).
 PAID_DEFS = {'own_files', 'CheckedFile', 'send_save_chunks'}
 PAID_LINE = 'assets = own_files(assets)'
+# 1.2.5: Console Settings (Save Garage 1.61.0 by NotHGM, #436): a 0xB4 gets no answer and ends the transfer. serve_data's
+# 0xB4 branch and refuse_console_settings (new); engine\test_ps5pro.py C4-C5 check them against 0.3.1 line for line.
+CONSOLE_DEFS = {'serve_data', 'refuse_console_settings'}
 
 
 def t12_protocol():
     for rel, allowed in (('dt_source.py', {'Tee', 'discovery_server', 'open_data_listener', 'main'}), ('dt_pair.py', {'pair'})):
-        item = PS5PRO_DEFS | PAID_DEFS | NEXT_TRY_DEFS | {'data_server'} if rel == 'dt_source.py' else set()
+        item = PS5PRO_DEFS | PAID_DEFS | NEXT_TRY_DEFS | CONSOLE_DEFS | {'data_server'} if rel == 'dt_source.py' else set()
         old_src = (BEFORE / 'vendor' / 'poc' / rel).read_text('utf-8')
         new_src = (ROOT / 'vendor' / 'poc' / rel).read_text('utf-8')
         (do, mo), (dn, mn) = defs(old_src), defs(new_src)
@@ -1382,13 +1385,13 @@ def t12_protocol():
         check(not odd, 'T12a %s: inside them only bind options, the bind and its error handling changed%s'
               % (rel, ' (and main\'s LOCAL_PSK)' if item else ''), odd)
     proto = ['srch_response', 'advertise', 'console_info', 'recv_body', 'user_registry_value', 'cache_pairing_prefix',
-             'serve_data', 'interactive_console', 'submit_packet', 'send_command_record']
+             'interactive_console', 'submit_packet', 'send_command_record']      # serve_data: 1.2.5, test_ps5pro.py C5
     do, dn = defs((BEFORE / 'vendor' / 'poc' / 'dt_source.py').read_text('utf-8'))[0], defs((ROOT / 'vendor' / 'poc' / 'dt_source.py').read_text('utf-8'))[0]
     ssc = [x for x in difflib.ndiff(do['send_save_chunks'].splitlines(), dn['send_save_chunks'].splitlines()) if x[:2] in ('- ', '+ ')]
     sd = [x for x in difflib.ndiff(do['data_server'].splitlines(), dn['data_server'].splitlines()) if x[:2] in ('- ', '+ ')]
     check(len(sd) == 1 and sd[0].startswith('+ ') and sd[0][2:].strip().startswith(NEXT_TRY_LINE), 'T12a data_server: identical but for 0.9.2\'s one line', sd)
     check(all(do[k] == dn[k] for k in proto) and len(ssc) == 1 and ssc[0].startswith('+ ') and ssc[0][2:].strip().startswith(PAID_LINE),
-          'T12a SRCH/LAUNCH4 answers, serve_data, send_save_chunks and the waits: byte-identical (serve_command and derive_session: '
+          'T12a SRCH/LAUNCH4 answers, send_save_chunks and the waits: byte-identical (serve_command and derive_session: '
           '0.3.2 ps5-pro, test_ps5pro.py; send_save_chunks but for the 0.3.2 paid-by-content line, test_paid_by_content.py)', ssc)
     tail = lambda s: s[s.index('print(f"[ddp] listening on UDP {port}"'):]
     check(tail(do['discovery_server']) == tail(dn['discovery_server']), 'T12a discovery_server after the bind (SRCH and LAUNCH4 replies): identical')

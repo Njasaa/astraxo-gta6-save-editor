@@ -279,7 +279,7 @@ def scan(b, policy=None):
         items += gang_items(ents, secs)
     extra = {}
     try:
-        items += unlock_items(_invs(inv_txt), extra)
+        items += unlock_items(_invs(inv_txt), extra, worn_kits(ents, secs))
         items += record_items(ents, secs)
     except (KeyError, IndexError, TypeError, ValueError):
         pass
@@ -388,6 +388,18 @@ def _wardrobe_owned(inv, root):
     return {r[K_ITEM] for r in _rows(inv, K_WARD_LIST) if r[K_PARENT] < len(parents) and parents[r[K_PARENT]] == root}
 
 
+# 2026-12-15 (a player on Discord, owner: "fix it"): calling a ride in the Scooter Bros app crashed the game when every
+# parking spot was filled with added cars; with some left empty it does not. Garage copies always leave this many spots of
+# Lucia's garages free (Trial: not tested on a PS5 by us). A save the game itself filled is left as it is.
+KEEP_FREE = 1
+
+
+# 1.2.5 (2026-12-15), Save Garage 1.62.0 by NotHGM: 1d285cdb (property_ocean_beach_garage) is no garage of the game. Ocean
+# Beach's garages are Thompson Court, Shore Court and Atlantic Court; cars put in its spots don't show on the map or in
+# Scooter Bros. It is never given (neon_properties) and its spots never take a car.
+GARAGE_NOT_IN_GAME = frozenset({0x1d285cdb})
+
+
 def _garage_spots(inv):
     """Free car spots, as (garage row guid, n), for every garage_0N row that is not part of an impound and belongs to a
     property, in save order."""
@@ -400,6 +412,8 @@ def _garage_spots(inv):
     for r in main:
         n = GARAGES.get(r[K_ITEM])
         if not n or r[K_GUID] in story or r[K_PARENT] >= len(parents) or item_of.get(parents[r[K_PARENT]]) in IMPOUND or props.get(r[K_GUID]) is None:
+            continue
+        if props[r[K_GUID]] & 0xffffffff in GARAGE_NOT_IN_GAME:      # 1.2.5: no garage in the game
             continue
         out += [(r[K_GUID], k) for k in range(n) if (r[K_GUID], joaat('slotid_vehicle_%d' % k)) not in taken]
     return out
@@ -670,11 +684,57 @@ LUXURY_WATCHES = frozenset((
 ))
 
 
-def _ward_want(nth, have):
-    """The catalog wardrobe pieces "All clothing" counts for character nth: every piece but the story ones and the luxury
-    watches not owned yet."""
+# 1.2.5 (2026-12-15), Save Garage 1.58.0 by NotHGM (items.py WORN NOW, worn_kits; olireed on Discord, PS5): the outfit a
+# character has on can hold a garment the character does not own yet (the story dresses Jason in an undershirt it gives
+# him later; a Hawaiian shirt is worn open over a T-shirt). "All clothing" gave such a garment a wardrobe row not marked
+# worn: the outfit says it is on, the row says it is not, a pair the game never writes. The game's wardrobe then ticks it
+# as worn and picking it takes it off. So "All clothing" leaves out a garment (Save Garage catalogue kind 'clothing',
+# exactly its rule) whose kit is among the IncludedKits of the outfit the character has on and that it does not own;
+# once the character wears something else in the game, the same add gives it. Not tested on a PS5 (nor by Save Garage).
+# Save Garage 1.57.0 by NotHGM ("Lucia's piercings kept coming back", vitherenegade): its Add everything leaves out the
+# shop's face piercings, the catalogue's piercings in the MAIN list (kind 'piercing', list 1; 28, all Lucia's). Our
+# "All clothing" writes wardrobe-list rows only, and unlocks.json holds none of those 28 (its 18 + 5 piercings are the
+# game's own wardrobe-list ones, list 4, which Save Garage keeps adding): nothing to leave out here; the test pins it.
+LOOKS_SEC = 0x9653b39d                     # Save Garage player.LOOKS: the section with the characters' outfits
+_SG_CLOTHING = []
+
+
+def _sg_clothing():
+    """The items Save Garage's catalogue (sgx/itemcatalog.py, 1.57.0; the kinds are the same in 1.58.0) calls clothing."""
+    if not _SG_CLOTHING:
+        try:
+            from sgx import itemcatalog
+            _SG_CLOTHING.append(frozenset(int(e['id'], 16) for e in itemcatalog.ITEMS if e.get('k') == 'clothing'))
+        except Exception:                  # no catalogue: nothing is left out, as before
+            _SG_CLOTHING.append(frozenset())
+    return _SG_CLOTHING[0]
+
+
+def worn_kits(ents, secs):
+    """{nth: frozenset of the KitNames of the outfit character nth has on} (Save Garage 1.58.0 items.worn_kits, through
+    its player._active_outfit_kits). A character whose outfit cannot be read gets an empty set (nothing left out)."""
+    try:
+        from sgx import player as sgp
+        lt = secs[_sec(ents, LOOKS_SEC)]
+    except Exception:
+        return {0: frozenset(), 1: frozenset()}
+    out = {}
+    for nth, who in ((0, 'lucia'), (1, 'jason')):
+        try:
+            r = sgp._active_outfit_kits(lt, who)
+        except Exception:
+            r = None
+        out[nth] = frozenset(h & 0xffffffff for h in (r[2] if r else ()) if h is not None)
+    return out
+
+
+def _ward_want(nth, have, worn=frozenset()):
+    """The catalog wardrobe pieces "All clothing" counts for character nth: every piece but the story ones, the luxury
+    watches and (1.2.5, Save Garage 1.58.0) the garments of the outfit it has on (worn: worn_kits(...)[nth]) not owned yet."""
+    clothing = _sg_clothing() if worn else frozenset()
     return [(item, slot) for item, slot in unlocks()['wardrobe'].get(str(nth), [])
-            if item in have or (item & 0xffffffff) not in STORY_GARMENTS and (item & 0xffffffff) not in LUXURY_WATCHES]
+            if item in have or (item & 0xffffffff) not in STORY_GARMENTS and (item & 0xffffffff) not in LUXURY_WATCHES
+            and not ((item & 0xffffffff) in worn and (item & 0xffffffff) in clothing)]
 
 
 # The Mud Club merch stall's stock, per character (Save Garage 1.52.0, its issue #129; Whiteshark sent the same 44 ids):
@@ -719,16 +779,16 @@ def stall_refuse(ents, secs, nth, items):
         raise SaveError('stall_locked')
 
 
-def unlock_items(invs, info):
+def unlock_items(invs, info, worn=None):
     """Edit rows: per character one wardrobe row (owned / all catalog items), one row per catalog weapon (1 = has it; idx =
     its place in _weapon_catalog) and one ammo-types row (types held / all 21); one row per catalog car (1 = Lucia already
-    has that model); info['garageFree'] = free garage spots."""
+    has that model); info['garageFree'] = free garage spots. worn: worn_kits() of the save (1.2.5), None for none."""
     cat, items = unlocks(), []
     for n, who in ((0, 'Lucia'), (1, 'Jason')):
         root = _wardrobe_root(invs[n]) if n < len(invs) else None
         if cat['wardrobe'].get(str(n)) and root is not None:
             have = _wardrobe_owned(invs[n], root)
-            want = _ward_want(n, have)
+            want = _ward_want(n, have, (worn or {}).get(n, frozenset()))
             items.append({'src': 'wardrobe', 'inv': n, 'idx': 0, 'kind': 'wardrobe', 'name': '%s’s clothing' % who,
                           'value': sum(1 for item, _ in want if item in have), 'max': len(want)})
     for n, who in ((0, 'Lucia'), (1, 'Jason')):
@@ -756,7 +816,7 @@ def unlock_items(invs, info):
     items += _gunkit_items(invs)
     if cat['cars'] and invs and _rows(invs[0], K_CAR_LIST):
         have = set(_data(invs[0][K_CAR_LIST].get(K_ITEM)))
-        info['garageFree'] = len(_garage_spots(invs[0]))
+        info['garageFree'] = max(0, len(_garage_spots(invs[0])) - KEEP_FREE)   # KEEP_FREE stay empty
         for k, c in enumerate(cat['cars']):
             if c['model'] in GARAGE_HIDDEN or _buildless(c):
                 continue                         # 0.4.0: not offered as a Garage copy (owner, 2026-12-01)
@@ -1004,8 +1064,9 @@ def wardrobe_list(b, nth):
     return out
 
 
-def _add_wardrobe(txt, nth, count, used):
-    """Give character nth the catalog's wardrobe items it does not own (`count` of them, or all), as unworn items."""
+def _add_wardrobe(txt, nth, count, used, worn=frozenset()):
+    """Give character nth the catalog's wardrobe items it does not own (`count` of them, or all), as unworn items.
+    worn (1.2.5): the kits of the outfit it has on (worn_kits), whose garments "all" leaves out (_ward_want)."""
     inv = _invs(txt)[nth]
     root = _wardrobe_root(inv)
     if root is None:
@@ -1015,7 +1076,7 @@ def _add_wardrobe(txt, nth, count, used):
     if isinstance(count, frozenset):              # picked pieces: catalog indexes chosen in the Unlocks panel
         missing = [(item, slot) for k, (item, slot) in enumerate(cat) if k in count and item not in have]
     else:
-        missing = [(item, slot) for item, slot in _ward_want(nth, have) if item not in have]   # no story clothes
+        missing = [(item, slot) for item, slot in _ward_want(nth, have, worn) if item not in have]   # no story clothes
         missing = missing if count is None else missing[:count]
     if not missing:
         return txt, 0
@@ -1123,14 +1184,14 @@ def _add_weapons(txt, nth, picks, used, gunrows=False):
     return txt, len(missing)
 
 
-def _add_cars(txt, vtxt, models, used, want=None):
+def _add_cars(txt, vtxt, models, used, want=None, keep=KEEP_FREE):
     """Park a copy of each catalog car in a free spot of Lucia's garages: its record, its row and the rows under it.
     want (2026-12-04 Garage planner): per model its chosen free spot {'to': garage row guid (text), 'k'} or None; the
     others take the free spots left, in save order (spot_taken for a chosen spot that is not free, or chosen twice)."""
     cat = {c['model']: c for c in unlocks()['cars']}
     inv = _invs(txt)[0]
     spots = _garage_spots(inv)
-    if len(models) > len(spots):
+    if len(models) > len(spots) - keep:              # keep (KEEP_FREE) spots stay empty: the Scooter Bros ride crash
         raise SaveError('garage_full')
     if want and any(w is not None for w in want):
         if len(want) != len(models):
@@ -2196,7 +2257,7 @@ def property_items(b):
     if r['state'] != 'ok':
         return []
     return [{'src': 'properties', 'inv': 0, 'idx': 0, 'kind': 'properties', 'name': 'Garages & properties',
-             'value': r['owned'], 'max': len(r['garages']), 'garages': r['garages']}]
+             'value': r['owned'], 'max': len([g for g in r['garages'] if g['owned'] or not g.get('notInGame')]), 'garages': r['garages']}]
 
 
 def upgrade_items(b):
@@ -2814,6 +2875,9 @@ def patch(b, changes, policy=None):
         if len(kept) != len(add_tune):
             log.append({'what': 'tunes_skipped', 'reason': 'car_removed', 'cars': len(add_tune) - len(kept)})
             add_tune = kept
+    # 1.2.5 review: the spots left empty are KEEP_FREE, but never more than were empty before any car went out, so a
+    # Replace on a full garage (a car out, one in) still works; only cars on top of the ones replaced need the free spot
+    keep_free = min(KEEP_FREE, len(_garage_spots(_invs(secs[i_inv])[0]))) if add_cars else KEEP_FREE
     if swap_out or swap_phone:                 # Replace: a car out, the picked one in (neon_vehicles.swap_out)
         import neon_vehicles
         if len(set(swap_out + swap_phone)) != len(swap_out + swap_phone):
@@ -2846,8 +2910,9 @@ def patch(b, changes, policy=None):
         log.append(tlog)
     if add_wardrobe or add_guns or add_ammo or add_cars or add_outfits or add_phone:
         before, used = secs[i_inv], _used_guids(_invs(secs[i_inv])) | gone   # a replaced car's guid is never reused
+        worn = worn_kits(ents, secs) if add_wardrobe else {}     # 1.2.5: as scan() counted them (Save Garage 1.58.0)
         for nth, count in add_wardrobe:
-            secs[i_inv], n = _add_wardrobe(secs[i_inv], nth, count, used)
+            secs[i_inv], n = _add_wardrobe(secs[i_inv], nth, count, used, worn.get(nth, frozenset()))
             log.append({'what': 'wardrobe', 'inv': nth, 'added': n})
         for nth, picks in sorted(add_outfits.items()):
             secs[i_inv], n = _add_outfits(secs[i_inv], nth, picks, used)
@@ -2867,7 +2932,7 @@ def patch(b, changes, policy=None):
                 neon_vehicles = None
             if neon_vehicles:
                 neon_vehicles.check_garage_picks(secs[i_inv], secs[i_veh], add_cars, add_phone)
-            secs[i_inv], secs[i_veh], placed = _add_cars(secs[i_inv], secs[i_veh], add_cars, used, add_spot)
+            secs[i_inv], secs[i_veh], placed = _add_cars(secs[i_inv], secs[i_veh], add_cars, used, add_spot, keep_free)
             log.append({'what': 'cars', 'added': placed})
         recorded = sum(1 for m in add_cars if not _buildless({c['model']: c for c in unlocks()['cars']}[m]))   # stock cars: only with a catalog build
         if add_phone:                            # after the garage copies: they count toward the 40 and as owned

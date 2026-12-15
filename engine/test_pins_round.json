@@ -676,6 +676,13 @@
      "asked_ipv6 = False",
      "tried.add(way)",
      "stage('waiting_console', hint='no_ipv6' if ways == {'ipv4'} else 'ipv6_router' if ways <= tried else 'ipv6_no_data')",
+     "elif '[refused] ' in low and '\"issue\": \"console_settings\"' in low:",
+     "# 1.2.5, Console Settings ticked on the PS5 (ported from Save Garage 1.61.0 by NotHGM, GitHub issue #436): the PS5",
+     "# asked for its console settings; dt_source sent nothing for them and ended the transfer",
+     "raise Fail('console_settings', 'The PS5 asked for its console settings, because \"Console Settings\" is ticked on '",
+     "'its Data Transfer screen. The editor never sends console settings, so it sent none '",
+     "'and stopped the transfer: the PS5\\'s settings were not changed. On the PS5, untick '",
+     "'\"Console Settings\" (tick only User data), then try again.')",
      "elif LINUX and not met and PORT_DENIED.search(line):",
      "raise Fail('port_denied', LINUX_PORTS)"
     ]
@@ -1390,12 +1397,29 @@
   "money.py": {
    "_add_cars": [
     [
+     "def _add_cars(txt, vtxt, models, used, want=None):",
+     "if len(models) > len(spots):",
      "sb = None if c.get('record') else _stock_build(model)"
     ],
     [
+     "def _add_cars(txt, vtxt, models, used, want=None, keep=KEEP_FREE):",
+     "if len(models) > len(spots) - keep:              # keep (KEEP_FREE) spots stay empty: the Scooter Bros ride crash",
      "if item & 0xffffffff in TRACKER_ROWS:        # 0.8.9: the Dubsta and Toros copies brought their donor's tracker",
      "continue                                 # along: a mod shop refuses a car with one",
      "sb = None if c.get('record') else _stock_build(model, c.get('item'))"
+    ]
+   ],
+   "_add_wardrobe": [
+    [
+     "def _add_wardrobe(txt, nth, count, used):",
+     "\"\"\"Give character nth the catalog's wardrobe items it does not own (`count` of them, or all), as unworn items.\"\"\"",
+     "missing = [(item, slot) for item, slot in _ward_want(nth, have) if item not in have]   # no story clothes"
+    ],
+    [
+     "def _add_wardrobe(txt, nth, count, used, worn=frozenset()):",
+     "\"\"\"Give character nth the catalog's wardrobe items it does not own (`count` of them, or all), as unworn items.",
+     "worn (1.2.5): the kits of the outfit it has on (worn_kits), whose garments \"all\" leaves out (_ward_want).\"\"\"",
+     "missing = [(item, slot) for item, slot in _ward_want(nth, have, worn) if item not in have]   # no story clothes"
     ]
    ],
    "_apply_collectibles": [
@@ -1452,7 +1476,9 @@
     ],
     [
      "props, story = _garage_properties(inv), _story_parking(inv)",
-     "if not n or r[K_GUID] in story or r[K_PARENT] >= len(parents) or item_of.get(parents[r[K_PARENT]]) in IMPOUND or props.get(r[K_GUID]) is None:"
+     "if not n or r[K_GUID] in story or r[K_PARENT] >= len(parents) or item_of.get(parents[r[K_PARENT]]) in IMPOUND or props.get(r[K_GUID]) is None:",
+     "continue",
+     "if props[r[K_GUID]] & 0xffffffff in GARAGE_NOT_IN_GAME:      # 1.2.5: no garage in the game"
     ]
    ],
    "_stock_build": [
@@ -1465,6 +1491,22 @@
      "def _stock_build(model, item=None):",
      "\"\"\"neon_vehicles.stock_build(model, item), or None when the catalog cannot be read.\"\"\"",
      "return neon_vehicles.stock_build(model, item)"
+    ]
+   ],
+   "_ward_want": [
+    [
+     "def _ward_want(nth, have):",
+     "\"\"\"The catalog wardrobe pieces \"All clothing\" counts for character nth: every piece but the story ones and the luxury",
+     "watches not owned yet.\"\"\"",
+     "if item in have or (item & 0xffffffff) not in STORY_GARMENTS and (item & 0xffffffff) not in LUXURY_WATCHES]"
+    ],
+    [
+     "def _ward_want(nth, have, worn=frozenset()):",
+     "\"\"\"The catalog wardrobe pieces \"All clothing\" counts for character nth: every piece but the story ones, the luxury",
+     "watches and (1.2.5, Save Garage 1.58.0) the garments of the outfit it has on (worn: worn_kits(...)[nth]) not owned yet.\"\"\"",
+     "clothing = _sg_clothing() if worn else frozenset()",
+     "if item in have or (item & 0xffffffff) not in STORY_GARMENTS and (item & 0xffffffff) not in LUXURY_WATCHES",
+     "and not ((item & 0xffffffff) in worn and (item & 0xffffffff) in clothing)]"
     ]
    ],
    "collectible_items": [
@@ -1548,6 +1590,8 @@
      "swap_phone.remove(x)",
      "swap_pairs += list(zip([new_at[j] for j in range(p0, p0 + pn) if j in new_at], sw))",
      "secs[i_vt], tlog = neon_vehicles.patch_tune(secs[i_inv], secs[i_vt], add_tune, policy)",
+     "secs[i_inv], n = _add_wardrobe(secs[i_inv], nth, count, used)",
+     "secs[i_inv], secs[i_veh], placed = _add_cars(secs[i_inv], secs[i_veh], add_cars, used, add_spot)",
      "recorded = sum(1 for m in add_cars if {c['model']: c for c in unlocks()['cars']}[m].get('record') or _stock_build(m))   # stock cars: only with a catalog build",
      "raise SaveError('upgrades_%s' % e)",
      "if add_wardrobe or any(c.get('src') == 'garment' for c in neon_changes):"
@@ -1613,7 +1657,13 @@
      "if start + j not in kp:",
      "swap_phone.remove(x)",
      "swap_pairs += [(new_at[p0 + j], x) for j, x in enumerate(sw) if p0 + j in new_at]",
+     "# 1.2.5 review: the spots left empty are KEEP_FREE, but never more than were empty before any car went out, so a",
+     "# Replace on a full garage (a car out, one in) still works; only cars on top of the ones replaced need the free spot",
+     "keep_free = min(KEEP_FREE, len(_garage_spots(_invs(secs[i_inv])[0]))) if add_cars else KEEP_FREE",
      "secs[i_inv], secs[i_vt], tlog = neon_vehicles.patch_tune(secs[i_inv], secs[i_vt], add_tune, policy, swap_phone)   # 0.8.9: a car's part rows too",
+     "worn = worn_kits(ents, secs) if add_wardrobe else {}     # 1.2.5: as scan() counted them (Save Garage 1.58.0)",
+     "secs[i_inv], n = _add_wardrobe(secs[i_inv], nth, count, used, worn.get(nth, frozenset()))",
+     "secs[i_inv], secs[i_veh], placed = _add_cars(secs[i_inv], secs[i_veh], add_cars, used, add_spot, keep_free)",
      "recorded = sum(1 for m in add_cars if not _buildless({c['model']: c for c in unlocks()['cars']}[m]))   # stock cars: only with a catalog build",
      "if swap_phone:                       # 0.8.9: these cars go out after the add: a new car may keep the plate of one",
      "policy = dict(policy or {}, leaving=tuple(swap_phone))",
@@ -1658,6 +1708,14 @@
      "log.extend(mlog)"
     ]
    ],
+   "property_items": [
+    [
+     "'value': r['owned'], 'max': len(r['garages']), 'garages': r['garages']}]"
+    ],
+    [
+     "'value': r['owned'], 'max': len([g for g in r['garages'] if g['owned'] or not g.get('notInGame')]), 'garages': r['garages']}]"
+    ]
+   ],
    "scan": [
     [
      "for n in range(n_inv):",
@@ -1670,13 +1728,15 @@
      "seen |= {c for x in boxes for c, _ in x['rows']}          # every row of a box is this account's money",
      "total = sum(x['qty'] for x in boxes)",
      "items.append({'inv': n, 'idx': rows[0], 'type': v['slot'][rows[0]], 'kind': kind, 'value': total,",
-     "'max': max(ACCOUNT_MAX, total)})              # what the game shows can be above 999,999,999"
+     "'max': max(ACCOUNT_MAX, total)})              # what the game shows can be above 999,999,999",
+     "items += unlock_items(_invs(inv_txt), extra)"
     ],
     [
      "import bank                                  # 2026-12-11: bank, Family Savings, BuckMe pending and the bed stash, with",
      "for n in range(n_inv):                       # what of it shops can spend",
      "got, seen = bank.rows(v, n)              # 'value' is every row of an account's boxes, 'max' what the game can show",
      "items += got",
+     "items += unlock_items(_invs(inv_txt), extra, worn_kits(ents, secs))",
      "if _kind_on(policy, 'playas'):               # 2026-12-10 Trial: Play as an NPC (play_as): Lucia as Mandy. Under the",
      "items += playas_items(b)                 # policy only (app.money_policy: the owner build, until he says otherwise)",
      "if _kind_on(policy, 'characters'):           # 2026-12-11 Trial: the Characters category (characters), the same rule",
@@ -1689,9 +1749,17 @@
    ],
    "unlock_items": [
     [
+     "def unlock_items(invs, info):",
+     "has that model); info['garageFree'] = free garage spots.\"\"\"",
+     "want = _ward_want(n, have)",
+     "info['garageFree'] = len(_garage_spots(invs[0]))",
      "if c['model'] in GARAGE_HIDDEN:"
     ],
     [
+     "def unlock_items(invs, info, worn=None):",
+     "has that model); info['garageFree'] = free garage spots. worn: worn_kits() of the save (1.2.5), None for none.\"\"\"",
+     "want = _ward_want(n, have, (worn or {}).get(n, frozenset()))",
+     "info['garageFree'] = max(0, len(_garage_spots(invs[0])) - KEEP_FREE)   # KEEP_FREE stay empty",
      "if c['model'] in GARAGE_HIDDEN or _buildless(c):"
     ]
    ],
@@ -1996,7 +2064,9 @@
      "PropertyError('unknown' | 'layout' | 'verify_failed'), writing nothing.\"\"\""
     ],
     [
-     "PropertyError('unknown' | 'layout' | 'mission_first' | 'verify_failed'), writing nothing.\"\"\"",
+     "PropertyError('unknown' | 'not_in_game' | 'layout' | 'mission_first' | 'verify_failed'), writing nothing.\"\"\"",
+     "if any(k in money.GARAGE_NOT_IN_GAME for k in give):     # 1.2.5: no garage in the game (Save Garage 1.62.0); owned: skipped",
+     "raise PropertyError('not_in_game')",
      "if SOUTHSIDE in give and _mission_first(b):",
      "raise PropertyError('mission_first')"
     ]
@@ -2009,7 +2079,12 @@
      "\"\"\"{'state': 'ok' | 'layout', 'owned': n, 'garages': [{id, name, owned, how, area, spots, get}]}; 'wait': True on a garage that is not given yet (_mission_first)\"\"\"",
      "for g in gs:",
      "if g['id'] == '%08x' % SOUTHSIDE and not g['owned'] and _mission_first(b):",
-     "g.update(wait=True, get='Do the 1010 mission first: Completion, Missed events')"
+     "g.update(wait=True, get='Do the 1010 mission first: Completion, Missed events')",
+     "if int(g['id'], 16) in money.GARAGE_NOT_IN_GAME:       # 1.2.5, Save Garage 1.62.0: no garage in the game",
+     "g.update(notInGame=True, get=('Not a garage in the game: its cars do not show on the map or in Scooter Bros. '",
+     "'Move them to another garage.') if g['owned'] else 'Not a garage in the game, so it is not offered.')",
+     "if not g['owned']:",
+     "g['wait'] = True"
     ]
    ]
   },
@@ -2477,6 +2552,15 @@
      "models.add(m['hash'])"
     ]
    ],
+   "garage_map": [
+    [
+     "'cars': {str(k): c for k, c in sorted(at.get(g, {}).items()) if k < n}} for g, n, prop in _garage_rows(inv)]"
+    ],
+    [
+     "'cars': {str(k): c for k, c in sorted(at.get(g, {}).items()) if k < n},",
+     "'notInGame': prop & 0xffffffff in money.GARAGE_NOT_IN_GAME} for g, n, prop in _garage_rows(inv)]"
+    ]
+   ],
    "look_parts": [
     [
      "if parts != _no_tracker_parts(parts) or OMITTED_PART in parts:"
@@ -2485,6 +2569,13 @@
      "# 2026-12-11 (review of the share codes, F4): Save Garage's marker word too, so every '|x=' pick has the same rule",
      "# here (before, sharecodes.read alone refused it)",
      "if parts != _no_tracker_parts(parts) or OMITTED_PART in parts or MARKER_PART in parts:"
+    ]
+   ],
+   "move_garage_cars": [
+    [],
+    [
+     "if garages[to][1] & 0xffffffff in money.GARAGE_NOT_IN_GAME:",
+     "raise SaveError('stale_item')         # 1.2.5: never into a garage the game does not have (Ocean Beach); out is fine"
     ]
    ],
    "my_cars": [
@@ -2946,13 +3037,15 @@
    "_buildless": "a219d719609b9427800c64c9740d30b7268e0c430d749d0ffacf189c55f4e1e1",
    "_coll_gate": "ca7672c37782a5d3b3b6d4b2abcd2eb8c80a755d33206acdf51e9d8dfac81ba0",
    "_coll_guard": "45be5fba6f094b562da4a372c5a420b8fae349f8fcc18cadfd5b5c4414590bb6",
+   "_sg_clothing": "418000e01d2e2672de4898850bbaad908ee554f6859ed41ce477ce28454cbf44",
    "_story_parking": "b82fbf61aabc871b4e00b2445e9e34f9714975ee8dcef8ee7d1e8a2ea27c934a",
    "explore_items": "9181d1258313617dc2223b5b6269ec7907a5cdf68ddd44b8ecd66739b96cc7d1",
    "kenton_held": "5eb9f4ac9c272a2116e1daf605e9b7fd64fb07982bb5295b0a201dd2eb70afee",
    "npc_look_items": "277b554d90b2e7690e3a46296623203760eb6f92e857323c29f57f0403da3127",
    "playas_items": "eb4db4d4da2cba9cb221ae98c70f49ae028d8d8cdf9823e4a3e13fbed2c5f3b1",
    "stall_lock": "66adffadc300f9e09d3f30a83f7c68144a5f1d5b07e57157783c1ff9a58618e6",
-   "stall_refuse": "4debf150c64ecdb0b41dc84bd4e24c17446d33be1c3818bbe39d9989cdd82981"
+   "stall_refuse": "4debf150c64ecdb0b41dc84bd4e24c17446d33be1c3818bbe39d9989cdd82981",
+   "worn_kits": "637e9b8735ae8b7096e04e0cc76f0517f55787b9ec01140b6558dcac5a18424a"
   },
   "neon_goldcamo.py": {
    "outfits_shown": "965f9c2f27785a82711c38c899ee5bef0a4b69fc92da915e7c1f6d6953f0cefd"
@@ -3058,6 +3151,7 @@
   "app.py": [
    [
     "import json, os, sys, subprocess, threading, time, shutil, struct, zipfile, sqlite3, mimetypes, re, traceback, hashlib, hmac",
+    "GTA_TITLES = ['PPSA01547', 'PPSA38500']",
     "LOGIN = {'status': None, 'code': None, 'url': None, 'error': None}",
     "PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/open_credit',",
     "'/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info'}"
@@ -3090,6 +3184,7 @@
     "if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS",
     "_xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)",
     "GT_DIR = (Path(_xdg) if os.path.isabs(_xdg) else Path.home() / '.config') / 'garlic-transfer'",
+    "GTA_TITLES = ['PPSA01547', 'PPSA38500', 'PPSA29660']",
     "OTHER_USER = ('This GTA VI Save Editor is running for another user account of this computer, and it answers only the '",
     "'programs of that user. Close it in that account first, then start your own copy (or start yours on another '",
     "'port: GSE_PORT=46607). If no other account uses this computer, a security program may be passing the page '",
@@ -3231,6 +3326,8 @@
    ],
    [
     "MONEY_KINDS = ('bank', 'savings', 'cash', 'pending', 'stash')",
+    "KEEP_FREE = 1",
+    "GARAGE_NOT_IN_GAME = frozenset({0x1d285cdb})",
     "AMBIENT_PARKING = joaat('slotid_garage_container_ambient')",
     "0x00663c84, 0x00e292b5, 0x00eb36e5, 0x02c11ce8, 0x03a335c5, 0x063f7dd9, 0x080c9f97, 0x0894970c, 0x0a233319,",
     "0x0c6e1c09, 0x0ca46b36, 0x0cb1ac53, 0x0e041161, 0x0e4ce3c3, 0x0e758813, 0x0eb4140c, 0x0ef64932, 0x14f5b874,",
@@ -3258,6 +3355,8 @@
     "0xea653bb7, 0xec552a26, 0xecdc9233, 0xedd918f6, 0xf03ef4fc, 0xf0ec9058, 0xf1c72ab8, 0xf2abae5d, 0xf3922468,",
     "0xf41cffd6, 0xf5f852dd, 0xf622a7d4, 0xf661a732, 0xf71dd6de, 0xf81cf70e, 0xf823d5f4, 0xf927f34a, 0xfa7c816b,",
     "0xfbb41b17, 0xfc7c62c9, 0xfec167a3, 0xffb3151d,",
+    "LOOKS_SEC = 0x9653b39d",
+    "_SG_CLOTHING = []",
     "STALL_GARMENTS = {",
     "0: frozenset(int(x, 16) for x in (",
     "'03a335c5 0894970c 26f77cef 31d5a7e2 33c695c7 342b975b 37327447 434e35a0 5090d025 6413ce09 65540ede 8126e940 '",

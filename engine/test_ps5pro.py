@@ -57,6 +57,9 @@ NEXT_TRY = {'data_ways', 'pick_way', 'watch_data', 'data_server', 'refuse_other_
 # 0.3.2, item paid-by-content: own_files and CheckedFile (new) and one line in send_save_chunks check a free upload's files
 # as they are sent; engine\test_paid_by_content.py checks them against 0.3.1 (C4-C5, G)
 PAID = {'own_files', 'CheckedFile', 'send_save_chunks'}
+# 1.2.5 (Console Settings, Save Garage 1.61.0 by NotHGM, #436): a 0xB4 on either connection gets no answer and ends the
+# transfer (refuse_console_settings); serve_data's 0xB4 branch is that, serve_command's exactly one branch (C4)
+CONSOLE = {'serve_data', 'refuse_console_settings'}
 LINE = re.compile(r'^\[compat\] power request 0x9[13]: (original reply, data over IPv4( \(it asked for IPv6\))?|extended reply, data over IPv6)$')
 WAY = re.compile(r'^\[compat\] way (ipv4|link-local|global) \(this PC has (ipv4|link-local|global)(, (ipv4|link-local|global)){0,2}\)$')
 ASKED_V4 = '[compat] power request 0x%x: original reply, data over IPv4 (it asked for IPv6)'
@@ -272,18 +275,21 @@ def command_session(mod, requests, oracle, prepare=None, bye=True, timeout=15):
     return res
 
 
-GRP5 = struct.pack('<IIQ', 0x02020000, 0, 4)        # a 0xB4 body: registry value 0x02020000, 4 bytes
+# 1.2.5: the probe is 0xB5 (a user's registry value), as every upload asks it. It was 0xB4 (a console setting), which
+# the editor no longer answers at all (Console Settings, engine/test_console_settings.py). Key 0x102, type 0: a value no
+# database holds, so the answer is 4 zero bytes on every PC (dt_source.user_registry_value), in 0.3.1 as now.
+GRPU = struct.pack('<IIIIQ', 0x10000000, 0x102, 0, 0, 4)
 
 
 def data_session(host, port, timeout=15):
-    """The fake PS5 on a data connection: 0xB4 (one registry value), then 0xB3 (done).
+    """The fake PS5 on a data connection: 0xB5 (one user registry value), then 0xB3 (done).
     Returns (the PC's records decrypted, the 32 bytes the PC should have asked the key service, the error or None)."""
     recs, asked = [], None
     try:
         with socket.create_connection((host, port), timeout=timeout) as s:
             ch, asked = data_hello(s)
-            ch.send(struct.pack('<BBHIQ', 0xB4, 3, 0x140, 0, len(GRP5)))
-            ch.send(GRP5)
+            ch.send(struct.pack('<BBHIQ', 0xB5, 3, 0x140, 0, len(GRPU)))
+            ch.send(GRPU)
             for _ in range(3):
                 recs.append(ch.recv())
             ch.send(struct.pack('<BBHIQ', 0xB3, 4, 0x140, 0, 0))
@@ -312,9 +318,20 @@ def t_code():
     old_src, new_src = OLD_SOURCE.read_text('utf-8'), NEW_SOURCE.read_text('utf-8')
     (do, mo), (dn, mn) = defs(old_src), defs(new_src)
     changed = sorted(k for k in set(do) | set(dn) if do.get(k) != dn.get(k))
-    check(set(do) <= set(dn) and set(changed) <= ITEM | {'main'} | PAID | NEXT_TRY,
-          'C1 dt_source.py: since 0.3.1 only %s changed or were added, and paid-by-content\'s %s, and 0.9.2\'s %s (%s)'
-          % (', '.join(sorted(ITEM | {'main'})), ', '.join(sorted(PAID)), ', '.join(sorted(NEXT_TRY)), ', '.join(changed)))
+    check(set(do) <= set(dn) and set(changed) <= ITEM | {'main'} | PAID | NEXT_TRY | CONSOLE,
+          'C1 dt_source.py: since 0.3.1 only %s changed or were added, and paid-by-content\'s %s, and 0.9.2\'s %s, and 1.2.5\'s %s (%s)'
+          % (', '.join(sorted(ITEM | {'main'})), ', '.join(sorted(PAID)), ', '.join(sorted(NEXT_TRY)), ', '.join(sorted(CONSOLE)), ', '.join(changed)))
+    # 1.2.5: serve_data differs from 0.3.1 only by the Console Settings change: 0.3.1's 0xB4 answer gone, the count of save
+    # files sent and the data socket noted, and the refusal that ends the loop
+    dd = [x for x in difflib.ndiff(do['serve_data'].splitlines(), dn['serve_data'].splitlines()) if x[:2] in ('- ', '+ ')]
+    gone = [x[2:].strip() for x in dd if x[:2] == '- ']
+    new_ = [x[2:].strip() for x in dd if x[:2] == '+ ']
+    old_b4 = do['serve_data'].split('elif cmd == 0xB4:')[1].split('elif cmd == 0xB5:')[0]
+    check(gone and all(g in old_b4 for g in gone) and 'refuse_console_settings("data", cmd, sub, body, files_sent)' in new_
+          and all(x.startswith('#') or x in ('break', 'files_sent += 1', 'if file_type == 2:', 'refuse_console_settings("data", cmd, sub, body, files_sent)')
+                  or x.startswith('COMMAND_STATE["data_sock"] = client') or x.startswith('files_sent = 0') for x in new_)
+          and not any('send_record' in x for x in new_),
+          'C5 serve_data: 0.3.1\'s but for the Console Settings change (no answer to 0xB4, nothing sent for it)', dd)
     sd = [x for x in difflib.ndiff(do['data_server'].splitlines(), dn['data_server'].splitlines()) if x[:2] in ('- ', '+ ')]
     check(len(sd) == 1 and sd[0].startswith('+ ') and sd[0][2:].strip().startswith('DATA_TRY["waiting"] = False'),
           'C1 data_server: 0.3.1\'s but for 0.9.2\'s one line', sd)
@@ -333,6 +350,14 @@ def t_code():
         b = next(i for i in range(c, len(lines)) if lines[i].strip() == 'result = 0')
         return lines[:a], lines[a:b], lines[b:]
     (oh, om, ot), (nh, nm, nt) = cut(o), cut(n)
+    # 1.2.5: exactly one branch of its own for 0xB4 (refuse_console_settings, then the loop ends); put back as 0.3.1's line
+    j = next((j for j in range(len(nt)) if nt[j].strip() == 'elif cmd == 0xB4:'), None)
+    console_ok = (j is not None and nt[j + 1].strip().startswith('#') and nt[j + 2].strip().startswith('#')
+                  and nt[j + 3].strip() == 'refuse_console_settings("control", cmd, sub, body)' and nt[j + 4].strip() == 'break'
+                  and nt[j + 5].strip() == 'elif cmd in (0xB0, 0xB1, 0xB3):' and not any('0xB4' in x for x in nt[j + 5:]))
+    check(console_ok, 'C4 serve_command: 0xB4 alone has a branch of its own that refuses and ends (1.2.5, Console Settings)')
+    if console_ok:
+        nt = nt[:j] + [nt[j + 5].replace('0xB3):', '0xB3, 0xB4):')] + nt[j + 6:]
     # 0.9.2: exactly two lines after the power-button wait: from there on this try waits for the PS5's data connection
     arm = ['            if asked:', '                watch_data(sock)']
     i = next((i for i in range(len(nt)) if nt[i:i + 2] == arm), None)
@@ -720,10 +745,10 @@ def t_keys(old, new, oracle):
     port6 = X_STATE.get('ipv6_port') or data_listener(new, socket.AF_INET6, oracle)
     n = len(oracle.asked)
     recs, asked, err = data_session('::1', port6)
-    want = [struct.pack('<BBHIQ', 0xB4, 3, 0x140, 0, 0), struct.pack('<I', 0x35505247) + GRP5[:4] + struct.pack('<Q', GRP5[4]) + GRP5[8:16],
-            struct.pack('<I', 1), struct.pack('<BBHIQ', 0xB3, 4, 0x140, 0, 0)]
+    want = [struct.pack('<BBHIQ', 0xB5, 3, 0x140, 0, 0), struct.pack('<I', 0x35525547) + GRPU[:12] + GRPU[16:],
+            bytes(4), struct.pack('<BBHIQ', 0xB3, 4, 0x140, 0, 0)]
     check(err is None and recs == want and oracle.asked[n:] == [asked],
-          'K2 IPv6 data channel on ::1: the PC asks the key service, then answers 0xB4 and 0xB3 with its keys', (err, len(recs)))
+          'K2 IPv6 data channel on ::1: the PC asks the key service, then answers 0xB5 and 0xB3 with its keys', (err, len(recs)))
     check(any(x.startswith('[data] completion:') for x in new.LINES) and not any('InvalidTag' in x for x in new.LINES),
           'K2 the PC read the PS5\'s first record with those keys (no InvalidTag)')
     # control: 0.3.1 on the same kind of channel

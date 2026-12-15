@@ -100,6 +100,15 @@ if _sg.exists():
           "every story tag of the Save Garage copy on this PC is in STORY_GARMENTS")
     check({i for i, t in _old if '"watch"' in t} == money.LUXURY_WATCHES, "LUXURY_WATCHES = Save Garage's watch tags (the copy on this PC)")
 
+from sgx import player as _sgp, itemcatalog as _sgcat  # noqa: E402
+_SG_KIND = {int(e['id'], 16): e['k'] for e in _sgcat.ITEMS}
+
+
+def _sec_text(b, h):
+    e, s_, *_ = money._load(b)
+    return s_[money._sec(e, h)]
+
+
 tried = 0
 for b in saves():
     if tried >= 4:
@@ -116,8 +125,16 @@ for b in saves():
     for r in rows:
         have = owned(b, r['inv'])
         not_owned_held = sum(1 for i, _ in held_in_cat[r['inv']] if i not in have)
-        check(r['max'] == len(cat[str(r['inv'])]) - not_owned_held,
-              'save %d %s: the row counts every piece but the story ones and watches not owned yet' % (tried, r['name']))
+        # 1.2.5 (Save Garage 1.58.0 by NotHGM, WORN NOW): and the garments of the outfit worn now not owned yet, read here
+        # on their own (Save Garage's player._active_outfit_kits and its catalogue's kind 'clothing')
+        _lt = _sec_text(b, 0x9653b39d)
+        _r = _sgp._active_outfit_kits(_lt, ('lucia', 'jason')[r['inv']])
+        _worn = {h & 0xffffffff for h in (_r[2] if _r else ()) if h is not None}
+        not_owned_worn = sum(1 for i, _ in cat[str(r['inv'])] if i not in have and (i & 0xffffffff) not in HELD
+                             and (i & 0xffffffff) in _worn and _SG_KIND.get(i & 0xffffffff) == 'clothing')
+        check(r['max'] == len(cat[str(r['inv'])]) - not_owned_held - not_owned_worn,
+              'save %d %s: the row counts every piece but the story ones, watches and pieces of the worn outfit not owned yet'
+              % (tried, r['name']), (r['max'], len(cat[str(r['inv'])]), not_owned_held, not_owned_worn))
     # Max on both rows (what "All clothing" sends)
     ch = [{'src': 'wardrobe', 'inv': r['inv'], 'idx': 0, 'value': r['value'], 'newValue': r['max']} for r in lack]
     out, _log = money.patch(b, ch)

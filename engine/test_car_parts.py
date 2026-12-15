@@ -306,6 +306,22 @@ def case_garage():
     it = [i for i in money.scan(save(7), POL)['items'] if i['kind'] == 'car' and not i['value']][0]
     check(code(money.patch, save(7), [{'src': it['src'], 'inv': it['inv'], 'idx': it['idx'], 'value': 0, 'newValue': 1}], POL) == 'garage_full',
           'G 5: save07 has only story parking: a copy is refused (garage_full)')
+    # 2026-12-15 (a player: the Scooter Bros ride crashed the game when every parking spot was filled): Garage copies leave
+    # money.KEEP_FREE spots empty; the page is told the spots it may fill (garageFree)
+    for n in range(1, 9):
+        b = save(n)
+        free = len(money._garage_spots(money._invs(nv._sections(b)[1][nv._sections(b)[5]])[0]))
+        sc = money.scan(b, POL)
+        cars = [i for i in sc['items'] if i['kind'] == 'car' and not i['value']]
+        if free < 2 or len(cars) < free:
+            continue
+        check(sc.get('garageFree') == free - money.KEEP_FREE == free - 1, 'K: save%02d: the page may fill %d of %d free spots' % (n, free - 1, free), sc.get('garageFree'))
+        ch = [{'src': c['src'], 'inv': c['inv'], 'idx': c['idx'], 'value': 0, 'newValue': 1} for c in cars]
+        check(code(money.patch, b, ch[:free], POL) == 'garage_full', 'K: save%02d: filling every free spot is refused (garage_full)' % n)
+        out = money.patch(b, ch[:free - 1], POL)
+        out = out[0] if isinstance(out, tuple) else out
+        left = len(money._garage_spots(money._invs(nv._sections(out)[1][nv._sections(out)[5]])[0]))
+        check(left == 1, 'K: save%02d: %d cars added, one spot stays empty' % (n, free - 1), left)
 
 
 def case_swap():

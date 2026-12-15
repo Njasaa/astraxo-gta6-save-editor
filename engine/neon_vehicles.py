@@ -1749,7 +1749,8 @@ def garage_map(st):
             if k is not None:
                 at.setdefault(parents[p], {})[k] = str(st['cols']['guid'][r])
     return [{'g': str(g), 'prop': '%08x' % prop, 'name': PROPERTY_NAMES.get(prop) or 'Garage %04X' % (prop >> 16), 'spots': n,
-             'cars': {str(k): c for k, c in sorted(at.get(g, {}).items()) if k < n}} for g, n, prop in _garage_rows(inv)]
+             'cars': {str(k): c for k, c in sorted(at.get(g, {}).items()) if k < n},
+             'notInGame': prop & 0xffffffff in money.GARAGE_NOT_IN_GAME} for g, n, prop in _garage_rows(inv)]
 
 
 def move_garage_cars(inv_txt, veh_txt, moves):
@@ -1784,6 +1785,8 @@ def move_garage_cars(inv_txt, veh_txt, moves):
             raise SaveError('stale_item')
         if r is None or r in plan or where[r][0] != 'garage' or to not in garages or not 0 <= m['k'] < garages[to][0]:
             raise SaveError('stale_item')
+        if garages[to][1] & 0xffffffff in money.GARAGE_NOT_IN_GAME:
+            raise SaveError('stale_item')         # 1.2.5: never into a garage the game does not have (Ocean Beach); out is fine
         p = cols['parent'][r]
         if not 0 <= p < len(parents) or parents[p] not in garages:
             raise SaveError('stale_item')

@@ -392,10 +392,12 @@ def t_code():
     pro = {'power_reply_kind', 'derive_session', 'serve_command', 'local_link_local', 'main'}
     item = {'own_files', 'CheckedFile', 'send_save_chunks'}
     later = {'data_ways', 'pick_way', 'watch_data', 'data_server', 'refuse_other_console'}       # 0.9.2: another address on the next try (engine\test_ipv6.py)
+    console = {'serve_data', 'refuse_console_settings'}     # 1.2.5: Console Settings (engine\test_ps5pro.py C4, C5)
     changed = sorted(k for k in set(do) | set(dn) if do.get(k) != dn.get(k))
-    check(set(do) <= set(dn) and set(changed) <= pro | item | later and {'own_files', 'CheckedFile'} <= set(dn) - set(do),
+    check(set(do) <= set(dn) and set(changed) <= pro | item | later | console and {'own_files', 'CheckedFile'} <= set(dn) - set(do),
           'C4 dt_source.py: since 0.3.1 only the ps5-pro item\'s parts, this item\'s (own_files, CheckedFile, send_save_chunks) '
-          'and 0.9.2\'s next try (data_ways, pick_way, watch_data, data_server, refuse_other_console) changed or were added', changed)
+          'and 0.9.2\'s next try (data_ways, pick_way, watch_data, data_server, refuse_other_console) and 1.2.5\'s Console Settings '
+          '(serve_data, refuse_console_settings) changed or were added', changed)
     tries = [m for m in mn if "id='DATA_TRY'" in m or "id='DATA_WAIT'" in m]
     check([m for m in mn if 'LOCAL_PSK' not in m and m not in tries] == mo and len(tries) == 2,
           'C4 dt_source.py module code: 0.3.1\'s (and the ps5-pro item\'s LOCAL_PSK, 0.9.2\'s DATA_WAIT and DATA_TRY)')

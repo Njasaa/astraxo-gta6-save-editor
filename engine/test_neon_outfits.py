@@ -1040,6 +1040,16 @@ _inv10 = M._invs(_s10[M._sec(_e10, M.SEC_INV)])[0]
 _own10 = M._wardrobe_owned(_inv10, M._wardrobe_root(_inv10))
 WANT10 = BASE[0] - sum(1 for i, _ in M.unlocks()['wardrobe']['0']
                      if (i & 0xffffffff) in (M.STORY_GARMENTS | M.LUXURY_WATCHES) and i not in _own10)
+# 1.2.5 (Save Garage 1.58.0 by NotHGM, WORN NOW): and the garments of the outfit Lucia has on that she does not own yet
+# (save10: 4 of them), read here on their own (Save Garage's player._active_outfit_kits and its catalogue's kind 'clothing')
+from sgx import player as _sgp10, itemcatalog as _sgcat10  # noqa: E402
+_r10 = _sgp10._active_outfit_kits(_s10[M._sec(_e10, 0x9653b39d)], 'lucia')
+_worn10 = {h & 0xffffffff for h in (_r10[2] if _r10 else ()) if h is not None}
+_clo10 = {int(e['id'], 16) for e in _sgcat10.ITEMS if e['k'] == 'clothing'}
+WORN10 = sum(1 for i, _ in M.unlocks()['wardrobe']['0'] if i not in _own10 and (i & 0xffffffff) in _worn10 & _clo10
+             and (i & 0xffffffff) not in (M.STORY_GARMENTS | M.LUXURY_WATCHES))
+check(WORN10 == 4, 'save10 Lucia: 4 pieces of the outfit she has on that she does not own (Save Garage 1.58.0 leaves them out)')
+WANT10 -= WORN10
 # 2026-12-10: save10 is from before Thrillbillies, and the Cap is a Mud Club stall piece: by hand it stays locked there
 # (stall_locked). The two extras of this rehearsal are now the Court shoes and the Earbuds (EXTRAS10).
 import save_doctor  # noqa: E402
@@ -1056,7 +1066,9 @@ nb, log, done = hooked_patch(b10, [{'src': 'wardrobe', 'inv': 0, 'idx': 0, 'valu
                                    {'src': 'garment', 'inv': 0, 'idx': 0, 'value': gr['value'], 'newValue': gr['value'] + 2, 'pick': list(EXTRAS10)},
                                    {'src': 'preset', 'inv': 0, 'idx': 0, 'value': pr['value'], 'newValue': pr['value'] + 1, 'pick': [5], 'wear': 5}])
 wr2 = next(x for x in M.scan(nb)['items'] if x.get('src') == 'wardrobe' and x['inv'] == 0)
-check(WANT10 < BASE[0] and wr['max'] == WANT10 and wr2['value'] == wr2['max'] == WANT10 and row_of(nb, 'garments', 0)['value'] == gr['value'] + 2
+# 1.2.5: preset 5 is worn after this edit, so the 4 pieces of her old outfit are no longer worn: the row offers them again
+# (Save Garage 1.58.0: "once the character wears something else, the same add gives it"), and owns all the rest
+check(WANT10 < BASE[0] and wr['max'] == WANT10 and wr2['value'] == WANT10 and wr2['max'] == WANT10 + WORN10 and row_of(nb, 'garments', 0)['value'] == gr['value'] + 2
       and row_of(nb, 'presets', 0)['value'] == pr['value'] + 1 and row_of(nb, 'outfitwear', 0)['value'] == 1
       and [x['what'] for x in log if x['what'] in ('wardrobe', 'garments', 'presets')] == ['wardrobe', 'garments', 'presets'],
       'rehearsed patch, save10 Lucia: Clothing Max (today\'s path) reaches its max %d (catalog %d less the story clothes not owned); 2 extras and 1 preset written beside it' % (WANT10, BASE[0]))

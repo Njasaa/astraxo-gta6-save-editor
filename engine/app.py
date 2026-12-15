@@ -82,12 +82,15 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.2.4'
+VERSION = '1.2.5'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
     GT_DIR = (Path(_xdg) if os.path.isabs(_xdg) else Path.home() / '.config') / 'garlic-transfer'
-GTA_TITLES = ['PPSA01547', 'PPSA38500']          # GTA VI 各区版本
+GTA_TITLES = ['PPSA01547', 'PPSA38500', 'PPSA29660']          # GTA VI 各区版本
+# 1.2.5 (2026-12-15), Save Garage 1.27.0 by NotHGM (engine/sgx/gtatitles.py KNOWN): GTA VI's third title ID, PPSA29660.
+# Its saves were not listed or found here before. Its region is not known yet (no store listing seen), so the page shows
+# the title ID alone, as for any title without a REGIONS entry.
 # The region each title ID is sold in (PlayStation Store listings, 2026-12-02: EP1004-PPSA01547 on the UK, Canada and
 # Romania stores, EP1004-PPSA38500 on the Australia and New Zealand stores; Sony has not said more). A save's region is the
 # TITLE_ID in its sce_sys\param.sfo. Save Swap keeps the target's sce_sys, so it is also the region converter.
@@ -6096,6 +6099,13 @@ def _send_upload(c, lib, up):
             asked_ipv6 = False
             tried.add(way)
             stage('waiting_console', hint='no_ipv6' if ways == {'ipv4'} else 'ipv6_router' if ways <= tried else 'ipv6_no_data')
+        elif '[refused] ' in low and '"issue": "console_settings"' in low:
+            # 1.2.5, Console Settings ticked on the PS5 (ported from Save Garage 1.61.0 by NotHGM, GitHub issue #436): the PS5
+            # asked for its console settings; dt_source sent nothing for them and ended the transfer
+            raise Fail('console_settings', 'The PS5 asked for its console settings, because "Console Settings" is ticked on '
+                                           'its Data Transfer screen. The editor never sends console settings, so it sent none '
+                                           'and stopped the transfer: the PS5\'s settings were not changed. On the PS5, untick '
+                                           '"Console Settings" (tick only User data), then try again.')
         elif '[guard] not sent' in low:     # 0.3.2: a file of a free upload changed after Upload was pressed (not sent)
             raise Fail('upload_changed', guard_detail(line))
         elif 'address already in use' in low or 'winerror 10048' in low or 'winerror 10013' in low:
@@ -7668,10 +7678,16 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.2.5': [   # 2026-12-15, the owner: "Yes, start 1.2.5" (Save Garage audit fixes + the Scooter Bros spot)
+        ('Fixed', 'Upload (Trial): with "Console Settings" ticked on the PS5, the upload now stops safely instead of changing PS5 settings. Credit: NotHGM.'),
+        ('Fixed', 'Garages (Trial): adding cars always leaves one spot empty, so calling a ride in Scooter Bros no longer crashes the game.'),
+        ('Fixed', 'Garages: "Ocean Beach Garage" does not exist in the game, so it is no longer offered and gets no cars. Credit: NotHGM.'),
+        ('Fixed', 'All clothing (Trial): no longer adds hidden pieces of your worn outfit, like the T-shirt under an open shirt. Credit: NotHGM.'),
+        ('Improved', 'Saves from the third game version (PPSA29660) are now found. Credit: NotHGM.')],
     '1.2.4': [   # 2026-12-15, Save Garage 1.60.0 by NotHGM: Kenton's treasures marked found too early block his missions
-        ('Fixed', "All collectibles no longer blocks Kenton's missions: his treasures wait until you finish them. Credit: Save Garage by NotHGM.")],
+        ('Fixed', "All collectibles no longer blocks Kenton's missions: his treasures wait until you finish them. Credit: NotHGM.")],
     '1.2.3': [   # 2026-12-14, the owner about Save Garage 1.61.0's characters: "Yes, add them"
-        ('New', 'Characters (Trial): choose from 1,246 looks, including Niko Bellic and Nicole, with search. Credit: Save Garage by NotHGM.'),
+        ('New', 'Characters (Trial): choose from 1,246 looks, including Niko Bellic and Nicole, with search. Credit: NotHGM.'),
         ('Improved', 'Characters: looks that did not appear in the game are now saved correctly. Select your look again to apply it.')],
     '1.2.2': [   # 2026-12-14, the owner about pull requests 11 and 12 by lm3dptfy: "my firend pull request implement them"
         ('New', 'Hair editor (Trial): hairstyles, beards, eyebrows and lashes by name, with previews, including story looks. Credit: lm3dptfy.')],
