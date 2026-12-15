@@ -1,0 +1,116 @@
+name: AstraXO Discord feeds
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+  issues:
+    types: [opened, closed, reopened]
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, reopened, closed, ready_for_review]
+permissions: {}
+jobs:
+  notify:
+    if: github.repository == 'jazzbuzz/astraxo-gta6-save-editor' && !github.event.repository.private && github.event.head_commit.message != 'Connect AstraXO Discord feeds'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # Only read event JSON. Never check out or run contributor code.
+      - name: Verify destinations or send one silent update
+        shell: python
+        env:
+          CHANGELOG: ${{ secrets.ASTRAXO_CHANGELOG }}
+          COMMITS: ${{ secrets.ASTRAXO_COMMITS }}
+          ACTIVITY: ${{ secrets.ASTRAXO_ACTIVITY }}
+        run: |
+          import json, os, re, sys, time, urllib.request as http, urllib.error
+          from urllib.parse import quote
+          repo = 'jazzbuzz/astraxo-gta6-save-editor'
+          root = 'https://github.com/' + repo
+          channels = dict(CHANGELOG='1582425520610746488', COMMITS='1582425552705290362', ACTIVITY='1582425559353528370')
+          def clean(value, limit=200):
+              text = re.sub(r'[\x00-\x1f<>*_\[\]\x60|~\\]', ' ', value or '').replace('@','＠')
+              text = re.sub(r'(?i)(https?://|discord\.gg/)\S+', '[link]', text)
+              return ' '.join(text.split())[:limit]
+          def render(event, data):
+              actor = data['sender']['login']
+              link = root
+              color = 0x8957e5
+              if event == 'release':
+                  feed = 'CHANGELOG'
+                  r = data['release']
+                  tag = r['tag_name']
+                  title = 'AstraXO  •  ' + clean(tag) + ('  ·  Preview' if r['prerelease'] else '')
+                  link = root + '/releases/tag/' + quote(tag,safe='')
+                  notes = (r.get('body') or '').replace('\r','')
+                  notes = re.split(r'(?im)^#+\s+What changed.*$', notes)[-1]
+                  notes = re.split(r'(?im)^#+\s+(?:Downloads?|Installation|How to install)\b', notes)[0]
+                  notes = '\n'.join(s.strip() for s in notes.splitlines() if s.strip() and not s.startswith('## '+(r.get('name') or '')))
+                  notes = notes.replace('@','＠').replace('<','‹').replace('>','›')
+                  if len(notes)>3000: notes = notes[:3000].rsplit('\n',1)[0]+'…'
+                  body = f'**Downloads**\n[Download AstraXO]({link})\n\n**What changed**\n{notes or "See the release notes on GitHub."}\n\n[View release on GitHub ↗]({link})'
+                  by = 'Released by '
+              elif event == 'push':
+                  feed = 'COMMITS'
+                  color = 0x3985ff
+                  _, kind, ref = data['ref'].split('/',2)
+                  items = data.get('commits',[])
+                  n = len(items)
+                  label = 'Tag' if kind=='tags' else 'Branch'
+                  action = 'deleted' if data['deleted'] else 'created' if data['created'] else 'updated'
+                  title = f'{label} {clean(ref,130)} {action}' if not n or kind=='tags' else f'{n} new commit{"s" if n!=1 else ""} on {clean(ref,130)}'
+                  if not data['deleted']:
+                      link = root+'/tree/'+quote(ref) if data['created'] else data['compare']
+                  lines = []
+                  for c in items[-12:]:
+                      sha = c['id']
+                      lines.append(f'[{sha[:7]}]({root}/commit/{sha})  '+clean(c['message'].partition('\n')[0],135))
+                  body = '\n'.join(lines) or 'No new commits'
+                  if n>12: body += f'\n[View all {n} commits]({link})'
+                  by = 'Pushed by '
+              else:
+                  feed = 'ACTIVITY'
+                  obj = data.get('issue') or data['pull_request']
+                  kind = 'Pull request' if 'pull_request' in data or 'pull_request' in obj else 'Issue'
+                  comment = data.get('comment')
+                  action = 'merged' if obj.get('merged') else data['action']
+                  color = {'closed':0x8957e5,'merged':0x8957e5,'opened':0x31bf68,'reopened':0x31bf68}.get(action,0x3985ff)
+                  title = kind + (' comment' if comment else ' '+action.replace('_',' '))
+                  link = (comment or obj)['html_url']
+                  body = f'**{actor}** · [#{obj["number"]}]({link})\n**{clean(obj["title"])}**'
+                  if comment: body += '\n> '+clean(comment['body'],500)
+                  by = ''
+              card = dict(title=title, description=body, url=link, color=color,
+                          author=dict(name=by+actor,url='https://github.com/'+actor,icon_url=data['sender']['avatar_url']),
+                          footer=dict(text=repo,icon_url='https://github.githubassets.com/favicons/favicon.png'))
+              return feed,dict(username='AstraXO', avatar_url='https://github.com/jazzbuzz.png', embeds=[card], allowed_mentions={'parse':[]}, flags=4096)
+          
+          def connect(feed, payload=None):
+              url = os.environ[feed]
+              if not re.fullmatch(r'https://discord.com/api/webhooks/\d+/[\w-]+',url):
+                  sys.exit('Missing integration for '+feed)
+              for attempt in range(3):
+                  try:
+                      req = http.Request(url+('?wait=true' if payload else ''),data=json.dumps(payload).encode() if payload else None,headers={'Content-Type':'application/json','User-Agent':'AstraXO Discord integration/1.0'})
+                      with http.urlopen(req,timeout=20) as result:
+                          obj = json.load(result)
+                      if obj['channel_id'] != channels[feed] or (not payload and obj['guild_id'] != '1528348739905785947'):
+                          sys.exit('Check destination for '+feed)
+                      print(feed, 'delivered' if payload else 'verified')
+                      return
+                  except urllib.error.HTTPError as err:
+                      if err.code != 429 or attempt==2: sys.exit(feed+' HTTP '+str(err.code))
+                      time.sleep(min(20,float(err.headers.get('Retry-After',5))))
+                  except Exception:
+                      sys.exit('Connection failed for '+feed)
+          if __name__=='__main__':
+              event = os.environ['GITHUB_EVENT_NAME']
+              with open(os.environ['GITHUB_EVENT_PATH']) as f: data = json.load(f)
+              if event=='workflow_dispatch':
+                  for name in channels: connect(name)
+              else:
+                  feed, payload = render(event,data)
+                  connect(feed)
+                  connect(feed,payload)
