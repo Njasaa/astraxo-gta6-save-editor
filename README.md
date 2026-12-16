@@ -112,14 +112,13 @@ https://github.com/user-attachments/assets/3b0b79bf-4908-40a2-9a97-c661b6725521
 ## 💪 Body Editor (Trial)
 
 Shape Lucia and Jason on a live 3D figure. Each change shows at once and goes into your save with **Prepare changes**.
+Also: a **Tattoos** tab that shows the tattoos on the figure, and **body codes** to keep your bodies and share them as one line of text (Save Garage body codes work too).
 
 <table>
 <tr><td width="50%"><img src="docs/images/body-editor.jpg" alt="Body Editor: Lucia on the 3D figure, with quick shapes and easy sliders"></td><td width="50%"><img src="docs/images/body-shapes.gif" alt="Jason: pick a quick shape, then turn the figure all around"></td></tr>
 <tr><td><b>Simple view:</b> pick a quick shape like Slim or Fit, or move the easy sliders.</td><td><b>Every side:</b> turn the figure, compare with Before, and undo a change.</td></tr>
 <tr><td><img src="docs/images/body-advanced.jpg" alt="Advanced editing: all 35 body controls, part by part"></td><td><img src="docs/images/hair-editor.jpg" alt="Hair on the 3D figure: hairstyles, hair colour, brows and lashes"></td></tr>
 <tr><td><b>Advanced editing:</b> all 35 body controls of the game, part by part.</td><td><b>Hair:</b> hairstyles, hair colour, brows and lashes on the figure. Beards for Jason.</td></tr>
-<tr><td><img src="docs/images/body-tattoos.jpg" alt="Tattoos on the 3D figure, with the list of what Lucia wears now"></td><td><img src="docs/images/body-codes.jpg" alt="My bodies and My body code"></td></tr>
-<tr><td><b>Tattoos:</b> see what Lucia or Jason wears now, then add or remove.</td><td><b>Body codes:</b> keep your bodies on this PC and share one as a line of text. Save Garage body codes work too.</td></tr>
 </table>
 
 Credit: NotHGM ([Save Garage](https://github.com/NotHGM/save-garage)). The 3D figure is made from MakeHuman (CC0), with no game files.
@@ -379,7 +378,7 @@ Editing saves carries risk. Keep your backup.
 Used with their owners' permission, in this editor only. Not under the GPL: do not reuse them elsewhere.
 Every picture shows its credit label in the editor.
 
-*The screenshots on this page show the editor in demo mode (sample data). Car photos in them: via GTA Wiki and via XenoKing; Car Studio pictures: via six.mics.dev; weapon photos: (c) GTABase.com; standout car photos: DKSus17 via Save Garage; Lucia and Jason paintings: by dyln; the 3D figure: MakeHuman (CC0); tattoos on the figure: via Game8.co.*
+*The screenshots on this page show the editor in demo mode (sample data). Car photos in them: via GTA Wiki and via XenoKing; Car Studio pictures: via six.mics.dev; weapon photos: (c) GTABase.com; standout car photos: DKSus17 via Save Garage; Lucia and Jason paintings: by dyln; the 3D figure: MakeHuman (CC0).*
 
 | Pictures | Where | Credit |
 |---|---|---|
@@ -393,7 +392,6 @@ Every picture shows its credit label in the editor.
 | Lucia and Jason paintings | `ui/dyln-lucia.webp`, `ui/dyln-jason.webp` | by dyln (@houseofdyln, houseofdyln.com) |
 | Standout car photos | `engine/standouts/` | DKSus17 via Save Garage (list: `engine/standouts/CREDITS.txt`) |
 | 3D figure of the Body Editor | `ui/body3d/body3d.bin` | made by Astra XO from MakeHuman (CC0 1.0, makehumancommunity.org); no game files |
-| Tattoos on the 3D figure | `ui/body3d/ink.js`, from `engine/rims/tattoos/` | via Game8.co (the tattoo pictures above) |
 | Mandy picture | `ui/playas-mandy.webp` | Astra XO, the owner's own |
 | Logo and app icon | `ui/astraxo-mark.png`, `assets/astraxo.ico` | Astra XO, all rights reserved |
 | PS5 photo | `ui/ps5-real.webp` | PlayStation and PS5 are trademarks of Sony Interactive Entertainment |
