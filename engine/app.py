@@ -86,7 +86,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.2.7'
+VERSION = '1.2.8'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -102,6 +102,7 @@ REGIONS = {'PPSA01547': 'NA / EU', 'PPSA38500': 'AU / NZ'}
 NOWIN = 0x08000000 if os.name == 'nt' else 0
 PY = sys.executable
 LAST_SEEN = {'t': time.time()}
+STATE_ASKED = threading.Event()          # 2026-12-16: set by the first /api/state (the page is up): the outfit warm-up waits for it
 
 # ---- Astra XO: the editor runs only inside a signed-in Astra XO (sidebar: PS5 Save Mods -> GTA VI Save Editor) ----
 # The loader starts it with a fresh random key (AXO_PS5_TOKEN) and its own process id (AXO_LOADER_PID). Every request must
@@ -3467,6 +3468,13 @@ OE_SAY = {
     'list_full': 'the game shows 10 saved outfits at most (the hidden place counts). Empty one first',
     # 2026-12-12 (Trial): _oe_look's refusal (LOOK RECORDS below)
     'look_garment': 'is a piece of another character\'s look, not this character\'s own clothes, so the game may hide this outfit. Take it off, or allow it (Trial)',
+    # 2026-12-16 (Outfit studio 2): every other code the check and the write can give has words too (the page showed the raw code)
+    'item_limit': 'has no room: this character\'s list of things is full, so no more new clothes can be added. Take off pieces the character does not own yet',
+    'slot_unknown': 'this outfit place can\'t be read, so it can only be emptied',
+    'untested_state': 'has a way of wearing not seen on this piece yet',
+    'unwritten_garment': 'is a costume piece this character can\'t be given; it goes in only when the outfit allows it (Trial)',
+    'guid_overflow': 'there is no room for a new item number in this save',
+    'inventory_damaged': 'this save\'s inventory is damaged',
 }
 # 2026-12-10 (an independent review): OE.apply adds every catalogue garment an outfit names to the wardrobe, and nothing
 # there checks money.STORY_GARMENTS, so 23 Mud Club stall pieces could be put into a save from before Thrillbillies with
@@ -3758,9 +3766,28 @@ def _oe_ten(before, out):
         raise e
 
 
+_OE_JOINED = []                          # 2026-12-16: wear_proof.join() ran (once, before the editor's first use)
+
+
 def _oe():
     from sgx import outfiteditor, savedit
+    if not _OE_JOINED:                   # the ways of wearing real saves prove (engine/wear_proof.py), added to Save Garage's
+        try:
+            import wear_proof
+            wear_proof.join()
+        except ImportError:
+            pass
+        _OE_JOINED.append(True)
     return outfiteditor, savedit.SaveError
+
+
+def _oe_room(OE, b, oe):
+    """2026-12-16 (Outfit studio 2, Trial): after _oe_guard, before OE's own check and write, on every path the same: two
+    pieces at one wardrobe place once the write has added them (slot_clash, outfit_room.places), and the item limit of the
+    clothes the write adds (item_limit, outfit_room.check), so the check of one place says what Prepare says."""
+    import outfit_room
+    outfit_room.places(b, oe)
+    outfit_room.check(b, oe)
 
 
 def _oe_fail(e):
@@ -3773,7 +3800,11 @@ def _oe_fail(e):
     what = OE_SAY.get(code, code)
     piece = (' Piece %s' % detail) if isinstance(detail, str) and detail else ''
     head = ', '.join(x for x in (('outfit %s' % where) if where else '', code) if x)
-    return Fail('outfit_refused', 'Outfit editor (%s):%s %s.' % (head, piece, what))
+    f = Fail('outfit_refused', 'Outfit editor (%s):%s %s.' % (head, piece, what))
+    # 2026-12-16 (Outfit studio 2): the code and the piece as data too, for the JSON answer of a refusal (H.do_POST)
+    m = re.match(r'[0-9a-f]{8}\b', detail) if isinstance(detail, str) else None
+    f.why, f.piece = code, (m.group(0) if m else None)
+    return f
 
 
 def outfit_editor_read(slot_file):
@@ -3834,6 +3865,7 @@ def outfit_editor_check(slot_file, oe, soft=False):
     b = _slot_bytes(slot)
     try:
         _oe_guard(OE, b, oe)
+        _oe_room(OE, b, oe)
         r = {'problems': OE.check(b, oe)}
     except SE as e:
         if not soft:
@@ -3849,7 +3881,7 @@ def _oe_refused(OE, b, oe, e):
     m = re.match(r'[0-9a-f]{8}\b', str(getattr(e, 'detail', None) or '')) if who else None
     piece = m.group(0) if m else None
     if who and str(e) == 'slot_clash':           # OE names no piece for two at one wardrobe place: the later one
-        piece = lookcodes.clash(b, who, OE._norm(oe)[who][0][int(si, 16)][0])
+        piece = lookcodes.clash(b, who, OE._norm(oe)[who][0][int(si, 16)][0]) or piece   # (outfit_room.places names it)
     return {'code': str(e) or 'bad_request', 'piece': piece, 'who': who or None, 'slot': si or None, 'text': _oe_fail(e).detail}
 
 
@@ -3877,9 +3909,11 @@ def _oe_write(data, oe, before=None):
     before (2026-12-11): the save as the Prepare got it, when this write is the Prepare's last: its result is held to the
     10 outfits (_oe_ten). None: not counted (a write the list still comes after, or a test of the write alone)."""
     OE, SE = _oe()
+    import outfit_room
     try:
         _oe_guard(OE, data, oe)
-        out, olog = OE.apply(data, oe)
+        _oe_room(OE, data, oe)
+        out, olog = outfit_room.apply(data, oe)          # OE.apply with the outfits' item limit (outfit_room)
         if before is not None:
             _oe_ten(before, out)
         return out, olog
@@ -4704,6 +4738,7 @@ def share_apply(slot_file, who, outfit, text, pick=None):
     if r.get('target'):
         try:
             _oe_guard(OE, b, lookcodes.edit(r))
+            _oe_room(OE, b, lookcodes.edit(r))
             r['problems'] = OE.check(b, lookcodes.edit(r))[r['who']][r['slot']]
         except SE as e:
             raise _oe_fail(e)
@@ -8008,6 +8043,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(code, raw=raw, ctype=ctype)
         if path == '/api/state':
             LAST_SEEN['t'] = time.time()
+            STATE_ASKED.set()
             return self._send(200, public_state())
         mod = MOD_ROUTE.fullmatch(path)
         if mod:                                  # Car Studio: a tuning part picture modpics.json names, its bytes as checked
@@ -8414,7 +8450,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {'job': start_job('upload', job_upload)})
             self._send(404, {'error': 'not_found'})
         except Fail as e:
-            self._send(409, {'error': e.code, 'detail': str(e.detail)})
+            # 2026-12-16: an Outfit editor refusal (_oe_fail) also says its code and piece as data, for the page's own words
+            more = {'why': e.why, 'piece': e.piece} if hasattr(e, 'why') else {}
+            self._send(409, dict({'error': e.code, 'detail': str(e.detail)}, **more))
         except (KeyError, ValueError) as e:
             self._send(400, {'error': 'bad_request', 'detail': repr(e)})
         except Exception as e:
@@ -8463,6 +8501,13 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '1.2.8': [   # 2026-12-17, the owner: "Just push it as update its fine" (the Outfit Studio of branch outfit-studio-2)
+        ('New', 'Fitting room (Trial): the Outfit Studio tells you what each click did and how to fix a problem, with Undo and Redo. Credit: NotHGM.'),
+        ('New', 'Outfit Studio (Trial): jackets, masks and gloves, colour and theme filters, favourites and a smarter search.'),
+        ('New', 'Outfit Studio (Trial): Surprise me, Before and After, a photo of your look and full screen.'),
+        ('Improved', 'Outfit Studio (Trial): no free outfit place? It asks which one to replace. Big Lucia saves take new pieces again.'),
+        ('Improved', 'Clothes sit better on the 3D figure in the Outfit Studio. Credit: NotHGM.'),
+    ],
     '1.2.7': [   # 2026-12-16, the owner: "we can apply everything what we have done today and push udpate soon"
         ('New', 'Body Editor (Trial): shape Lucia and Jason on a live 3D figure with hair, beards and tattoos. Share body codes. Credit: NotHGM.'),
         ('New', 'Car Editor (Trial): parts of other cars that fit, ride height and wheels, wraps and stickers, 20 more cars. Credit: NotHGM.'),
@@ -9149,6 +9194,26 @@ def idle_watch():
             kill_proc(); os._exit(0)
 
 
+def outfit_warm():
+    """2026-12-16 (Outfit studio 2): the Outfit studio's first answer works out big tables (20-25 s on a busy PC). Once the
+    page is up (its first /api/state) and 2 s later, outfit_builder.warm() works them out in this daemon thread, so the user's
+    first open of Outfits > Create is quick. Only the real start calls this (main), never a test; it never holds up the start
+    or the end of the app; an error only goes to the log."""
+    def run():
+        STATE_ASKED.wait()
+        time.sleep(2)
+        try:
+            import outfit_builder
+            warm = getattr(outfit_builder, 'warm', None)
+            if warm is not None:
+                t = time.time()
+                warm()
+                log_line('helpers.log', 'outfit warm-up done in %.1f s' % (time.time() - t))
+        except Exception as e:           # noqa: BLE001 - a warm-up that fails changes nothing: the first answer does the work
+            log_line('helpers.log', 'outfit warm-up failed: %s' % repr(e)[:200])
+    threading.Thread(target=run, daemon=True, name='outfit-warm').start()
+
+
 def main():
     import webbrowser
     url = 'http://127.0.0.1:%d' % PORT
@@ -9195,6 +9260,7 @@ def main():
     threading.Thread(target=auto_connect, daemon=True).start()
     if FROZEN:
         threading.Thread(target=idle_watch, daemon=True).start()
+    outfit_warm()                               # waits for the page's first /api/state, then works in the background
     if open_ui:
         webbrowser.open(url)
     srv.serve_forever()

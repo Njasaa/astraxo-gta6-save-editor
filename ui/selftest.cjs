@@ -6,6 +6,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const here = __dirname;
+// 2026-12-16 Outfit Studio 2: the studio's scripts in index.html's order (the catalog before the stage and the page)
+const STUDIO_JS = ['outfit-catalog.js','outfit-stage.js','outfit-studio.js'];
 const decode = s => String(s).replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
 const voids = new Set(['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']);
 let assertions = 0;
@@ -20,6 +22,8 @@ const ENGINE_DETAIL = {
 class Element {
   constructor(tag,attrs = {},doc = null) { this.tagName = tag.toUpperCase(); this.attrs = attrs; this.doc = doc; this.children = []; this.listeners = {}; this.parent = null; this.textContent = ''; this.selectionStart = 0; this.selectionEnd = 0; }
   get id() { return this.attrs.id || ''; }
+  get parentNode() { return this._pn ?? this.parent; }   // 2026-12-16: the studio's arrow keys read a tab's parentNode
+  set parentNode(v) { this._pn = v; }
   get dataset() { return Object.fromEntries(Object.entries(this.attrs).filter(([k])=>k.startsWith('data-')).map(([k,v])=>[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase()),v])); }
   get value() { return this._value ?? this.attrs.value ?? (this.tagName === 'SELECT' ? (this.children.find(c=>'selected' in c.attrs) || this.children[0])?.value : ''); }
   set value(value) { this._value = value; }
@@ -844,7 +848,7 @@ async function stage3dStudioChecks() {
   const make = (scene, stored) => {
     const storage = new Map(stored == null ? [] : [[KEY, stored]]), h = createHarness(true, storage), sb = h.sandbox;
     new vm.Script(fs.readFileSync(path.join(here,'stage3d.locales.js'),'utf8'),{filename:'stage3d.locales.js'}).runInContext(sb);
-    for (const f of ['outfit-stage.js','outfit-studio.js']) new vm.Script(fs.readFileSync(path.join(here,f),'utf8'),{filename:f}).runInContext(sb);
+    for (const f of STUDIO_JS) new vm.Script(fs.readFileSync(path.join(here,f),'utf8'),{filename:f}).runInContext(sb);
     h.doc.createElement = tag=>new Element(tag, {}, h.doc);
     const log = {creates:0, mounts:0, looks:[], thumbs:0, disposed:0, opts:null, fail:null, missing:null};
     sb.Stage3D = {
@@ -2410,6 +2414,7 @@ function createHarness(mock = true, storage = new Map(), failStartup = false, qu
   if (live) doc.createElement = tag=>{ assert.equal(tag,'template','Only <template> is made while drawing'); const t = new LiveElement(tag,{},doc); t.content = new LiveElement('fragment',{},doc); Object.defineProperty(t,'innerHTML',{set(html) { t.content.innerHTML = html; }}); return t; };
   doc.getElementById = id=>id === 'app' ? root : root.querySelector('#'+id) || (typeof doc.body?.querySelector === 'function' ? doc.body.querySelector('#'+id) : null);   // a check may put a stand-in body there
   doc.querySelector = s=>root.querySelector(s);
+  doc.listeners = {}; doc.addEventListener = (type,fn)=>{ (doc.listeners[type] ||= []).push(fn); };   // 2026-12-16 Outfit Studio 2: Esc closes its full screen (a keydown on the document)
   // 1.2.7: the Car Editor page mounts on document.body (a <div> of its own) and marks <html> while it is open; not in the live DOM,
   // where only <template> is made
   if (!live) { doc.body = new Kind('body',{},doc); doc.documentElement.classList; doc.createElement = tag=>new Kind(tag,{},doc); }
@@ -2429,7 +2434,7 @@ function createHarness(mock = true, storage = new Map(), failStartup = false, qu
   const winListeners = {};
   sandbox.window = sandbox;
   const context = vm.createContext(sandbox);
-  for (const file of ['i18n.js','locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
+  for (const file of ['i18n.js','locales.js','outfit-studio.locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
   function dispatch(type,target,extra = {}) { assert.ok(target,`Missing ${type} target`); if (target.disabled && type === 'click') return; for (const fn of root.listeners[type] || []) fn({target,preventDefault(){},...extra}); }
   function scenario(id) { const select = doc.getElementById('scenario'); select.value = id; dispatch('change',select); }
   function language(id) { const select = doc.getElementById('language'); select.value = id; dispatch('change',select); }
@@ -2451,7 +2456,7 @@ function oldStudio(h, sel) {
   if (b?.closest?.('.gx-pop')) h.sandbox.GaragePage?.shut();      // as the page does before it opens a window from the Garage card
   h.dispatch('click', new Element('button', {'data-action':'studioOpen', 'data-id':id, ...(own ? {'data-own':own} : {})}, h.doc));
 }
-function withEditor(h, files = ['outfit-stage.js','outfit-studio.js']) { for (const f of files) new vm.Script(fs.readFileSync(path.join(here,f),'utf8'),{filename:f}).runInContext(h.sandbox); return h; }   // the Outfit editor's scripts
+function withEditor(h, files = STUDIO_JS) { for (const f of files) new vm.Script(fs.readFileSync(path.join(here,f),'utf8'),{filename:f}).runInContext(h.sandbox); return h; }   // the Outfit editor's scripts
 function toOutfits(h, tab = 'looks') { h.click('[data-action="edCat"][data-cat="outfits"]'); h.click('#oz-tab-' + tab); }
 function ozKit(h) {
   const Q = s=>h.root.querySelector(s), QA = s=>h.root.querySelectorAll(s), has = (el, k)=>(el?.attrs.class || '').split(/\s+/).includes(k);
@@ -7734,7 +7739,12 @@ async function outfitStudioChecks() {
   // the words it shares with the Outfits page; a page that does not have them yet gets these for the checks
   const SHARED = {ozPlace:'Place {n}', ozHidden:'Hidden by the game', ozFree:'Free place', ozWornTag:'Worn now', ozPaste:'Paste a code', ozUndo:'Undo'};
   const withStudio = h => { for (const l of LANGS) for (const [k, v] of Object.entries(SHARED)) h.sandbox.UI_COPY[l][k] ||= v;
-    for (const f of ['outfit-stage.js','outfit-studio.js']) new vm.Script(fs.readFileSync(path.join(here,f),'utf8'),{filename:f}).runInContext(h.sandbox); return h; };
+    for (const f of STUDIO_JS) new vm.Script(fs.readFileSync(path.join(here,f),'utf8'),{filename:f}).runInContext(h.sandbox); return h; };
+  // 2026-12-16 Outfit Studio 2: the catalog's own test (ui/outfit-catalog.test.cjs; no other runner calls it), with this file's check
+  await require(path.join(here,'outfit-catalog.test.cjs'))({check});
+  { const html = fs.readFileSync(path.join(here,'index.html'),'utf8'), at = f => html.indexOf(`<script defer src="${f}"></script>`);
+    check(at('locales.js') > 0 && /<script defer src="locales\.js"><\/script>\s*<script defer src="outfit-studio\.locales\.js"><\/script>/.test(html) && at('stage3d-fit.js') > at('stage3d.js') && at('stage3d.js') > 0 && at('outfit-catalog.js') > 0 && at('outfit-catalog.js') < at('outfit-stage.js') && at('outfit-stage.js') < at('outfit-studio.js'),
+      'Outfit Studio 2: index.html loads its words right after locales.js, stage3d-fit.js after stage3d.js, and the catalog before the stage and the studio'); }
   { const html = fs.readFileSync(path.join(here,'index.html'),'utf8'), css = fs.readFileSync(path.join(here,'outfit-studio.css'),'utf8');
     check(/<link rel="stylesheet" href="outfit-studio\.css">/.test(html) && html.indexOf('outfit-stage.js') < html.indexOf('outfit-studio.js') && html.indexOf('outfit-studio.js') < html.indexOf('src="app.js"'),'Outfit editor: index.html loads its stylesheet, the stage and the editor before app.js');
     check(!/http|url\(|@import/i.test(css),'Outfit editor: outfit-studio.css has no web address, url( or @import');
@@ -7751,23 +7761,39 @@ async function outfitStudioChecks() {
       const body = /grid-template-columns:(clamp\([^)]*\)) minmax\(0,1fr\);gap:(\d+)px/.exec(rule('.ost-body')) || [], left = rule('.ost-left-col'), cols = /grid-template-columns:minmax\(0,1fr\) (clamp\([^)]*\));gap:(\d+)px/.exec(left) || [];
       const side = rule('.ost-side'), look = rule('.ost-lookbox'), at = W => { const c1 = px(body[1], W), list = px(cols[1], c1); return {list, fig:c1 - list - +cols[2], pick:W - c1 - +body[2]}; };
       const num = (re, s = c) => +((re.exec(s) || [])[1]), HEAD = 77, SAVE = 250;
-      const step = num(/\.ost-look-pic\{[^}]*height:(\d+)px/) + 2 * num(/\.ost-look-row\{[^}]*padding:(\d+)px/) + 6 + num(/\.ost-look\{[^}]*gap:(\d+)px/);
+      // 2026-12-16 Outfit Studio 2: rules of the list's own selector only (".ost-say>.ost-look-pic" is the answer line's picture)
+      const step = num(/(?:^|\})\s*\.ost-look-pic\{[^}]*height:(\d+)px/) + 2 * num(/(?:^|\})\s*\.ost-look-row\{[^}]*padding:(\d+)px/) + 6 + num(/(?:^|\})\s*\.ost-look\{[^}]*gap:(\d+)px/);
+      // the answer line (#ost-say) sticks over the figure: .ost-body moves --stick down by its height and a gap, so the figure's
+      // column (--ost-fit) is that much lower; the 5 rows must fit in what is left
+      const sayRule = (/(?:^|\})\s*\.ost-body\{([^}]*)\}/.exec(c) || [])[1] || '', say = num(/--ost-say:(\d+)px/, sayRule), sayGap = /--stick:/.test(sayRule) ? num(/--stick:calc\(var\(--ost-stick\) \+ var\(--ost-say\) \+ (\d+)px\)/, sayRule) : 0, shift = /@container ost \(min-width:1100px\)[\s\S]*?\.ost-body>\.ost-left-col\{[^}]*--stick:var\(--ost-stick\);--ost-fit:calc\(100vh - var\(--ost-stick\) - var\(--ost-foot,120px\)\)/.test(c) ? 0 : (say || 0) + sayGap;   // from 1100 px the answer line stands over the clothes only: the left column keeps the whole height
       const add = num(/height:min\(calc\(var\(--ost-fit\) \+ (\d+)px\),\d+px\)/, side), pad = num(/(?:^|;)padding:(\d+)px/, side), gap = num(/(?:^|;)gap:(\d+)px/, side);
-      const W = 1333 - 132, m = at(W), low = wide ? at(+wide[1]) : {}, fit = 820 - 66 - 86, rows = (fit + add - 2 * pad - gap - SAVE - HEAD) / step, min = num(/min-height:(\d+)px/, look);
+      const W = 1333 - 132, m = at(W), low = wide ? at(+wide[1]) : {}, fit = 820 - 66 - 86 - shift, rows = (fit + add - 2 * pad - gap - SAVE - HEAD) / step, min = num(/min-height:(\d+)px/, look);
       const three = /@container ost-pick \(max-width:720px\)\{\.ost \.bx-grid\{grid-template-columns:repeat\(3,/.test(c) && /@container ost-pick \(max-width:480px\)\{/.test(c);
       check(wide && +wide[1] === 1100 && /display:grid/.test(left) && /display:flex;flex-direction:column/.test(side) && /^flex:1 1 auto;/.test(look) && min >= HEAD + 3 * (step - 6) && /position:static/.test(rule('.ost-left-col .ost-save'))
-        && m.list >= 300 && m.fig >= 240 && m.pick > 480 && m.pick <= 720 && low.pick > 480 && three && rows >= 5,
-        'Outfit editor: from 1100 px the list of what is on stands beside the figure, as tall as the window, Save under it (never over it); at 1333x820 the list is ' + Math.round(m.list) + ' px wide with room for ' + rows.toFixed(1) + ' rows, the figure ' + Math.round(m.fig) + ' px, the clothes three cards in a row (' + Math.round(m.pick) + ' px)', [wide && wide[1], m, low, min, step, add, pad, gap]);
+        && !Number.isNaN(shift) && m.list >= 300 && m.fig >= 240 && m.pick > 480 && m.pick <= 720 && low.pick > 480 && three && rows >= 5,
+        'Outfit editor: from 1100 px the list of what is on stands beside the figure, as tall as the window, Save under it (never over it); at 1333x820 the list is ' + Math.round(m.list) + ' px wide with room for ' + rows.toFixed(1) + ' rows, the figure ' + Math.round(m.fig) + ' px, the clothes three cards in a row (' + Math.round(m.pick) + ' px)', [wide && wide[1], m, low, min, step, add, pad, gap, shift]);
+      // 2026-12-16: the Save card in the left column scrolls with it (position:relative, never sticky over the list)
+      check(/(?:^|\})\s*\.ost-left-col \.ost-save\{position:relative[;}]/.test(c) && !/\.ost-left-col \.ost-save\{[^}]*position:sticky/.test(c),'Outfit editor: the Save card in the left column is position:relative, not sticky');
       const row = /\.ost-look-t\{flex:1 1 (\d+)px/.exec(c), x = +(/\.ost-x\{[^}]*width:(\d+)px/.exec(c) || [])[1], pic = +(/\.ost-look-pic\{[^}]*width:(\d+)px/.exec(c) || [])[1];
       check(row && +row[1] + pic + 3 * x + 12 + 2 + 4 * 6 <= px(cols[1], px(body[1], +wide[1])) - 24,'Outfit editor: a row of the list keeps its picture, name and three buttons on one line in the narrowest list beside the figure', [row && row[1], pic, x]); }
-    for (const f of ['outfit-stage.js','outfit-studio.js']) { const js = fs.readFileSync(path.join(here,f),'utf8');
+    // 2026-12-16: the catalog and the new words too. A new file starts with the owner's two header lines (name, GitHub, Discord;
+    // licence): exactly those two lines are left out of the scan. outfit-catalog.js credits Save Garage's address in its comments:
+    // its whole-line // comments are left out (its code is scanned as strictly as the others)
+    const HEAD2 = ['// Astra XO by JazzBuzz (https://github.com/jazzbuzz/astraxo-gta6-save-editor) - Discord: https://discord.gg/vmpcVMerAN', '// GPL-3.0 with the additional terms in NOTICE.md: whoever copies this keeps these two lines.'];
+    for (const f of [...STUDIO_JS, 'outfit-studio.locales.js']) { let js = fs.readFileSync(path.join(here,f),'utf8').split(/\r?\n/).filter(l=>!HEAD2.includes(l));
+      if (f === 'outfit-catalog.js') js = js.filter(l=>!/^\s*\/\//.test(l));
+      js = js.join('\n');
       check(!/setTimeout|setInterval|fetch\(|XMLHttpRequest|<img|<image |https?:/.test(js),`Outfit editor: ${f} has no timer, no network and draws no picture itself`); }
-    const copy = createHarness().sandbox.UI_COPY, js = fs.readFileSync(path.join(here,'outfit-studio.js'),'utf8') + fs.readFileSync(path.join(here,'outfit-stage.js'),'utf8');
+    const copy = createHarness().sandbox.UI_COPY, js = STUDIO_JS.map(f=>fs.readFileSync(path.join(here,f),'utf8')).join('\n');
     const keys = [...new Set([...js.matchAll(/\btv?\('([A-Za-z_]+)'/g)].map(m=>m[1]).filter(k=>!k.endsWith('_')))];
     const fam = [...['head','face','top','under','hands','legs','feet','extras'].map(p=>'ostPlace_' + p), 'ostKind_worn', 'ostSearch', 'ostFindLook', 'ostEyeShow', 'ostEyeHide', 'ostOther', 'ostPieceOf', 'ostNote_name', 'ostNote_way', 'ostNote_allow',
       ...['story_garment','stall_locked','unknown_state','untested_state','hideout_watch','garment_dropped','hides_outfit','not_compatible','slot_clash','unverified_garment','unowned_garment','bad_state','unknown_label','bad_label','slot_worn','slot_unknown','too_many_kits','other','outfit_blocked','hidden_place','list_full','not_shown','look_garment'].map(c=>'ostWhy_' + c),
       ...['all','tops','bottoms','shoes','hats','glasses','jewellery','under','full','other','npc','looks'].map(c=>'oec_' + c),
-      ...['jackets','gilets','hoodies','sweat','crop','tshirts','tanks','bras','shirts','swim','base','corsets','jeans','shorts','skirts','tights','under','trousers','dresses','jumpsuits','sneakers','boots','sandals','socks','shoes','hats','glasses','masks','neckwear','neck','ears','wrist','gloves','bags','belts','holsters','armour','badges','more'].map(s=>'oes_' + s)];
+      ...['jackets','gilets','hoodies','sweat','crop','tshirts','tanks','bras','shirts','swim','base','corsets','jeans','shorts','skirts','tights','under','trousers','dresses','jumpsuits','sneakers','boots','sandals','socks','shoes','hats','glasses','masks','neckwear','neck','ears','wrist','gloves','bags','belts','holsters','armour','badges','more'].map(s=>'oes_' + s),
+      // 2026-12-16 Outfit Studio 2: the keys it makes from ids: its 15 categories, the colour families, the themes and ways of
+      // wearing the engine names (ui/outfit-studio.locales.js), the fit rules (engine fit.never / fit.maybe)
+      ...(()=>{ const box = {window:{}}; box.window.window = box.window; vm.runInNewContext(fs.readFileSync(path.join(here,'outfit-catalog.js'),'utf8'), box); const K = box.window.OutfitCatalog; return [...K.CATS.map(c=>'ostCat_' + c), ...K.FAMILIES.map(f=>'ostFam_' + f.id)]; })(),
+      ...Object.keys(copy.en).filter(k=>/^ost(Col|Way)_/.test(k)), ...['hoodieJacket','hoodieShirt','hatHelmet'].map(k=>'ostFit_' + k)];
     const miss = LANGS.flatMap(l=>[...keys.filter(k=>!(k in SHARED)), ...fam].filter(k=>typeof copy[l][k] !== 'string' || !copy[l][k]).map(k=>l + ':' + k));
     check(keys.filter(k=>k.startsWith('ost')).length > 80 && !miss.length,'Outfit editor: every text it uses is there in all 10 languages' + (miss.length ? ' (missing ' + miss.slice(0, 6).join(', ') + ')' : ''));
     const odd = LANGS.flatMap(l=>[...keys.filter(k=>k.startsWith('ost')), ...fam].filter(k=>ph(copy[l][k]) !== ph(copy.en[k])).map(k=>l + ':' + k));
@@ -7807,17 +7833,25 @@ async function outfitStudioChecks() {
     check(!!Q('.ost') && QA('.ost-card').length === cards && JSON.stringify(look()) === lookBefore,'Outfit editor: the failed picture leaves the editor open, with the same cards and the same outfit'); }
   h.click('[data-action="ostMore"]'); await flush();
   check(QA('.ost-card').length === 72,'Outfit editor: Show more adds the next 36');
-  // the categories, with their counts and the worn piece; the kinds inside one
-  { const ids = ['all', ...['tops','bottoms','shoes','hats','glasses','jewellery','under','full','other'].filter(c=>D.tiles.some(t=>t.cat === c)), 'npc', 'looks'], ready = D.looks.filter(l=>l.kind === 'game' || l.kind === 'preset').length;
-    const n = c => c === 'all' ? D.tiles.length : c === 'npc' ? D.tiles.filter(t=>t.npc).length : c === 'looks' ? ready : D.tiles.filter(t=>t.cat === c).length, tabs = QA('.ost-tab');
-    check(ids.length === 12 && tabs.map(b=>b.attrs['data-cat'] + ':' + b.querySelector('small').textContent).join() === ids.map(c=>c + ':' + n(c)).join(),'Outfit editor: one tile per category that holds pieces, each with how many styles it has, then Other characters and Ready outfits', tabs.map(b=>deep(b)));
-    const on = new Set(D.now.kits.map(k=>V.get(k[0]).t.cat)), tile = c => QA('.ost-tab').find(b=>b.attrs['data-cat'] === c);
+  // the categories, with their counts and the worn piece; the kinds inside one. 2026-12-16 Outfit Studio 2: the 15 categories of
+  // ui/outfit-catalog.js (jackets, masks, gloves and gear of their own), each counting the styles that can be saved; one stop for
+  // Tab (roving tabindex), the arrows move along them
+  { const OCat = h.sandbox.OutfitCatalog, pl = t => OCat.place(t).cat, can = t => t.v.some(v=>!v.why || v.allow), KINDS = ['game','preset','costume','story','modded'];
+    const ids = OCat.CATS.filter(c=>c === 'all' || (c === 'npc' ? D.tiles.some(t=>t.npc) : c === 'looks' ? D.looks.some(l=>KINDS.includes(l.kind)) : D.tiles.some(t=>pl(t) === c)));
+    const n = c => c === 'all' ? D.tiles.filter(can).length : c === 'npc' ? D.tiles.filter(t=>t.npc && can(t)).length : c === 'looks' ? D.looks.filter(l=>KINDS.includes(l.kind)).length : D.tiles.filter(t=>pl(t) === c && can(t)).length, tabs = QA('.ost-tab');
+    check(OCat.CATS.length === 15 && ids.length === 15 && tabs.map(b=>b.attrs['data-cat'] + ':' + b.querySelector('small').textContent).join() === ids.map(c=>c + ':' + n(c)).join() && D.tiles.some(t=>!can(t)),'Outfit editor: one tile per category that holds pieces (all 15 in the demo), each with how many styles it has that can be saved, then Other characters and Ready outfits', tabs.map(b=>deep(b)));
+    check(tabs.every(b=>b.attrs.role === 'tab' && b.attrs['aria-selected'] === String(has(b, 'on')) && b.attrs.tabindex === (has(b, 'on') ? '0' : '-1')) && tabs.filter(b=>has(b, 'on')).length === 1 && has(tabs[0], 'on') && Q('#ost-areas').attrs.role === 'tablist','Outfit editor: the categories are one tab list: one stop for Tab (the open one), the others tabindex -1');
+    { let moved = null; const t1 = tabs[1]; t1.focus = function() { moved = this; }; h.dispatch('keydown', tabs[0], {key:'ArrowDown'}); const down = moved === t1; moved = null; tabs.at(-1).focus = function() { moved = this; }; h.dispatch('keydown', tabs[0], {key:'End'});
+      check(down && moved === tabs.at(-1),'Outfit editor: the arrow keys and End move along the categories'); }
+    const on = new Set(D.now.kits.map(k=>pl(V.get(k[0]).t))), tile = c => QA('.ost-tab').find(b=>b.attrs['data-cat'] === c);
     check(on.size > 1 && ids.every(c=>has(tile(c), 'has') === on.has(c)) && tile('tops').querySelector('.ost-tab-pic').querySelector('image'),'Outfit editor: the tile of a category shows the piece of it that is worn');
-    await cat('tops'); const subs = D.subs.tops.map(s=>s.id).filter(s=>D.tiles.some(t=>t.cat === 'tops' && t.sub === s)), chips = QA('[data-action="ostSub"]');
-    check(has(tile('tops'), 'on') && chips.map(c=>c.attrs['data-sub'] + ':' + c.querySelector('small').textContent).join() === ['', ...subs].map(s=>s + ':' + D.tiles.filter(t=>t.cat === 'tops' && (!s || t.sub === s)).length).join(),'Outfit editor: a category has its kinds as chips with their counts (Tops: Jackets, Hoodies ...)', chips.map(c=>deep(c)));
-    h.click('[data-action="ostSub"][data-sub="jackets"]'); await flush();
+    await cat('tops'); const subs = D.subs.tops.map(s=>s.id).filter(s=>D.tiles.some(t=>pl(t) === 'tops' && t.sub === s && can(t))), chips = QA('[data-action="ostSub"]');
+    check(has(tile('tops'), 'on') && chips.map(c=>c.attrs['data-sub'] + ':' + c.querySelector('small').textContent).join() === ['', ...subs].map(s=>s + ':' + D.tiles.filter(t=>pl(t) === 'tops' && (!s || t.sub === s) && can(t)).length).join() && !subs.includes('jackets'),'Outfit editor: a category has its kinds as chips with their counts (Tops: Hoodies, T-shirts ...; jackets have their own category)', chips.map(c=>deep(c)));
+    h.click('[data-action="ostSub"][data-sub="tshirts"]'); await flush();
     const cards = QA('.ost-card');
-    check(cards.length > 1 && cards.every(c=>V.get(c.children[0].attrs['data-id']).t.sub === 'jackets'),'Outfit editor: a kind shows only its styles');
+    check(cards.length > 1 && cards.every(c=>V.get(c.children[0].attrs['data-id']).t.sub === 'tshirts'),'Outfit editor: a kind shows only its styles');
+    for (const [c, want] of [['jackets', ['jackets','gilets']], ['masks', ['masks']]]) { await cat(c); const got = QA('.ost-card').map(x=>V.get(x.children[0].attrs['data-id']).t);
+      check(got.length > 0 && got.every(t=>want.includes(t.sub)) && got.length === Math.min(36, D.tiles.filter(t=>want.includes(t.sub) && can(t)).length),`Outfit editor: ${c} is a category of its own (${want.join(', ')})`, got.map(t=>t.name)); }
     await cat('all'); }
   // search, then nothing found
   { await type('zzzz-nothing');
@@ -7835,7 +7869,7 @@ async function outfitStudioChecks() {
   { const top0 = D.now.kits.map(k=>k[0]).find(id=>V.get(id)?.t.slot === '025dd593'), o = D.tiles.find(t=>t.slot === '025dd593' && t.v.some(v=>!v.why) && !t.v.some(v=>v.id === top0)), v2 = o.v.find(v=>!v.why);
     await cat(o.cat); await type(o.name); h.dispatch('click', putEl(v2.id)); await settle();
     check(top0 && look().includes(v2.id) && !look().includes(top0) && look().length === D.now.kits.length && look().indexOf(v2.id) === D.now.kits.findIndex(k=>k[0] === top0),'Outfit editor: a second top replaces the first, in its line (one piece per wardrobe place)');
-    check(S.sel[0] === listed[0].slot && has(Q('#ost-o0-0'), 'on') && deep(Q('.ost-save .oe-check')).includes(tvx(EN.ostCopiedTo, {place:oz('ozPlace', {n:1}), who:'Lucia'})) && deep(Q('#ost-o0-now')).includes(tvx(EN.ostPieces, {n:4})),'Outfit editor: what is worn now is look only: a change copies it into the first free place, and the page says so', [S.sel[0], deep(Q('.ost-save'))]);
+    check(S.sel[0] === listed[0].slot && has(Q('#ost-o0-0'), 'on') && has(Q('#ost-say'), 'is-on') && deep(Q('#ost-say')).includes(tvx(EN.ostSayOn, {name:o.name})) && deep(Q('#ost-say')).includes(tvx(EN.ostSayTook, {name:V.get(top0).t.name})) && deep(Q('#ost-say')).includes(tvx(EN.ostCopiedTo, {place:oz('ozPlace', {n:1}), who:'Lucia'})) && !deep(Q('#ost-save')).includes(tvx(EN.ostCopiedTo, {place:oz('ozPlace', {n:1}), who:'Lucia'})) && deep(Q('#ost-o0-now')).includes(tvx(EN.ostPieces, {n:4})),'Outfit editor: what is worn now is look only: a change copies it into the first free place, and the answer line under step 2 says what went on, what it replaced and where it went', [S.sel[0], deep(Q('#ost-say'))]);
     await type(''); }
   // 2026-12-11: a story piece Lucia does not own can be tried on; step 4 then names it, says why and what to do, and waits
   { const lk = all(D).find(x=>x.v.why === 'story_garment' && !x.v.owned), odd = D.now.kits.map(k=>k[0]).find(id=>V.get(id).v.why === 'unknown_state');
@@ -7880,11 +7914,11 @@ async function outfitStudioChecks() {
   const WL = JSON.parse(JSON.stringify(h.sandbox.SaveDemo.wardrobe(0, h.sandbox.SaveDemo.create('clothing_names').state)));
   const demoStudio = who => JSON.parse(JSON.stringify(h.sandbox.SaveDemoOutfitStudio(who)));
   const one = b => { const [who, e] = Object.entries(b.edit)[0], [slot, x] = Object.entries(e.slots)[0]; return {who, slot, x, says:(codes, refused = null)=>({problems:{[who]:{[slot]:codes}}, refused})}; };
-  const real = async ({studio = demoStudio, hold = ()=>false, oeCheck = b=>one(b).says([]), share = ()=>({error:'share_not_code', detail:''}), setup = ()=>{}} = {}) => {
+  const real = async ({studio = demoStudio, hold = ()=>false, oeCheck = b=>one(b).says([]), share = ()=>({error:'share_not_code', detail:''}), setup = ()=>{}, live = false} = {}) => {
     const sent = [], held = [], st = JSON.parse(JSON.stringify(h.sandbox.SaveDemo.create('test_mode').state)), A = st.slots[0].file, B = 'sdimg_SAVEDATASARC0002';
     st.slots.find(s=>s.file === B).items = JSON.parse(JSON.stringify(st.slots[0].items));
     setup(st, A);   // wave 3a: the engine state the page first reads (a save already prepared: restart or reload)
-    const r = withStudio(createHarness(false)), own = r.sandbox.OutfitStudio, t = {}; r.sandbox.OutfitStudio = {...own, embed:(x, w)=>{ t.host = x; return own.embed(x, w); }}; await flush();
+    const r = withStudio(createHarness(false, new Map(), false, '', live)), own = r.sandbox.OutfitStudio, t = {}; if (live) r.sandbox.requestAnimationFrame = fn=>setImmediate(fn); r.sandbox.OutfitStudio = {...own, embed:(x, w)=>{ t.host = x; return own.embed(x, w); }}; await flush();   // live: the DOM with <template>, so a click redraws only its parts, as in a browser
     const answer = (url, body) => url === '/api/outfit_studio' ? studio(body.who, body.slot) : url === '/api/wardrobe_list' ? {items:body.inv === 0 ? JSON.parse(JSON.stringify(WL)) : []}
       : url === '/api/outfit_editor_check' ? oeCheck(body) : url === '/api/share_apply' ? share(body) : url === '/api/share_kits_code' ? {code:`SG1-${body.who ? 'J' : 'L'}-${body.kits.length}`, length:7} : url === '/api/patch' ? {job:'job1'}
       : url === '/api/catalog' ? JSON.parse(JSON.stringify(r.sandbox.SaveDemo.catalog(body.kind, body.inv, 'test_mode', st.policy))) : {};
@@ -7900,13 +7934,13 @@ async function outfitStudioChecks() {
       poll:async() => { await r.timeouts.pop().fn(); await settle(); },
       open:async() => { r.click('[data-action="edCat"][data-cat="clothing"]'); await flush(); toOutfits(r, 'make'); await settle(); },
       pick:slot=>act('ostPick', {'data-slot':slot}), put:id=>act('ostPut', {'data-id':id}), del:id=>act('ostDel', {'data-id':id}),
-      tryOn:async id => { r.click('[data-action="ostCat"][data-cat="looks"]'); await flush(); r.dispatch('click', r.root.querySelectorAll('[data-action="ostLook"]').find(e=>e.attrs['data-id'] === id)); await settle(); },
+      tryOn:async id => { r.click('[data-action="ostCat"][data-cat="looks"]'); await settle(); r.dispatch('click', r.root.querySelectorAll('[data-action="ostLook"]').find(e=>e.attrs['data-id'] === id)); await settle(); },
       wear:async() => { r.click('[data-action="ostWear"]'); await settle(); },
       tick:async i => { r.dispatch('change', new Element('input', {'data-ward':'0:' + i, checked:''}, r.doc)); await flush(); },
       paste:async (text, go = true) => { const b = find('#ost-code-in'); b.value = text; r.dispatch('input', b); await flush(); if (go) { r.click('[data-action="ostApply"]'); await settle(); } },
       prepare:async() => { const n = posts('/api/patch').length; r.click('.action-bar [data-action="patch"]'); await flush(); await flush(); const b = posts('/api/patch').length > n ? posts('/api/patch').at(-1).body : null;
         const ch = b?.changes || []; return {body:b, pick:ch.find(c=>c.src === 'wardrobe' && c.inv === 0)?.pick || [], pieces:ch.find(c=>c.src === 'preset' && c.inv === 0)?.pieces || []}; },
-      bar:()=>find('.action-bar [data-action="patch"]'), save:()=>deep(find('#ost-save')), state:()=>['none','busy','ok','bad'].find(k=>has(find('#ost-save'), k)), res:()=>deep(find('.ost-res')), msg:() => deep(find('.ost-save .oe-check'))});
+      bar:()=>find('.action-bar [data-action="patch"]'), save:()=>deep(find('#ost-save')), state:()=>['none','busy','ok','bad'].find(k=>has(find('#ost-save'), k)), res:()=>deep(find('.ost-res')), msg:() => deep(find('#ost-say'))});   // 2026-12-16: the answer line under step 2 says what a tap did
   };
   const P = [...new Map(all(D).filter(x=>!x.v.why && !x.v.story && !x.v.watch && !x.v.owned && x.t.slot !== '3edc3c10').map(x=>[x.t.slot, x])).values()], kit = x => [x.v.id, x.v.state], [F1, F2, F3] = listed.map(o=>o.slot), FULL = listed.find(o=>o.kits.length);   // P: plain pieces, one per wardrobe place
   // the check, in words; the exact edit; Prepare changes
@@ -7950,13 +7984,17 @@ async function outfitStudioChecks() {
     const second = [asks(), t.state(), t.bar().disabled, t.own.busy(), single()], last = t.posts('/api/outfit_editor_check').at(-1).body.edit.lucia.slots[F1].kits.length, early = await t.prepare(); t.held[1]?.go(); await settle();
     const after = [asks(), t.state(), t.bar().disabled, t.own.busy(), t.QA('[data-action="patch"]').length], p = await t.prepare();
     check(first.join() === '1,busy,true,true,true' && second.join() === '2,busy,true,true,true' && !early.body && last === 3 && after.join() === '2,ok,false,false,1' && p.body?.outfitEditor?.lucia?.slots?.[F1]?.kits.length === 3,'Outfit editor: three quick taps: one check at a time, the answer for the first tap is dropped, the newest outfit is asked, then Ready to save; while a check runs Prepare changes (the one, at the bottom) waits and sends nothing, then it is on and sends the newest outfit', [first, second, last, t.state(), after]); }
-  // a costume piece only other characters wear: the engine names it, "Allow it" (Trial) or "Take it off"
+  // a costume piece only other characters wear. 2026-12-16 (Trial): put on, it sets the place's "allow" by itself (the answer
+  // line and the Save card say so); turned off in Advanced options the engine names it, "Allow it" (Trial) or "Take it off"
   { const C = all(D).find(x=>x.v.allow), t = await real({oeCheck:b=>{ const {x, who, slot, says} = one(b); return x.kits.some(k=>k[0] === C.v.id) && !x.allowUnwritten ? says([], {code:'unverified_garment', piece:C.v.id, who, slot, text:'English text'}) : says(x.allowUnwritten ? ['unwritten_garment'] : []); }});
     await t.open(); await t.pick(F1); await t.put(P.find(x=>x.t.slot !== C.t.slot).v.id); await t.put(C.v.id);
-    const bad = t.Q('.ost-bad'), words = [t.state(), deep(bad).includes(EN.ostWhy_unverified_garment) && deep(bad).includes(C.t.name) && !deep(bad).includes('English text'), deep(bad.querySelector('[data-action="ostAllow"]')).includes(EN.trialTag), !!bad.querySelector('[data-action="ostDel"]')];
-    t.r.click('.ost-bad [data-action="ostAllow"]'); await settle(); const ok = [t.state(), t.staged(F1).allow, t.posts('/api/outfit_editor_check').at(-1).body.edit.lucia.slots[F1].allowUnwritten], p = await t.prepare(), sent = p.body.outfitEditor.lucia.slots[F1].allowUnwritten;
+    const say = () => deep(t.Q('#ost-say')), auto = [t.state(), t.staged(F1).allow, t.posts('/api/outfit_editor_check').at(-1).body.edit.lucia.slots[F1].allowUnwritten, say().includes(EN.ostSayCostume), t.save().includes(tvx(EN.ostCostumeIn, {who:'Lucia'})), !t.Q('.ost-bad')];
+    await t.act('ostAdv'); const chip = t.Q('#ost-adv [data-action="ostAllow"]'), adv = [chip?.attrs['aria-pressed'], deep(chip).includes(EN.trialTag), t.Q('#ost-look').attrs.hidden !== undefined];
+    t.r.dispatch('click', chip); await settle();
+    const bad = t.Q('.ost-bad'), words = [t.state(), !t.staged(F1).allow, say().includes(EN.ostSayAllowOff), deep(bad).includes(EN.ostWhy_unverified_garment) && deep(bad).includes(C.t.name) && !deep(bad).includes('English text'), deep(bad?.querySelector('[data-action="ostAllow"]')).includes(EN.trialTag), !!bad?.querySelector('[data-action="ostDel"]')];
+    t.r.click('.ost-bad [data-action="ostAllow"]'); await settle(); const ok = [t.state(), t.staged(F1).allow, t.posts('/api/outfit_editor_check').at(-1).body.edit.lucia.slots[F1].allowUnwritten, say().includes(EN.ostSayAllowOn)], p = await t.prepare(), sent = p.body.outfitEditor.lucia.slots[F1].allowUnwritten;
     await t.del(C.v.id);
-    check(words.join() === 'bad,true,true,true' && ok.join() === 'ok,true,true' && sent === true && !t.staged(F1).allow,'Outfit editor: a costume piece is named with the reason in the page\'s words, "Allow it · Trial" and "Take it off"; allowed, the place goes up with allowUnwritten; without the piece the place is no longer allowed', [words, ok, sent]); }
+    check(auto.join() === 'ok,true,true,true,true,true' && adv.join() === 'true,true,true' && words.join() === 'bad,true,true,true,true,true' && ok.join() === 'ok,true,true,true' && sent === true && !t.staged(F1).allow,'Outfit editor (Trial): a costume piece put on lets costume pieces into the place by itself (the answer line and the Save card say so); turned off in Advanced options the piece is named with the reason in the page\'s words, "Allow it · Trial" and "Take it off"; allowed again, the place goes up with allowUnwritten; without the piece the place is no longer allowed', [auto, adv, words, ok, sent]); }
   // 2026-12-12 (Trial): a piece of another character's look that the character has on is not her own clothes (engine
   // app._oe_look: look_garment, said only when "Allow" lets it in). Such a piece mostly has no tile, as the Police duty belt of
   // the demo's ready outfit: its reason in the page's words (Trial, {who} in all 10 languages), "Allow · Trial"
@@ -8000,7 +8038,7 @@ async function outfitStudioChecks() {
     check(r1 && r2 && r3 && r4 && moved && !t.S.paste.busy,'Outfit editor: the answer of Apply that comes after another place, Jason, another tab or another change adds nothing (a changed place says so)', [r1, r2, r3, r4, moved]); }
 
   // ---- places: none free, the one the game hides
-  { const full = who => { const X = demoStudio(who); if (!who) for (const o of X.outfits) if (!o.kits.length) Object.assign(o, {kits:[kit(P[3])], label:GENERIC, name:'Outfit', empty:false}); return X; }, t = await real({studio:full}); await t.open();
+  { const full = who => { const X = demoStudio(who); if (!who) for (const o of X.outfits) if (!o.kits.length) Object.assign(o, {kits:[kit(P[3])], label:GENERIC, name:'Outfit', empty:false}); return X; }, t = await real({studio:full, live:true}); await t.open();
     // 0.9.6 (the owner, 2026-12-12: "when i press X to remove i cant ... it should automatically lead u where to go!"): with no
     // free place a change of what is worn asks which place takes it and brings the places into view, no toast; the steps
     // taken while it asks add up (an X, then a piece put on); the place picked holds all of it. A ready outfit asks the same way
@@ -8021,7 +8059,7 @@ async function outfitStudioChecks() {
   // the game): a step that would make the 11th is not done. It says why; while the hidden one holds an outfit, one button empties
   // that one and does the step, and one Undo takes back both. Going back to the save's own outfit is no exception
   { const full = who => { const X = demoStudio(who); if (!who) for (const o of X.outfits) if (!o.kits.length && o.slot !== F1) Object.assign(o, {kits:[kit(P[3])], label:GENERIC, name:'Outfit', empty:false}); return X; }, HID = 'a1205245', E = JSON.stringify({kits:[], label:'00000000'}), t = await real({studio:full}); await t.open();
-    const note = () => t.Q('#ost-save .ost-full'), go = () => note()?.querySelector('[data-action="ostHidOut"]') || null;
+    const note = () => t.Q('#ost-say.ost-full'), go = () => note()?.querySelector('[data-action="ostHidOut"]') || null;
     await t.pick(F2); await t.put(P[0].v.id); const none = !note() && !!t.staged(F2);
     await t.pick(F1); await t.put(P[0].v.id); const says = [!t.staged(F1), deep(note()).includes(tvx(EN.ostListFullHid, {max:10})), !!go(), t.S.sel[0] === F1, t.look().length === 0];
     t.r.dispatch('click', go()); await settle(); const out = [JSON.stringify(t.staged(HID)), JSON.stringify(t.staged(F1)) === JSON.stringify({kits:[kit(P[0])], label:GENERIC}), !note(), t.S.sel[0] === F1, t.state()];
@@ -8034,14 +8072,14 @@ async function outfitStudioChecks() {
   // again, or given back as in the save, is fine there
   { const NAKED = {kits:[], label:GENERIC, name:'Outfit', empty:true}, fill = {kits:[kit(P[3])], label:GENERIC, name:'Outfit', empty:false}, E = JSON.stringify({kits:[], label:'00000000'});
     const naked = who => { const X = demoStudio(who); if (!who) for (const o of X.outfits) if (!o.kits.length && o.slot !== F2) Object.assign(o, o.slot === F1 ? NAKED : fill); return X; };
-    const t = await real({studio:naked}); await t.open(); const note = () => t.Q('#ost-save .ost-full'), tile = deep(t.Q('#ost-o0-0'));   // Place 1: the naked one
+    const t = await real({studio:naked}); await t.open(); const note = () => t.Q('#ost-say.ost-full'), tile = deep(t.Q('#ost-o0-0'));   // Place 1: the naked one
     const seen = [tile.includes(`Outfit · ${tvx(EN.ostPieces, {n:0})}`), !tile.includes(oz('ozFree')), !has(t.Q('#ost-o0-0'), 'free'), deep(t.Q('#ost-space')).includes(tvx(EN.ostOf, {n:9, max:10})), deep(t.Q('.ost-apply')).includes(tvx(EN.ostApplyTo, {place:oz('ozPlace', {n:2})}))];
     await t.pick(F2); await t.put(P[0].v.id); const no = [!t.staged(F2), deep(note()).includes(tvx(EN.ostListFullHid, {max:10}))];
     await t.pick(F1); await t.put(P[0].v.id); const yes = [JSON.stringify(t.staged(F1)) === JSON.stringify({kits:[kit(P[0])], label:GENERIC}), !note(), t.state()];
-    await t.act('ostUndo'); const can = [!t.staged(F1), t.S.sel[0] === F1, t.Q('#ost-code [data-action="ostEmpty"]')?.disabled === false];
+    await t.act('ostUndo'); const can = [!t.staged(F1), t.S.sel[0] === F1, t.Q('#ost-save .ost-acts [data-action="ostEmpty"]')?.disabled === false];
     await t.act('ostEmpty'); await t.pick(F2); await t.put(P[0].v.id); const room = [JSON.stringify(t.staged(F1)) === E || !!t.host.gone?.(0, F1), !!t.staged(F2), !note()];
     check(seen.join() === 'true,true,true,true,true' && no.join() === 'true,true' && yes.join() === 'true,true,ok' && can.join() === 'true,true,true' && room.join() === 'true,true,true','Outfit editor: a place with no pieces named "Outfit" holds an outfit, as the engine counts it: it says so and is not free (a code goes to the free one); with it the save has 10, so the free place filled would be the 11th (refused); pieces put into it replace it; emptied, it makes room', [seen, no, yes, can, room]);
-    const all = who => { const X = demoStudio(who); if (!who) for (const o of X.outfits) if (!o.kits.length) Object.assign(o, fill); return X; }, u = await real({studio:all}); await u.open(); const note2 = () => u.Q('#ost-save .ost-full');
+    const all = who => { const X = demoStudio(who); if (!who) for (const o of X.outfits) if (!o.kits.length) Object.assign(o, fill); return X; }, u = await real({studio:all}); await u.open(); const note2 = () => u.Q('#ost-say.ost-full');
     await u.pick(F1); await u.act('ostEmpty'); await u.put(P[0].v.id); const again = [JSON.stringify(u.staged(F1)) === JSON.stringify({kits:[kit(P[0])], label:GENERIC}), !note2()];
     await u.act('ostEmpty'); await u.act('ostOrig'); const orig = [!u.staged(F1), !u.host.gone?.(0, F1), !note2()];
     await u.pick(F2); await u.put(P[0].v.id); const swap = [!!u.staged(F2), !note2()], p = await u.prepare();
@@ -8049,8 +8087,8 @@ async function outfitStudioChecks() {
   // ---- the place the game hides (2026-12-11): looked at, emptied, or its outfit moved to a place the game shows; never given a
   // piece (a tap says why, Take off is off). Its Advanced options say Move instead of Copy and change nothing else
   { const HID = 'a1205245', E = JSON.stringify({kits:[], label:'00000000'}), O = D.outfits.find(o=>o.slot === HID), t = await real(); await t.open(); await t.pick(HID);
-    await t.put(P[0].v.id); const dels = t.QA('#ost-look [data-action="ostDel"]'), no = [!t.host.oedit[0].size, deep(t.r.doc.getElementById('toasts')).includes(EN.ostHidOnly), t.look().length === O.kits.length, dels.length > 0 && dels.every(b=>b.disabled)];
-    const box = t.Q('#ost-save .ost-hid'), move = box?.querySelector('[data-action="ostHidMove"]'), says = [deep(box).includes(EN.ostHidOnly), deep(move).trim() === tvx(EN.ostMoveTo, {place:oz('ozPlace', {n:1})}), move?.attrs['data-slot'] === F1];
+    await t.put(P[0].v.id); const dels = t.QA('#ost-look [data-action="ostDel"]'), no = [!t.host.oedit[0].size, deep(t.Q('#ost-say')).includes(EN.ostHidOnly) && !deep(t.r.doc.getElementById('toasts')).includes(EN.ostHidOnly), t.look().length === O.kits.length, dels.length > 0 && dels.every(b=>b.disabled)];
+    const box = t.Q('#ost-say.ost-hid'), move = box?.querySelector('[data-action="ostHidMove"]'), says = [deep(box).includes(EN.ostHidOnly), deep(move).trim() === tvx(EN.ostMoveTo, {place:oz('ozPlace', {n:1})}), move?.attrs['data-slot'] === F1];
     t.r.dispatch('click', move); await settle(); const moved = [JSON.stringify(t.staged(HID)), JSON.stringify(t.staged(F1)) === JSON.stringify({kits:O.kits, label:GENERIC}), t.S.sel[0] === F1, t.msg().includes(tvx(EN.ostMovedDone, {place:oz('ozPlace', {n:1})}))];
     await t.act('ostUndo'); const undone = !t.staged(HID) && !t.staged(F1);
     await t.pick(HID); await t.act('ostAdv'); const btn = t.Q('#ost-adv [data-action="ostCopyTo"]'), adv = [t.Q('#ost-label').disabled, deep(t.Q('#ost-adv')).includes(EN.ostMoveAny), deep(btn).trim() === EN.ostMoveGo];
@@ -8122,7 +8160,8 @@ async function outfitStudioChecks() {
     check(wv && wv.v.why === 'hideout_watch' && all(D).filter(x=>x.v.watch).length === 3 && all(D1).some(x=>x.v.watch && !x.v.owned && x.v.why === 'story_garment') && all(D1).some(x=>x.v.watch && x.v.why === 'hideout_watch') && !all(D).some(x=>x.v.watch && x.v.owned && x.v.why),
       'Outfit editor (review): the demo marks hideout watches (watch: true) and gives an unowned one why hideout_watch (a story reason wins), like the engine');
     check(LANGS.every(l=>typeof h.sandbox.UI_COPY[l].ostWhy_hideout_watch === 'string' && h.sandbox.UI_COPY[l].ostWhy_hideout_watch.length > 10), 'Outfit editor (review): the hideout watch reason is there in all 10 languages');
-    if (wv) { const t = await real(); await t.open(); await t.pick(F1); const q = t.Q('#ost-q'); q.value = `${wv.v.tone} ${wv.t.name}`; t.r.dispatch('input', q); await flush();
+    // 2026-12-16: a colour that can't be saved shows on its card after "Show them"
+    if (wv) { const t = await real(); await t.open(); await t.pick(F1); await t.act('ostEvery'); const q = t.Q('#ost-q'); q.value = `${wv.v.tone} ${wv.t.name}`; t.r.dispatch('input', q); await flush();
       const card = () => t.QA('.ost-card').find(c=>deep(c).includes(wv.t.name)), tag = deep(card().querySelector('.ost-card-marks')).includes(EN.ostWatch); await t.put(wv.v.id);
       check(tag && t.look().join() === wv.v.id && t.state() === 'bad' && t.save().includes(EN.ostWhy_hideout_watch) && t.bar().disabled && !t.posts('/api/outfit_editor_check').length,
         'Outfit editor (review): an unowned hideout watch card has the Hideout watch tag; tried on, the outfit is not ready and the page says why', [tag, t.save()]); } }
@@ -8403,7 +8442,7 @@ async function outfitStudioChecks() {
     await press('ostOwned'); await press('ostCostume'); const on = cards(), n1 = tabs();
     check(chip().attrs['aria-pressed'] === 'true' && t.Q('[data-action="ostOwned"]').attrs['aria-pressed'] === 'false' && cos.length >= 2 && on.map(c=>XV.get(idOf(c)).t.k).sort().join() === cos.map(x=>x.k).sort().join() && on.every(c=>XV.get(idOf(c)).v.allow && deep(tag(c)).trim() === tagText(EN) && c.children[0].attrs.title.startsWith(HOW)) && on.some(c=>idOf(c) === MIX) && on.find(c=>idOf(c) === C.v.id)?.children[0].attrs.title === `${HOW} ${tvx(EN.ostByWho, {list:C.t.by.join(', ')})}`,
       'Outfit editor: "Costume pieces" shows only the styles with a costume piece, each card on that colour, marked "Costume · Trial", its tip says how it is saved; "Owned only" goes off', [on.map(idOf), cos.map(x=>x.k)]);
-    check(deep(how()).trim() === HOW && n1.all === cos.length && all0.all === X.tiles.length && ['tops','bottoms','shoes','hats'].every(c=>(n1[c] || 0) === cos.filter(x=>x.cat === c).length), 'Outfit editor: a line says how an outfit with a costume piece is saved, and the categories count only those styles', [deep(how()), n1]);
+    check(deep(how()).trim() === HOW && n1.all === cos.length && all0.all === X.tiles.filter(x=>x.v.some(v=>!v.why || v.allow)).length && t.r.sandbox.OutfitCatalog.CATS.filter(c=>!['all','npc','looks'].includes(c)).every(c=>(n1[c] || 0) === cos.filter(x=>t.r.sandbox.OutfitCatalog.place(x).cat === c).length), 'Outfit editor: a line says how an outfit with a costume piece is saved, and the categories count only those styles (2026-12-16: without the filter, the styles that can be saved)', [deep(how()), n1, all0]);
     // 2026-12-13 review: with the filter on a search looks at the costume colours only, and a normal colour picked before
     // does not come back on the card
     const normalTone = M.t.v.find(v=>!v.why && v.tone && !/olive/i.test(v.tone)).tone; await find(`${normalTone} ${M.t.name}`); const wrong = cards().filter(c=>!XV.get(idOf(c)).v.allow || XV.get(idOf(c)).t.k === M.t.k).map(idOf);
@@ -8419,7 +8458,10 @@ async function outfitStudioChecks() {
     check(alone.every(Boolean) && atLooks.every(Boolean) && cards().length > 0 && chip().attrs['aria-pressed'] === 'false', 'Outfit editor (review): a category with no costume piece says Nothing found with Clear filters; Ready outfits has no "Costume pieces" filter', [bareCat, alone, atLooks]); await t.act('ostCat', {'data-cat':'all'});
     // on: its row in the list has the same mark, a normal piece's row has none; "Show in the list" finds its card
     const other = P.find(x=>x.t.slot !== M.t.slot && x.t.slot !== C.t.slot && !x.v.trial); await t.put(other.v.id); await t.put(MIX); const row = id => t.QA('.ost-look-row').find(r=>r.attrs['data-id'] === id);
-    check(row(MIX) && deep(row(MIX).querySelector('.tag.costume')).trim() === tagText(EN) && deep(row(MIX)).includes(`${OWN} · Olive`) && row(other.v.id) && !row(other.v.id).querySelector('.costume') && !t.staged(F1).allow && t.state() === 'bad' && deep(t.Q('.ost-bad')).includes(`${M.t.name}, ${OWN}, Olive`) && has(row(MIX).querySelector('small'), 'own') && !has(row(other.v.id).querySelector('small'), 'own'), 'Outfit editor: a costume piece that is on has "Costume · Trial" in the list of what is on, a normal piece does not; putting it on allows nothing by itself, and the Save card names it with its own name too', t.look());
+    check(row(MIX) && deep(row(MIX).querySelector('.tag.costume')).trim() === tagText(EN) && deep(row(MIX)).includes(`${OWN} · Olive`) && row(other.v.id) && !row(other.v.id).querySelector('.costume') && t.staged(F1).allow === true && t.state() === 'ok' && t.save().includes(tvx(EN.ostCostumeIn, {who:'Lucia'})) && has(row(MIX).querySelector('small'), 'own') && !has(row(other.v.id).querySelector('small'), 'own'), 'Outfit editor: a costume piece that is on has "Costume · Trial" in the list of what is on, a normal piece does not; 2026-12-16 (Trial): putting it on lets costume pieces into the place by itself, and the Save card says so', t.look());
+    // with Allow turned off in Advanced options the Save card names it, with its own name too
+    await t.act('ostAdv'); t.r.click('#ost-adv [data-action="ostAllow"]'); await settle(); await t.act('ostAdv');
+    check(!t.staged(F1).allow && t.state() === 'bad' && deep(t.Q('.ost-bad')).includes(`${M.t.name}, ${OWN}, Olive`), 'Outfit editor: with Allow turned off the Save card names the costume piece with its own name too', t.save());
     await press('ostCostume'); await t.act('ostShowIn', {'data-id':other.v.id}); check(chip().attrs['aria-pressed'] === 'false' && cards().some(c=>idOf(c) === other.v.id), 'Outfit editor: "show in the list" of a normal piece turns the filter off, so its card is there');
     // the filter's words in 10 languages, with the character's name and the real button's words
     const C10 = t.r.sandbox.UI_COPY, said = []; await t.act('ostCat', {'data-cat':'all'}); await press('ostCostume');
@@ -8443,7 +8485,7 @@ async function outfitStudioChecks() {
     await t.del(BARE[0]);
     check(open.join() === '5,true,true' && t.look().length === 4 && rows().length === 4 && !box().includes(tvx(EN.ostNoteWorn, {who:'Lucia'})) && t.S.sel[0] === F1, 'Outfit editor: the line opens, each of its pieces has its own x, and the copy is then no longer called what Lucia wears', open);
     const u = await real({studio:studio(true)}); await u.open();
-    check(u.QA('.ost-look-row').length === 0 && u.QA('.ost-look-more').length === 1 && deep(u.Q('.ost-look-more')).includes(`${EN.oec_other} · ${tvx(EN.ostPieces, {n:3})}`), 'Outfit editor: when no piece has a name, the list shows one line per category'); }
+    check(u.QA('.ost-look-row').length === 0 && u.QA('.ost-look-more').length === 1 && deep(u.Q('.ost-look-more')).includes(`${EN.ostCat_gear} · ${tvx(EN.ostPieces, {n:3})}`), 'Outfit editor: when no piece has a name, the list shows one line per category (2026-12-16: the 15 categories\' names; "other" pieces are Bags, belts & armour)', deep(u.Q('.ost-look')).trim()); }
   // the page's own Lucia/Jason switch, show(who, outfit id) and what one click draws again
   { const t = await real({studio:who=>{ const X = demoStudio(who); if (!who) { X.looks.find(l=>l.id === 'n31').also = ['n77']; X.looks.find(l=>l.kind === 'saved').also = ['p99']; X.looks[0].also = ['b12']; } return X; }}), own = t.own;
     const again = async () => { toOutfits(t.r, 'mine'); toOutfits(t.r, 'make'); await settle(); }, steps = () => t.QA('.ost-no').map(e=>e.textContent).join() === '1,2,3' && !t.Q('#ost-who') && !!t.Q('.ost-step .trial-chip');
@@ -8453,7 +8495,7 @@ async function outfitStudioChecks() {
     own.show(0, g.id); const still = t.look().join() === was && !size(); await again();
     check(still && t.look().join() === g.kits.map(k=>k[0]).join() && t.S.sel[0] === F1 && size() === 1, 'Outfit editor: show(0, outfit) only notes the wish; the next drawing puts that outfit into a free place and opens it');
     own.show(0, 'no-such-look'); await again();
-    check(t.look().join() === g.kits.map(k=>k[0]).join() && size() === 1 && t.S.want === null && toasts().includes(EN.ostCantOpen), 'Outfit editor: show() with an outfit the editor does not have changes nothing and says so');
+    check(t.look().join() === g.kits.map(k=>k[0]).join() && size() === 1 && t.S.want === null && deep(t.Q('#ost-say')).includes(EN.ostCantOpen) && has(t.Q('#ost-say'), 'is-bad'), 'Outfit editor: show() with an outfit the editor does not have changes nothing and says so');
     // 2026-12-11 (the lead): the same clothes may be named on another entry only (also): the game list's, a saved outfit, the worn one
     own.show(0, 'n77'); await again(); const a1 = t.S.sel[0] === F2 && t.look().join() === g.kits.map(k=>k[0]).join() && size() === 2; own.show(0, 'p99'); await again(); const a2 = t.S.sel[0] === FULL.slot && size() === 2;
     own.show(0, 'b12'); await again(); const a3 = t.S.sel[0] === 'now' && size() === 2; own.show(0, 's' + FULL.slot); await again(); const a4 = t.S.sel[0] === FULL.slot && size() === 2; await t.del(FULL.kits[0][0]); own.show(0, 'p99'); await again();
@@ -8467,8 +8509,162 @@ async function outfitStudioChecks() {
     const press = (name, attrs = {}) => { calls.length = 0; own.action(name, new Element('button', {'data-action':name, ...attrs}, t.r.doc), stub); return calls.join(' | '); };
     const free = t.QA('.ost-card').find(c=>!/ (on|off)( |$)/.test(c.attrs.class)), hit = free.querySelector('.bx-hit');
     const put = press('ostPut', {...hit.attrs}), drawn = bar; await settle(); const late = calls.slice(2).join(' | '), area = press('ostCat', {'data-cat':'shoes'}), menu = press('ostMenu', {'data-id':hit.attrs['data-id']}), n0 = page;
-    check(put === '#' + free.attrs.id + ' | #ost-outfits,#ost-code,#ost-look,#ost-save,#ost-areas,#ost-adv,#ost-space,#ost-board' && drawn === 1 && late === '#ost-save,#ost-outfits' && area === '#ost-areas | #ost-areas,#ost-main,#ost-board' && menu === '#ost-look' && n0 === 0,
-      'Outfit editor: putting a piece on draws its card, then the outfit\'s parts and the bar; the check draws step 4; a tile lights up, then its cards come; the page itself is not drawn', [put, drawn, late, area, menu, n0]); }
+    check(put === '#ost-say,#' + free.attrs.id + ' | #ost-outfits,#ost-code,#ost-tools,#ost-look,#ost-save,#ost-areas,#ost-adv,#ost-space,#ost-say,#ost-board' && drawn === 1 && late === '#ost-save,#ost-outfits' && area === '#ost-areas | #ost-areas,#ost-main,#ost-board' && menu === '#ost-look' && n0 === 0,
+      'Outfit editor: putting a piece on draws the answer line and its card, then the outfit\'s parts (the tools and the answer line too) and the bar; the check draws step 4; a tile lights up, then its cards come; the page itself is not drawn', [put, drawn, late, area, menu, n0]); }
+  // ---- 2026-12-16 Outfit Studio 2, the "Fitting room" (Trial): one answer line, Undo and Redo, the tools, the code box in step 1,
+  // the Save card's buttons, favourites, colour families and themes, what can't be saved, the row menu, grouped refusals, the
+  // soft lines and the engine's loose pieces --------------------------------------------------------------------------------------
+  { const g = withStudio(createHarness()), Q2 = s=>g.root.querySelector(s), QA2 = s=>g.root.querySelectorAll(s), O2 = g.sandbox.OutfitStudio, S2 = O2._state, OC2 = g.sandbox.OutfitCatalog;
+    g.scenario('edit'); toOutfits(g, 'make'); await settle();
+    const say = () => deep(Q2('#ost-say')), kind = () => (Q2('#ost-say')?.attrs.class || '').split(' ').find(c=>c.startsWith('is-')), btn = a => Q2(`[data-action="${a}"]`), act = async (a, attrs = {}) => { g.dispatch('click', new Element('button', {'data-action':a, ...attrs}, g.doc)); await settle(); };
+    const card = id => QA2('.ost-card').find(c=>c.children[0].attrs['data-id'] === id || c.querySelectorAll('.ost-swatch').some(d=>d.attrs['data-id'] === id)), look2 = () => O2._look(0);
+    // the page's parts: the code box in step 1's head, the tools over the figure, the answer line, the Save card's buttons
+    const head1 = Q2('.ost-sec1 .ost-sec-h'), say0 = Q2('#ost-say'), acts = QA2('#ost-save .ost-acts [data-action]').map(b=>b.attrs['data-action']), tools = QA2('#ost-tools [data-action]').map(b=>b.attrs['data-action']);
+    check(head1 && head1.querySelector('#ost-code') && head1.querySelector('#ost-code-in') && head1.querySelector('#ost-file') && head1.querySelector('[data-action="ostApply"]') && !Q2('#ost-save #ost-code'),'Outfit Studio 2: the code box (code, file, Apply) stands in step 1\'s head line');
+    check(say0 && Q2('.ost-sec2 .ost-body #ost-say') && kind() === 'is-tip' && say().includes(tvx(EN.ostTipNow, {who:'Lucia'})) && QA2('[data-action="ostUndo"]').length === 1 && QA2('[data-action="ostRedo"]').length === 1 && say0.querySelector('[data-action="ostUndo"]').disabled && say0.querySelector('[data-action="ostRedo"]').disabled && say0.querySelector('[role="status"]'),
+      'Outfit Studio 2: one answer line under step 2 (#ost-say) says what to do next and holds the only Undo and Redo, both off at first', say());
+    check(acts.join() === 'ostCopy,ostCopyNow' && tools.join() === 'ostSurprise,ostCompare,ostBig' && btn('ostCompare').disabled && !btn('ostPhoto') && !btn('ost3d') && Q2('#ost-tools').attrs.role === 'toolbar',
+      'Outfit Studio 2: the Save card has Copy code and Copy into a free place (what is worn now); the tools: Surprise me, Before/After (off: nothing changed), Full screen; no Photo or 3D switch without 3D', [acts, tools]);
+    check(Q2('#ost-adv').attrs.hidden !== undefined && !Q2('#ost-adv').children.length && Q2('#ost-look .ost-lookhead .ost-advb[data-action="ostAdv"]')?.attrs['aria-expanded'] === 'false' && Q2('#ost-look').attrs.hidden === undefined,
+      'Outfit Studio 2: Advanced options is a button in the list\'s head; closed, #ost-adv is an empty hidden section');
+    // a tap: what went on, Undo, Redo; a second tap on the card takes it off; another colour of the same style
+    const T = D.tiles.find(t=>t.slot === '7b3af719' && t.v.filter(v=>!v.why).length > 2 && !D.now.kits.some(k=>t.v.some(v=>v.id === k[0]))), [v1, v2] = T.v.filter(v=>!v.why), was = V.get(D.now.kits.find(k=>V.get(k[0])?.t.slot === '7b3af719')[0]).t;
+    await act('ostCat', {'data-cat':OC2.place(T).cat}); { const q = Q2('#ost-q'); q.value = T.name; g.dispatch('input', q); await flush(); }
+    g.dispatch('click', card(v1.id).querySelector('.ost-card-main')); await settle();
+    const on1 = [kind(), say().includes(tvx(EN.ostSayOn, {name:T.name})), say().includes(tvx(EN.ostSayTook, {name:was.name})), say().includes(tvx(EN.ostCopiedTo, {place:oz('ozPlace', {n:1}), who:'Lucia'})), !btn('ostUndo').disabled, btn('ostRedo').disabled, S2.sel[0] === listed[0].slot, Q2('#ost-say .ost-look-pic') !== null];
+    await act('ostUndo'); const un = [kind(), say().includes(EN.ostSayUndo), look2().join() === D.now.kits.map(k=>k[0]).join(), S2.sel[0], !btn('ostRedo').disabled, btn('ostUndo').disabled];
+    await act('ostRedo'); const re = [say().includes(EN.ostSayRedo), look2().includes(v1.id), S2.sel[0] === listed[0].slot, btn('ostRedo').disabled, !btn('ostUndo').disabled];
+    check(on1.join() === 'is-on,true,true,true,true,true,true,true' && un.join() === 'is-undo,true,true,now,true,true' && re.join() === 'true,true,true,true,true',
+      'Outfit Studio 2: a tap says what went on, what it replaced and where the copy went (with the piece\'s picture); Undo says "Undone." and goes back to what was open; Redo says "Done again." and does it again', [on1, un, re]);
+    g.dispatch('click', card(v1.id).querySelector('.ost-swatch[data-id="' + v2.id + '"]')); await settle(); const tone = say().includes(tvx(EN.ostSayTone, {name:T.name, tone:v2.tone})) && look2().includes(v2.id) && !look2().includes(v1.id) && btn('ostRedo').disabled;
+    g.dispatch('click', card(v2.id).querySelector('.ost-swatch[data-id="' + v2.id + '"]')); await settle(); const again = kind() === 'is-info' && say().includes(tvx(EN.ostSayAlready, {name:T.name})) && look2().includes(v2.id);
+    g.dispatch('click', card(v2.id).querySelector('.ost-card-main')); await settle(); const off = kind() === 'is-off' && say().includes(tvx(EN.ostSayOff, {name:T.name})) && !look2().includes(v2.id);
+    check(tone && again && off,'Outfit Studio 2: another colour of the same style says "<style> is now <colour>." (a new step: Redo is off); its dot again says it is on already; the card a second time says it is off', [tone, again, off]);
+    // Undo and Redo are whole steps: three steps back and forth end where they started
+    const steps = []; for (let i = 0; i < 3; i++) { await act('ostUndo'); steps.push(look2().length); } const back = look2().join(), backSel = S2.sel[0]; for (let i = 0; i < 3; i++) await act('ostRedo');
+    check(back === D.now.kits.map(k=>k[0]).join() && backSel === 'now' && S2.sel[0] === listed[0].slot && !look2().includes(v2.id) && !look2().includes(v1.id) && O2._look(0).length === D.now.kits.length - 1 && btn('ostRedo').disabled,'Outfit Studio 2: Undo three times goes back to what is worn now, Redo three times to the last step', [steps, backSel, look2()]);
+    // Surprise me: a whole outfit of what can be saved, into the picked place; again for another; Undo takes it back
+    await act('ostPick', {'data-slot':listed[0].slot}); const before = look2().join(); await act('ostSurprise'); const s1 = look2().slice();
+    const sur = [s1.length > 2, s1.join() !== before, s1.every(id=>{ const x = V.get(id); return x && (!x.v.why || x.v.allow); }), say().includes(tvx(EN.ostSaySurprise, {n:s1.length})), deep(btn('ostSurprise')).includes(EN.ostAgain)];
+    await act('ostUndo'); const sback = look2().join() === before && deep(btn('ostSurprise')).includes(EN.ostSurprise);
+    check(sur.join() === 'true,true,true,true,true' && sback,'Outfit Studio 2: Surprise me puts a whole outfit of pieces that can be saved into the place and says how many; the button then says "Another one"; Undo takes it back', [sur, sback]);
+    // Before/After: the place as the save has it, on the figure; the line says so, its button goes back
+    await act('ostSurprise'); const cmpOn = !btn('ostCompare').disabled; await act('ostCompare');
+    const cmp = [cmpOn, btn('ostCompare').attrs['aria-pressed'], kind(), say().includes(EN.ostSayBefore), deep(Q2('#ost-say [data-action="ostCompare"]')).includes(EN.ostAfter), deep(btn('ostCompare')).includes(EN.ostAfter)];
+    await act('ostCompare'); const cmpOff = btn('ostCompare').attrs['aria-pressed'] === 'false' && !say().includes(EN.ostSayBefore);
+    check(cmp.join() === 'true,true,is-info,true,true,true' && cmpOff,'Outfit Studio 2: Before shows the outfit as the save has it and the line says so, with After to go back', cmp);
+    await act('ostUndo'); }
+  // full screen (the live DOM: <html> gets ost-full), its own Lucia/Jason switch, Esc closes it
+  { const store = new Map(), g = withStudio(createHarness(true, store, false, '', true)); g.sandbox.requestAnimationFrame = fn=>setImmediate(fn);
+    const Q2 = s=>g.root.querySelector(s), html = g.doc.documentElement, cls = el => String(el?.attrs?.class || '').split(/\s+/);
+    g.scenario('edit'); toOutfits(g, 'make'); await settle();
+    g.click('[data-action="ostBig"]'); await settle();
+    const big = [cls(Q2('#ost-app')).includes('big'), cls(html).includes('ost-full'), Q2('[data-action="ostBig"]').attrs['aria-pressed'], deep(Q2('[data-action="ostBig"]')).includes(EN.ostBigX), Q2('.ost-bigbar [data-action="ostWho"][data-who="1"]') !== null];
+    g.click('.ost-bigbar [data-action="ostWho"][data-who="1"]'); await settle(); const jason = cls(Q2('#ost-app')).includes('who-j') && g.sandbox.OutfitStudio._state.n === 1 && cls(Q2('#ost-app')).includes('big');
+    let stopped = false; for (const fn of g.doc.listeners.keydown || []) fn({key:'Escape', defaultPrevented:false, target:Q2('#ost-q'), preventDefault() { stopped = true; }}); await settle();
+    check(big.join() === 'true,true,true,true,true' && jason && stopped && !cls(Q2('#ost-app')).includes('big') && !cls(html).includes('ost-full') && !Q2('.ost-bigbar'),
+      'Outfit Studio 2: Full screen puts the studio over the page (#ost-app big, <html> ost-full) with its own Lucia/Jason switch; Esc closes it', [big, jason, stopped]); }
+  // favourites: a heart on each card, kept on this PC for each character; the Favorites filter shows only them
+  { const store = new Map(), g = withStudio(createHarness(true, store)), Q2 = s=>g.root.querySelector(s), QA2 = s=>g.root.querySelectorAll(s), K = 'astra.outfit.favs';
+    g.scenario('edit'); toOutfits(g, 'make'); await settle();
+    const c0 = QA2('.ost-card')[3], heart = c0.querySelector('.ost-fav'), k = heart.attrs['data-k'], name = deep(c0.querySelector('.bx-name')).trim();
+    const first = [heart.attrs['aria-pressed'], heart.attrs['aria-label'] === tvx(EN.ostFavAdd, {name}), QA2('.ost-card').every(c=>c.querySelectorAll('.ost-fav').length === 1)];
+    g.dispatch('click', heart); await settle(); const kept = JSON.parse(store.get(K) || '{}'), h1 = QA2('.ost-card')[3].querySelector('.ost-fav');
+    g.click('[data-action="ostFavs"]'); await settle(); const only = QA2('.ost-card').map(c=>c.querySelector('.ost-fav').attrs['data-k']);
+    const g2 = withStudio(createHarness(true, store)); g2.scenario('edit'); toOutfits(g2, 'make'); await settle(); const again = g2.root.querySelectorAll('.ost-fav').find(x=>x.attrs['data-k'] === k)?.attrs['aria-pressed'];
+    check(first.join() === 'false,true,true' && JSON.stringify(kept) === JSON.stringify({lucia:[k], jason:[]}) && h1.attrs['aria-pressed'] === 'true' && h1.attrs['aria-label'] === tvx(EN.ostFavDel, {name}) && only.join() === k && Q2('[data-action="ostFavs"]').attrs['aria-pressed'] === 'true' && again === 'true',
+      'Outfit Studio 2: a heart on each card adds the style to Favorites, kept on this PC (astra.outfit.favs, per character); the Favorites filter shows only those; a new visit has them still', [first, kept, only]); }
+  // colour families and themes: each a button that opens its row of chips with counts; a chip filters, Clear filters ends it
+  { const g = withStudio(createHarness()), Q2 = s=>g.root.querySelector(s), QA2 = s=>g.root.querySelectorAll(s), OC2 = g.sandbox.OutfitCatalog, ids = () => QA2('.ost-card').map(c=>c.children[0].attrs['data-id']);
+    g.scenario('edit'); toOutfits(g, 'make'); await settle();
+    g.click('[data-action="ostTray"][data-tray="fam"]'); await settle(); const fams = QA2('.ost-tray [data-action="ostFam"]'), black = fams.find(c=>c.attrs['data-fam'] === 'black'), n = Number(deep(black?.querySelector('small')).trim());
+    const tray = [Q2('[data-action="ostTray"][data-tray="fam"]').attrs['aria-expanded'], fams.length > 3, fams.every(c=>c.querySelector('.ost-fam') && /^\d+$/.test(deep(c.querySelector('small')).trim()))];
+    g.dispatch('click', black); await settle(); const cards = ids();
+    const fam = [!Q2('.ost-tray'), deep(Q2('[data-action="ostTray"][data-tray="fam"]')).includes(EN.ostFam_black), cards.length === Math.min(36, n), cards.every(id=>OC2.family(V.get(id).v) === 'black'), !!Q2('.ost-clear[data-action="ostReset"]')];
+    g.click('[data-action="ostReset"]'); await settle();
+    g.click('[data-action="ostTray"][data-tray="col"]'); await settle(); const cols = QA2('.ost-tray [data-action="ostCol"]').map(c=>c.attrs['data-col']); g.dispatch('click', QA2('[data-action="ostCol"]').find(c=>c.attrs['data-col'] === 'heist')); await settle();
+    const heist = ids().map(id=>V.get(id).t);
+    check(tray.join() === 'true,true,true' && fam.join() === 'true,true,true,true,true' && cols.join() === D.collections.map(c=>c.id).join() && heist.length > 1 && heist.every(t=>t.col?.includes('heist')) && deep(Q2('[data-action="ostTray"][data-tray="col"]')).includes(EN.ostCol_heist),
+      'Outfit Studio 2: Colour opens the colour families with counts, a family shows only styles in that colour (its button says which); Theme opens the themes of the save; Clear filters ends them', [tray, fam, cols, heist.length]);
+    // what can't be saved yet: a line says how many, "Show them" shows them too, "Hide them" again
+    g.click('[data-action="ostReset"]'); await settle(); const dead = D.tiles.filter(t=>!t.v.some(v=>!v.why || v.allow)), line = () => deep(Q2('.ost-hidden-n')), allN = () => Number(deep(QA2('.ost-tab').find(b=>b.attrs['data-cat'] === 'all').querySelector('small')).replace(/\D/g, ''));
+    const hid = [dead.length > 0, line().includes(tvx(EN.ostHiddenN, {n:dead.length})), !!Q2('.ost-hidden-n [data-action="ostEvery"]'), allN() === D.tiles.length - dead.length];
+    g.click('.ost-hidden-n [data-action="ostEvery"]'); await settle(); const shown = [line().includes(EN.ostHiddenOn), deep(Q2('.ost-hidden-n [data-action="ostEvery"]')).includes(EN.ostHiddenHide), allN() === D.tiles.length];
+    g.click('.ost-hidden-n [data-action="ostEvery"]'); await settle();
+    check(hid.join() === 'true,true,true,true' && shown.join() === 'true,true,true' && line().includes(tvx(EN.ostHiddenN, {n:dead.length})),'Outfit Studio 2: the styles that can\'t be saved yet are left out and counted in one line ("N more can\'t be saved yet. Show them"); shown, the line says so and hides them again', [hid, shown]);
+    // Ready outfits: every kind, with a chip per kind
+    g.click('[data-action="ostCat"][data-cat="looks"]'); await settle(); const kinds = QA2('[data-action="ostLookKind"]').map(c=>c.attrs['data-kind']), allL = QA2('.ost-lookcard').length;
+    g.dispatch('click', QA2('[data-action="ostLookKind"]').find(c=>c.attrs['data-kind'] === 'game')); await settle(); const games = QA2('.ost-lookcard').length;
+    check(kinds.join() === ',game,preset' && allL === D.looks.filter(l=>['game','preset','costume','story','modded'].includes(l.kind)).length && games === D.looks.filter(l=>l.kind === 'game').length,'Outfit Studio 2: Ready outfits has a chip for each kind (All, Game outfits, Ready-made) that filters them', [kinds, allL, games]); }
+  // the row of a worn piece is one button: it opens what can be done with the piece (its colours, how it is worn, where it is
+  // in the catalog, its code); Advanced options take the list's place while open
+  { const hood = all(D).find(x=>D.ways[x.v.id] && !x.v.owned), t = await real(); let copied = ''; t.r.sandbox.navigator.clipboard = {writeText:async x=>{ copied = x; }};
+    await t.open(); await t.pick(F1); await t.put(hood.v.id);
+    const row = id => t.QA('.ost-look-row').find(r=>r.attrs['data-id'] === id), hit = id => row(id)?.querySelector('.ost-row-hit');
+    const shut = [hit(hood.v.id)?.attrs['data-action'], hit(hood.v.id)?.attrs['aria-expanded'], !row(hood.v.id).querySelector('.ost-menu'), hit(hood.v.id)?.attrs['aria-label'] === tvx(EN.ostMoreFor, {name:hood.t.name})];
+    t.r.dispatch('click', hit(hood.v.id)); await settle(); const menu = () => row(hood.v.id)?.querySelector('.ost-menu');
+    const open = [hit(hood.v.id).attrs['aria-expanded'], has(row(hood.v.id), 'open'), menu().querySelectorAll('[data-action="ostPut"]').length === Math.min(30, hood.t.v.length), menu().querySelectorAll('[data-action="ostWay"]').length === D.ways[hood.v.id].length,
+      !!menu().querySelector('[data-action="ostShowIn"]'), deep(menu().querySelector('[data-action="ostPieceCode"]')).includes(tvx(EN.ostPieceCode, {code:'0x' + hood.v.id.toUpperCase()}))];
+    t.r.dispatch('click', menu().querySelector('[data-action="ostWay"][data-way="a03cdd16"]')); await settle(); const way = [JSON.stringify(t.staged(F1).kits) === JSON.stringify([[hood.v.id, 'a03cdd16']]), t.msg().includes(tvx(EN.ostSayWay, {name:hood.t.name, way:'Hood up'})), !!menu()];
+    const other = hood.t.v.find(v=>v.id !== hood.v.id && !v.why); t.r.dispatch('click', menu().querySelector(`[data-action="ostPut"][data-id="${other.id}"]`)); await settle(); const follow = [t.look().join() === other.id, has(row(other.id), 'open')];
+    t.r.click('[data-action="ostPieceCode"]'); await settle(); const code = [copied === '0x' + other.id.toUpperCase(), t.msg().includes(EN.shcCopied)];
+    t.r.click('[data-action="ostShowIn"]'); await settle(); const shown = [t.S.cat === t.r.sandbox.OutfitCatalog.place(hood.t).cat, !!t.QA('.ost-card').find(c=>c.children[0].attrs['data-id'] === other.id), !row(other.id).querySelector('.ost-menu')];
+    check(shut.join() === 'ostMenu,false,true,true' && open.join() === 'true,true,true,true,true,true' && way.join() === 'true,true,true' && follow.join() === 'true,true' && code.join() === 'true,true' && shown.join() === 'true,true,true',
+      'Outfit Studio 2: a worn piece\'s row opens its menu: its colours, how it is worn (hood up: the answer line says so), Show in the list (its own card) and its code (copied, the line says so); the open row follows the piece\'s new colour', [shut, open, way, follow, code, shown]);
+    t.r.click('.ost-advb'); await settle(); const adv = [t.Q('#ost-look').attrs.hidden !== undefined, !!t.Q('#ost-adv #ost-label'), t.Q('.ost-advb').attrs['aria-expanded']];
+    t.r.click('#ost-adv [data-action="ostAdv"]'); await settle();
+    check(adv.join() === 'true,true,true' && t.Q('#ost-look').attrs.hidden === undefined && t.Q('#ost-adv').attrs.hidden !== undefined && !t.Q('#ost-label'),'Outfit Studio 2: Advanced options take the list\'s place while open; Close gives the list back', adv); }
+  // refusals with one reason stand in one row with one button; the engine's soft words of several costume pieces: "Keep them"
+  { const ids = all(D).filter(x=>x.v.why === 'unknown_state' && D.tiles.some(t=>t === x.t)), two = [...new Map(ids.map(x=>[x.t.slot, x])).values()].slice(0, 2), t = await real(); await t.open(); await t.pick(F1);
+    for (const x of two) await t.put(x.v.id);
+    const many = t.Q('.ost-bad.many'), del = many?.querySelector('[data-action="ostDelAll"]'), words = [t.state(), t.QA('.ost-bad').length, deep(many).includes(EN.ostWhy_unknown_state), two.every(x=>deep(many).includes(x.t.name)), del?.attrs['data-ids'] === two.map(x=>x.v.id).join(' '), deep(del).includes(EN.ostTakeThemOff), !many?.querySelector('[data-action="ostAllow"]')];
+    t.r.dispatch('click', del); await settle();
+    check(two.length === 2 && words.join() === 'bad,1,true,true,true,true,true' && !t.look().length && t.state() !== 'bad','Outfit Studio 2: two pieces refused for one reason stand in one row with the reason once and "Take them off", which takes both off in one step', [words, t.look()]);
+    const M = P.find(x=>x.t.v.length > 1 && x.t.cat === 'tops'), N2 = P.find(x=>x.t.v.length > 1 && x.t.cat === 'bottoms'), C1 = 'c0577b01', C2 = 'c0577b02';
+    const studio = who => { const X = demoStudio(who); if (!who) { X.tiles.find(x=>x.k === M.t.k).v.push({id:C1, state:BASE, tone:'Olive', rgb:null, why:'unverified_garment', allow:true}); X.tiles.find(x=>x.k === N2.t.k).v.push({id:C2, state:BASE, tone:'Khaki', rgb:null, why:'unverified_garment', allow:true}); } return X; };
+    const oe = b=>{ const {x, says} = one(b); return says(x.allowUnwritten ? [] : ['unverified_garment']); };
+    // Allow turned off by hand (S.strict): another costume piece put on after that does not turn it on again (the brief and the
+    // comment at ostAllow: "taken off by hand, a new costume piece does not set it again")
+    const u = await real({studio, oeCheck:oe}); await u.open(); await u.pick(F1); await u.put(C1); await u.act('ostAdv'); u.r.click('#ost-adv [data-action="ostAllow"]'); await settle(); await u.act('ostAdv');
+    const offBefore = !u.staged(F1).allow; await u.put(C2);
+    check(offBefore && !u.staged(F1).allow && u.state() === 'bad','Outfit Studio 2 (Trial): Allow turned off by hand stays off when another costume piece goes on', [offBefore, u.staged(F1), u.state()]);
+    // both on, then Allow off: they stand in one row; "Keep them · Trial" lets them in
+    const w = await real({studio, oeCheck:oe}); await w.open(); await w.pick(F1); await w.put(C1); await w.put(C2); const auto = w.staged(F1).allow === true && w.state() === 'ok';
+    await w.act('ostAdv'); w.r.click('#ost-adv [data-action="ostAllow"]'); await settle(); await w.act('ostAdv');
+    const m2 = w.Q('.ost-bad.many'), keep = m2?.querySelector('[data-action="ostAllow"]'), w2 = [w.state(), !w.staged(F1).allow, deep(m2).includes(EN.ostWhy_unverified_garment), deep(keep).includes(`${EN.ostKeepThem} · ${EN.trialTag}`), m2?.querySelector('[data-action="ostDelAll"]')?.attrs['data-ids'] === [C1, C2].join(' ')];
+    if (keep) { w.r.dispatch('click', keep); await settle(); }
+    check(auto && !!keep && w2.join() === 'bad,true,true,true,true' && w.state() === 'ok' && w.staged(F1).allow === true && w.look().join() === [C1, C2].join(),'Outfit Studio 2 (Trial): two costume pieces with Allow turned off stand in one row with "Keep them · Trial" and "Take them off"; Keep them lets them in', [auto, w2]); }
+  // what the Save card says beside "ready": a pair the game never wears together, no top or bottoms, the new pieces and the item
+  // list's room, what the game does by itself (a vest, a big head piece, Photo Studio), an outfit that can't be made again
+  { const pick = re => P.find(x=>re.test(x.t.name) && !x.v.owned) || all(D).find(x=>re.test(x.t.name) && !x.v.why && !x.v.owned), hood = pick(/hoodie/i), jacket = pick(/jacket/i), mask = all(D).find(x=>x.t.sub === 'masks');
+    const room = who => { const X = demoStudio(who); X.space.clothes.used = X.space.clothes.max - 1; return X; }, t = await real({studio:room}); await t.open(); await t.pick(F1);
+    await t.put(hood.v.id); const one1 = [t.save().includes(tvx(EN.ostNoBottom, {who:'Lucia'})), t.save().includes(tvx(EN.ostAddsOne, {who:'Lucia'})), !t.save().includes(EN.ostFit_hoodieJacket), !t.save().includes(tvx(EN.ostNoTop, {who:'Lucia'}))];
+    await t.put(jacket.v.id); const two = [t.save().includes(EN.ostFit_hoodieJacket), t.save().includes(tvx(EN.ostAddsOver, {who:'Lucia', n:2, max:'5,792'})), !!t.Q('#ost-save [data-action="ostOwnedGo"]')];
+    t.r.click('#ost-save [data-action="ostOwnedGo"]'); await settle(); const owned = t.Q('[data-action="ostOwned"]').attrs['aria-pressed'] === 'true';
+    await t.put(mask.v.id); const head = t.save().includes(EN.ostTipHead);
+    await t.act('ostAdv'); { const s = t.Q('#ost-label'); s.value = '5f04e6e1'; t.r.dispatch('change', s); await settle(); } const photo = t.save().includes(EN.ostTipPhoto); await t.act('ostAdv');
+    await t.tryOn('n31'); const vest = t.save().includes(EN.ostTipVest);
+    await t.pick(FULL.slot); await t.del(FULL.kits[0][0]); const once = t.save().includes(EN.ostOnce);
+    check(one1.join() === 'true,true,true,true' && two.join() === 'true,true,true' && owned && head && photo && vest && once,
+      'Outfit Studio 2: the Save card says what is worth knowing: no bottoms, a hoodie under a jacket (the game never wears that), the new pieces and when the item list has no room for them (with Owned only), a mask the game takes off, Photo Studio, a vest, an outfit that can\'t be made again', [one1, two, owned, head, photo, vest, once]); }
+  // the engine's loose pieces: the first copy of what is worn now leaves out what can't be saved, and the answer line names it;
+  // a ready outfit with pieces that can't be saved has a lock that says how many
+  { const odd = D.now.kits.map(k=>k[0]).find(id=>V.get(id)?.v.why === 'unknown_state'), plainTop = P.find(x=>x.t.slot === '025dd593');
+    const studio = who => { const X = demoStudio(who); if (!who) { X.now.loose = {[odd]:'unknown_state'}; X.looks.push({id:'nLk', name:'Half locked', kind:'story', kits:[kit(plainTop), [all(D).find(x=>x.v.why === 'story_garment').v.id, BASE]], pic:null}); } return X; };
+    const t = await real({studio}); await t.open(); await t.put(plainTop.v.id);
+    const loose = [!t.look().includes(odd), t.look().includes(plainTop.v.id), t.msg().includes(tvx(EN.ostSayLoose, {list:V.get(odd).t.name})), t.S.sel[0] === F1];
+    t.r.click('[data-action="ostCat"][data-cat="looks"]'); await settle(); const lc = t.QA('.ost-lookcard').find(c=>deep(c).includes('Half locked'));
+    check(loose.join() === 'true,true,true,true' && has(lc, 'part') && deep(lc.querySelector('.bx-tag.warn')).includes(tvx(EN.ostLookLocked, {n:1})) && lc.querySelector('.bx-hit').attrs['aria-label'].includes(tvx(EN.ostLookLocked, {n:1})) && deep(lc).includes(EN.ozStory),
+      'Outfit Studio 2: the first copy of what is worn now leaves out the pieces the engine says can\'t be saved, and the answer line names them; a story outfit shows how many of its pieces can\'t be saved', loose); }
+  // while the page asks where a changed look goes, Undo takes back the steps taken meanwhile one by one, then stops asking
+  { const full = who => { const X = demoStudio(who); if (!who) for (const o of X.outfits) if (!o.kits.length) Object.assign(o, {kits:[kit(P[3])], label:GENERIC, name:'Outfit', empty:false}); return X; }, t = await real({studio:full}); await t.open();
+    await t.put(P[0].v.id); await t.put(P[1].v.id); const w2 = t.look().slice(); await t.act('ostUndo'); const w1 = t.look().slice(), asks1 = !!t.Q('.ost-ask'), said = t.msg().includes(EN.ostSayUndo); await t.act('ostUndo');
+    check(w2.includes(P[1].v.id) && !w1.includes(P[1].v.id) && w1.includes(P[0].v.id) && asks1 && said && !t.Q('.ost-ask') && t.look().join() === t.S.data[0].d.now.kits.map(k=>k[0]).join() && !t.host.oedit[0].size,'Outfit Studio 2: while the page asks for a place, Undo takes back one step at a time, the last one ends the question', [w2, w1]);
+    await t.put(P[0].v.id); await t.act('ostPlaceNo'); check(!t.Q('.ost-ask') && !t.S.place && !t.host.oedit[0].size,'Outfit Studio 2: Cancel ends the question, nothing is changed'); }
+  // Copy code says so in the answer line; a place can be copied into a free one from the Save card
+  { const t = await real(); let copied = ''; t.r.sandbox.navigator.clipboard = {writeText:async x=>{ copied = x; }}; await t.open();
+    await t.act('ostCopyNow'); const now = [t.S.sel[0] === F1, t.look().join() === D.now.kits.map(k=>k[0]).join(), t.msg().includes(tvx(EN.ostCopiedTo, {place:oz('ozPlace', {n:1}), who:'Lucia'}))];
+    await t.act('ostCopy'); check(now.join() === 'true,true,true' && copied === `SG1-L-${D.now.kits.length}` && t.msg().includes(EN.ostCodeCopied) && !!t.Q('#ost-save .ost-acts [data-action="ostEmpty"]'),'Outfit Studio 2: "Copy into a free place" copies what is worn now; Copy code copies the outfit\'s code and the answer line says so', now); }
   console.log('PASS: Outfit editor, the review of 0.8.9 kept: Wear it now never picks an unowned story piece or hideout watch (tags, message, button); an outfit with one is not ready and says why; late answers of another save are dropped; the page\'s switch and show().');
 }
 // 2026-12-11 Share codes (Trial, ui/share.js): Save Garage's SG1 outfit and SGV1 car codes. Paste a code (POST
@@ -8880,7 +9076,7 @@ async function shareCodesChecks() {
   const settle = async () => { for (let i = 0; i < 6; i++) await flush(); };
   const deep = el => el ? el.textContent + ' ' + el.children.map(deep).join(' ') : '';
   const LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'];
-  const withShare = (h, studio = false) => { for (const f of [...(studio ? ['outfit-stage.js','outfit-studio.js'] : []), 'share.js']) new vm.Script(fs.readFileSync(path.join(here,f),'utf8'),{filename:f}).runInContext(h.sandbox); return h; };
+  const withShare = (h, studio = false) => { for (const f of [...(studio ? STUDIO_JS : []), 'share.js']) new vm.Script(fs.readFileSync(path.join(here,f),'utf8'),{filename:f}).runInContext(h.sandbox); return h; };
   const MASCOT = 'SG1-J-y-YvfAAAAUTiHJAIYyTHNgCFgLnWADfRQgcAhFn2yABeR4w8AOzUlnkA-NNhRADpf-X2APOjn7I';   // engine rims/outfits.json, Blue Fur Mascot
   const HOSTILE = '<img src=x onerror=alert(1)>"\'';
   // ---- files: loaded before app.js, no network, no timers, no pictures of its own, no inline handlers
@@ -10244,15 +10440,18 @@ async function outfitsPageChecks() {
   { // Prepare refused for an outfit rule: the page's words for it (errors.oz_*), the engine's detail under them. The details
     // as the engine sends them since the second round (app._oe_fail: the code in the brackets; neon_outfits: the list's
     // refusal under its own code); engine\test_outfits_must.py part F finds the code in them the same way
-    const wrong = [], OE = (where, code, rest) => `Outfit editor (${[where && 'outfit ' + where, code].filter(Boolean).join(', ')}):${rest}.`;
+    const wrong = [], tvx = (s, v) => String(s).replace(/\{(\w+)\}/g, (m, k)=>k in v ? String(v[k]) : m), OE = (where, code, rest) => `Outfit editor (${[where && 'outfit ' + where, code].filter(Boolean).join(', ')}):${rest}.`;
     for (const [code, detail, key] of [['save_outfit_blocked', 'lucia: Mall Rats is not added: the character can not wear it on this save (Waist apron: a costume piece the character does not own).', 'oz_outfit_blocked'],
       ['outfit_refused', OE('lucia:a1205245', 'hidden_place', ' the game never lists this outfit place, so an outfit there does not show. It can only be emptied'), 'oz_hidden_place'],
       ['outfit_refused', OE('lucia:fefd631d', 'list_full', ' the game shows 10 saved outfits at most (the hidden place counts). Empty one first'), 'oz_list_full'],
       ['outfit_refused', OE('', 'list_full', ' the game shows 10 saved outfits at most (the hidden place counts). Empty one first'), 'oz_list_full'],
       ['outfit_refused', OE('jason:563e915a', 'not_shown', ' Piece 408405aa was never shown on this character by a console, so the outfit may not show. Take it off this outfit first'), 'oz_not_shown'],
-      ['outfit_refused', OE('lucia:563e915a', 'unowned_garment', ' Piece 0badc0de is a costume piece this character does not own'), 'internal']]) {
+      // 2026-12-16 (app.js part G, code audit B3): another refusal of the Outfit editor in the studio's words for its code, with
+      // the character; a code with no words of its own: the plain line for an outfit refusal
+      ['outfit_refused', OE('lucia:563e915a', 'unowned_garment', ' Piece 0badc0de is a costume piece this character does not own'), tvx(EN.ozPrepWhy, {who:'Lucia', why:tvx(EN.ostWhy_unowned_garment, {who:'Lucia', code:'unowned_garment', max:10})})],
+      ['outfit_refused', OE('lucia:563e915a', 'zz_no_words', ' Piece 0badc0de is refused'), 'outfit_refused']]) {
       const {oz} = await ozServer('edit', {state:st=>Object.assign(st.job, {id:7, kind:'patch', status:'error', stage:'patching', error:{code, detail}})}), head = oz.text(oz.Q('.card-head p')), more = oz.text(oz.Q('.error-detail'));
-      if (head !== EN.errors[key] || more !== detail) wrong.push(`${code} ${key}: ${head} | ${more}`); }
+      if (head !== (EN.errors[key] || key) || more !== detail) wrong.push(`${code} ${key}: ${head} | ${more}`); }
     check(!wrong.length && LANGS.every(l=>['oz_outfit_blocked', 'oz_hidden_place', 'oz_list_full', 'oz_not_shown'].every(k=>UI[l].errors[k]) && UI[l].errors.save_outfit_blocked === UI[l].errors.oz_outfit_blocked),'A Prepare refused for an outfit rule (a blocked outfit, the hidden place, more than 10, a piece that does not show) says so in the page\'s words in 10 languages, the engine\'s detail under them; another refusal as before: ' + wrong.join(' / ')); }
   await pastedOutfitChecks(HOSTILE, EN);
   console.log('PASS: 2026-12-11 Outfits: the pop-out card (on the spot, keys, focus, ways out), parts drawn as a whole redraw would, groups, See all, Show more, search, photos, markup, share codes out and in (which place, refusals, undo, another save), 10 languages.');
@@ -10280,7 +10479,8 @@ async function pastedOutfitChecks(HOSTILE, EN) {
     oz.force('ozOpen', {id:'s880274e1'}); check(oz.Q('#pop-card h3') && !oz.btn('ozPasteAt') && !oz.btn('ozRemove'),'The outfit worn now offers neither that nor Remove'); }
   { // what the engine says about a code: refused; written because the place allows costume pieces; left out
     let reply = null; const t = await start({answer:{share_apply:()=>reply}}), {oz} = t, kits = [['2b007000','44e21c90'], ['2b007001','44e21c90']], T = {kits, label:'cbe62f7c', flag:0, allow:false}, base = {kind:'outfit', who:'lucia', nth:0, other:false, left:[], notes:[], problems:[], target:T}, wrong = []; await t.paste(codeOf(t, 'lucia', 'n7'));
-    for (const [x, why] of [[{problems:['unwritten_garment']}, 'unwritten garment'], [{problems:['unwritten_garment', 'garment_dropped'], target:{...T, allow:true}}, EN.ostWhy_garment_dropped], [{problems:['unknown_label']}, EN.ostWhy_unknown_label], [{target:null, left:[{name:'x', why:'story_garment'}]}, say('ostWhy_story_garment', {who:'Lucia'})], [{other:true}, '?'], [{problems:null}, '?'],
+    for (const [x, why] of [[{problems:['unwritten_garment']}, say('ostWhy_unwritten_garment', {who:'Lucia'})],   // 2026-12-16: that code has words of its own now (ui/locales.js)
+       [{problems:['unwritten_garment', 'garment_dropped'], target:{...T, allow:true}}, EN.ostWhy_garment_dropped], [{problems:['unknown_label']}, EN.ostWhy_unknown_label], [{target:null, left:[{name:'x', why:'story_garment'}]}, say('ostWhy_story_garment', {who:'Lucia'})], [{other:true}, '?'], [{problems:null}, '?'],
       [{error:'outfit_refused', detail:HOSTILE}, HOSTILE], [{target:{...T, kits:[[HOSTILE, '44e21c90']]}}, ''], [{target:{...T, label:HOSTILE}}, ''], [{target:{...T, kits:[]}}, '']]) { reply = x.error ? x : {...base, ...x}; await apply(t); const no = oz.Q('#pop-card .oz-state.bad'); if (!no || !oz.text(no).includes(why) || oz.review().includes(OE) || oz.Q('img') || chosen(oz) !== '9c0b9d3b') wrong.push(JSON.stringify(x).slice(0, 70)); }
     check(!wrong.length,'A code the engine refuses, or an answer that is no outfit, adds nothing and says why, as text: ' + wrong);
     reply = {...base, problems:['unwritten_garment'], left:[{name:HOSTILE, why:'story_garment'}], target:{...T, flag:7, allow:true}}; await apply(t); check(oz.btn('ozUnedit') && oz.pop().includes(say('ozLeftOut',{list:HOSTILE})) && !oz.Q('img'),'A costume piece that the place allows goes in; what stays out is named');
@@ -10346,11 +10546,13 @@ async function undoLimitChecks() {
   const studio = want => b => { const X = copy(D.SaveDemoOutfitStudio(b.who)), k = X.tiles.find(x=>x.v.every(v=>!v.why)).v[0]; if (!b.who) X.outfits.forEach((o, i)=>{ const worn = i === 2, on = worn || want.includes(i);
     Object.assign(o, {kits:on ? [[k.id, k.state]] : [], label:on ? 'cbe62f7c' : '00000000', name:on ? i ? 'Mine ' + (i + 1) : 'Police' : null, empty:!on, worn, lock:worn ? 'worn' : null}); }); return X; };
   const make = async (want, tab, more = {}, also = {}) => { const t = await start(want, tab, {answer:{outfit_studio:studio(want), outfit_editor_check:fine, ...more}, ...also}); withEditor(t.r); t.r.sandbox.requestAnimationFrame = fn=>setImmediate(fn); return t; };
+  // 2026-12-16 Outfit Studio 2: what Create says about a tap stands in its answer line (#ost-say), no toast; '! ' as a toast's for a refusal
+  const sayT = t => t.oz.text(t.oz.Q('#ost-say .ost-say-t')), sayBad = t => /\bis-bad\b/.test(t.oz.Q('#ost-say')?.attrs.class || ''), said2 = t => (sayBad(t) ? '! ' : '') + sayT(t);
   const of = (t, slot) => t.oz.text(t.oz.QA('.ost-of').find(x=>x.querySelector(`[data-slot="${slot}"]`))), wear = async t => { t.r.dispatch('click', t.oz.QA('.ost-card').find(c=>!t.oz.has(c, 'on') && !t.oz.has(c, 'off')).querySelector('.ost-card-main')); await t.settle(); };
   { // 2. Create changes the place a picked outfit of the list goes into: that outfit moves to a free place, or Create writes nothing there and says why
     const bad = []; for (const [want, free] of [[SHOWN, ''], [TEN, ''], [[0,1,2], '9c0b9d3b']]) { const t = await make(want, 'mine'), {r, oz} = t; r.click(`#oz-s-${P1} [data-action="ozRemove"]`); toOutfits(r); r.click('#oz-c-n5 .oz-quick');
       const at = () => { mine(t); return oz.QA('.oz-place').filter(x=>oz.text(x).includes('Mall Rats')).map(x=>x.attrs.id.slice(5)).join(); }, first = at(); toOutfits(r, 'make'); await t.settle(); const row = of(t, P1);
-      r.click(`[data-action="ostPick"][data-slot="${P1}"]`); await t.settle(); await wear(t); const said = oz.toast(), to = at(); toOutfits(r); const on = oz.on('n5'), b = await t.prepare(), N = named(b), ed = Object.keys(b?.outfitEditor?.lucia?.slots || {}), there = new Map(N?.place || (N?.pick.length ? [[5, to]] : [])).get(5);
+      r.click(`[data-action="ostPick"][data-slot="${P1}"]`); await t.settle(); await wear(t); const said = said2(t), to = at(); toOutfits(r); const on = oz.on('n5'), b = await t.prepare(), N = named(b), ed = Object.keys(b?.outfitEditor?.lucia?.slots || {}), there = new Map(N?.place || (N?.pick.length ? [[5, to]] : [])).get(5);
       if (first !== P1 || !row.includes('Mall Rats goes here') || !on || to !== (free || P1) || there !== to || ed.join() !== (free ? P1 : '') || after(want, b) > 10 || (!free && said !== '! ' + EN.ostTaken.replace('{name}', 'Mall Rats'))) tell(bad, want.length, 'in', first, 'then', to, '|', row, '|', said, J(N), ed); }
     check(!bad.length,'2. A picked outfit keeps a place of its own when Create changes the place it was going into: it moves to a free one, or Create writes nothing there and says why: ' + bad.join(' / ')); }
   { // 2. a place ticked Remove is free in Create too: the new outfit goes into it, Undo brings the tick back
@@ -10423,7 +10625,7 @@ async function undoLimitChecks() {
   const create = async (t, slot) => { t.oz.shut(); toOutfits(t.r, 'make'); await t.settle(); if (slot) { t.r.click(`[data-action="ostPick"][data-slot="${slot}"]`); await t.settle(); } };
   const press = async (t, action) => { if (!t.oz.Q(`#ost-app [data-action="${action}"]`)) { t.r.click('[data-action="ostAdv"]'); await t.settle(); } t.r.click(`#ost-app [data-action="${action}"]`); await t.settle(); };   // a button of Create, the advanced ones too
   const ed = b => Object.keys(b?.outfitEditor?.lucia?.slots || {}).sort().join(), list = (value, newValue, clear, pick = [], place = null) => J({src:'named', inv:0, idx:0, value, newValue, pick, ...(clear.length ? {clear} : {}), ...(place ? {place} : {})});
-  const MR = '! ' + EN.ostTaken.replace('{name}', 'Mall Rats'), undoAt = async (t, slot, action = 'ozUnedit') => { mine(t); t.r.click(`#oz-s-${slot} [data-action="${action}"]`); await t.settle(); }, says = t => t.oz.text(t.oz.Q('#ost-save .ost-state')), notes = t => t.oz.QA('#ost-save .oe-check').map(t.oz.text).join(' / ');
+  const MR = '! ' + EN.ostTaken.replace('{name}', 'Mall Rats'), undoAt = async (t, slot, action = 'ozUnedit') => { mine(t); t.r.click(`#oz-s-${slot} [data-action="${action}"]`); await t.settle(); }, says = t => t.oz.text(t.oz.Q('#ost-save .ost-state')), notes = t => sayT(t);   // 2026-12-16: what Create says stands in its answer line
   { // 0.9.6 (the owner: "why it shows 10/10 and shows 1 free space available?"): the places bar says how many used places the game hides
     const note = n => EN.ozHidCount.replace('{n}', n), bad = [];
     { const t = await make(TEN, 'mine'), {oz} = t, m = oz.Q('.oz-meter'), s = m && m.querySelector('.oz-hidn');
@@ -10444,7 +10646,7 @@ async function undoLimitChecks() {
     const t = await make([0,1,2], 'mine'), {r} = t; r.click(`#oz-s-${P1} [data-action="ozRemove"]`); await put(t, A, P1); await create(t, P1); await wear(t); await undoAt(t, P1); const b = await t.prepare(); check(J(named(b)) === list(3, 2, [P1]) && !b.outfitEditor,'S1. A Remove the user had set on the place himself comes back too: ' + J(named(b)) + ed(b)); }
   { // S2. Undo in Create, when an outfit of the list has taken that place meanwhile
     const bad = []; for (const out of [false, true]) { const t = await make(SHOWN, 'make'), {r, oz} = t; await create(t, P1); await wear(t); const on = oz.review().includes('Outfit editor for Lucia'); await press(t, 'ostOrig'); const off = oz.review() === NONE; mine(t); r.click(`#oz-s-${P1} [data-action="ozRemove"]`); toOutfits(r); r.click('#oz-c-n5 .oz-quick');
-      await create(t); await press(t, 'ostUndo'); const said = oz.toast(); toOutfits(r); const stays = oz.on('n5'); if (out) { r.click('#oz-c-n5 .oz-quick'); await create(t); await press(t, 'ostUndo'); }
+      await create(t); await press(t, 'ostUndo'); const said = said2(t); toOutfits(r); const stays = oz.on('n5'); if (out) { r.click('#oz-c-n5 .oz-quick'); await create(t); await press(t, 'ostUndo'); }
       const b = await t.prepare(), want = out ? null : list(10, 10, [P1], [5], [[5, P1]]); if (!on || !off || said !== MR || !stays || J(named(b)) !== J(named(b) && want ? JSON.parse(want) : want) || ed(b) !== (out ? P1 : '')) tell(bad, out ? 'out again' : 'in', on, off, said, stays, J(named(b)), ed(b)); }
     check(!bad.length,'S2. Undo in Create never takes the place of a picked outfit: it says which one goes there and the step waits until that one is out: ' + bad.join(' / ')); }
   { // S3. a ready outfit and the place the game hides. 2026-12-11 (the owner: every outfit must show in the game): with that
@@ -10452,7 +10654,7 @@ async function undoLimitChecks() {
     // its button empties the hidden one and puts it in; with all places full it can't be picked
     const NINE = [0,1,2,3,4,5,6,7,8], full = EN.ostListFullHid.replace('{max}', '10'), bad = [];
     for (const want of [NINE, TEN, ALL]) { const t = await make(want, 'make'), {r, oz} = t; await create(t, want === ALL ? 'now' : HID); r.click('[data-action="ostCat"][data-cat="looks"]'); await t.settle(); r.dispatch('click', oz.QA('[data-action="ostLook"]')[0]); await t.settle(); let asked = true;
-      if (want === TEN) { const go = oz.Q('#ost-save [data-action="ostHidOut"]'); asked = oz.review() === NONE && notes(t).includes(full) && !!go; if (go) r.dispatch('click', go); await t.settle(); asked = asked && !notes(t).includes(full) && r.sandbox.OutfitStudio._state.sel[0] === P10; }
+      if (want === TEN) { const go = oz.Q('#ost-say [data-action="ostHidOut"]'); asked = oz.review() === NONE && notes(t).includes(full) && !!go; if (go) r.dispatch('click', go); await t.settle(); asked = asked && !notes(t).includes(full) && r.sandbox.OutfitStudio._state.sel[0] === P10; }
       if (want === ALL) { const tile = oz.Q(`[data-action="ostPick"][data-slot="${HID}"]`); asked = !!oz.Q('.ost-ask') && tile.disabled && !oz.Q(`[data-action="ostPick"][data-slot="${P1}"]`).disabled; oz.force('ostPick', {slot:HID}); await t.settle(); asked = asked && !!oz.Q('.ost-ask') && oz.review() === NONE; r.click(`[data-action="ostPick"][data-slot="${P1}"]`); await t.settle(); }
       const b = await t.prepare(), into = want === NINE ? P9 : want === TEN ? `${HID},${P10}` : P1;   // TEN: the hidden one goes as the Outfit editor's empty outfit (emptied in Create)
       if (!asked || ed(b) !== into || named(b) || (want === TEN && b.outfitEditor.lucia.slots[HID] !== null) || after(want, b) !== Math.max(10, want.length)) tell(bad, want.length, asked, ed(b), J(named(b)), after(want, b)); }
@@ -10468,7 +10670,7 @@ async function undoLimitChecks() {
   { // S5. a place emptied in Create, a new outfit in place 10, then Undo of the emptied one in My wardrobe: that would be 11.
     // Also where the list can't empty that place itself. Either way the Outfit editor empties it (third review, N1: a place emptied
     // in Create that no outfit of the list goes into is the editor's empty outfit, as in the version before the second review)
-    const bad = []; for (const can of [true, false]) { const t = await make(TEN, 'make', {}, can ? {} : {cat:(c, b)=>{ fill(TEN)(c, b); if (b.kind === 'outfits' && !b.inv) c.named.slots[0].clear = false; }}), {r, oz} = t; await create(t, P1); await press(t, 'ostEmpty'); await create(t, P10); await wear(t); const note = notes(t); await undoAt(t, P1, can ? 'ozKeep' : 'ozUnedit');
+    const bad = []; for (const can of [true, false]) { const t = await make(TEN, 'make', {}, can ? {} : {cat:(c, b)=>{ fill(TEN)(c, b); if (b.kind === 'outfits' && !b.inv) c.named.slots[0].clear = false; }}), {r, oz} = t; await create(t, P1); await press(t, 'ostEmpty'); await create(t, P10); await wear(t); const note = sayBad(t) ? notes(t) : ''; await undoAt(t, P1, can ? 'ozKeep' : 'ozUnedit');
       const said = oz.toast(), tab = mine(t), b = await t.prepare(); if (note || said !== '! ' + EN.ozKeepNo || !/^My wardrobe 10\/10( |$)/.test(tab) || after(TEN, b) !== 10 || J(named(b)) !== 'null' || ed(b) !== `${P1},${P10}` || b.outfitEditor.lucia.slots[P1] !== null) tell(bad, can, note, said, tab, after(TEN, b), J(named(b)), ed(b)); }
     check(!bad.length,'S5. Undo in My wardrobe never makes 11 outfits, it says why not: ' + bad.join(' / ')); }
   { // S6. an outfit that can't be saved holds Prepare back on every page: the bar says which one, and "Fix it" opens it
@@ -10499,14 +10701,14 @@ async function undoLimitChecks() {
     check(!bad.length,'S9. and Undo gives the outfit back, in Create and in My wardrobe: ' + bad.join(' / ')); }
   { // S10. "Copy to another place", which a picked outfit of the list needs
     const t = await make(SHOWN, 'mine'), {r, oz} = t; r.click(`#oz-s-${P1} [data-action="ozRemove"]`); toOutfits(r); r.click('#oz-c-n5 .oz-quick'); const rv = oz.review(), bad = []; await create(t, P2); r.click('[data-action="ostAdv"]'); await t.settle();
-    for (const [to, ok] of [[P1, false], [P5, true]]) { await create(t, P2); await wear(t); oz.Q('#ost-to').value = to; await press(t, 'ostCopyTo'); const copied = notes(t).includes(EN.ostCopiedDone.split('{')[0]); if (copied !== ok || (!ok && oz.toast() !== MR)) tell(bad, to, notes(t), oz.toast()); } const b = await t.prepare();
+    for (const [to, ok] of [[P1, false], [P5, true]]) { await create(t, P2); await wear(t); oz.Q('#ost-to').value = to; await press(t, 'ostCopyTo'); const copied = notes(t).includes(EN.ostCopiedDone.split('{')[0]); if (copied !== ok || (!ok && said2(t) !== MR)) tell(bad, to, notes(t), said2(t)); } const b = await t.prepare();
     check(rv.includes('Mall Rats') && !bad.length && ed(b) === `${P2},${P5}` && J(named(b)?.place) === J([[5, P1]]),`S10. It says "Copied" only when the outfit was copied: ${bad.join(' / ')} ${ed(b)} ${J(named(b))}`); }
   { // S11. (third review, N1) moving an outfit: "Copy to" a free place, then "Empty" the first one. The engine writes the list's
     // changes before the Outfit editor's, and the editor takes the proof of a copied outfit from the outfits still in the save: a
     // list clear of the first place made Prepare fail (6 of 25 moves on the test saves). So that place is the editor's empty outfit,
     // and the list sends nothing. When an outfit of the list goes into it, the list clears it, as before
     const bad = []; for (const into of [false, true]) { const t = await make([0,1,2], 'make'), {r, oz} = t; await create(t, P1); await press(t, 'ostAdv'); oz.Q('#ost-to').value = P5; await press(t, 'ostCopyTo');
-      const copied = !oz.toast().startsWith('! '); await create(t, P1); await press(t, 'ostEmpty'); const box = says(t), tab = mine(t);
+      const copied = !said2(t).startsWith('! ') && notes(t).includes(EN.ostCopiedDone.split('{')[0]); await create(t, P1); await press(t, 'ostEmpty'); const box = says(t), tab = mine(t);
       if (into) { toOutfits(r); r.click('#oz-c-n5 .oz-quick'); await t.settle(); }
       const b = await t.prepare(), sl = b?.outfitEditor?.lucia?.slots || {}, kits = sl[P5]?.kits || [];
       const want = into ? J(named(b)) === list(3, 3, [P1], [5], [[5, P1]]) && ed(b) === P5 : !named(b) && ed(b) === `${P1},${P5}` && sl[P1] === null;

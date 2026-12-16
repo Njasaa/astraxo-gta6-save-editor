@@ -1669,11 +1669,20 @@ html:has(#power-dialog){overflow:hidden;scrollbar-gutter:auto}   /* a modal: the
   .swap-folder-row .text-input{flex-basis:100%}
   .swap-body>p.car-note,.swap-body>.swap-tools{grid-column:1 / -1;grid-row:auto}
   .swap-body>.swap-tools{margin-top:10px;justify-content:flex-start}
-  .action-bar>.review{flex:1 1 100%}                                 /* the drawer toggle on its own row, the buttons below */
-  .review>summary::after{margin-left:auto}
-  .bar-actions{flex:1 1 100%}
-  .bar-actions .btn{flex:1 1 auto}
-  .bar-actions .btn.primary{min-width:0}
+  /* 2026-12-16 (part G, live audit B11: the bar took 26-34 % of a phone's height): two rows. The drawer toggle and Undo all
+     side by side, their words on up to two short lines; Prepare under them, full width. The warning lines are smaller. */
+  .action-bar{gap:6px;margin-top:16px;padding:6px}
+  .action-bar>.review{flex:1 1 0;min-width:0}
+  .review>summary{min-height:38px;padding:3px 10px;font-size:12.5px;line-height:1.1;letter-spacing:.03em}
+  .review>summary>span{min-width:0;overflow-wrap:anywhere}
+  .review>summary::after{flex:none;margin-left:auto}
+  .bar-actions{display:contents}                                     /* its buttons join the bar's own rows */
+  .bar-actions .btn{flex:0 1 auto;min-height:38px;max-width:46%;padding:3px 10px;font-size:12.5px;line-height:1.1;letter-spacing:.03em}
+  .bar-actions .btn.primary{flex:1 1 100%;max-width:none;min-width:0;min-height:40px}
+  .bar-why,.action-bar>.picks-warn-line,.action-bar>.inline-error{padding:2px 4px 0;font-size:13px;line-height:1.25}
+  .bar-why{flex-wrap:nowrap}                                         /* the why beside its button: one block, not three rows */
+  .bar-why>span{flex:1 1 auto;min-width:0}
+  .action-bar>.inline-error:empty{padding:0}                          /* the empty alert line stays (screen readers), with no height */
   .health-item{grid-template-columns:36px minmax(0,1fr)}
   .health-item>.btn{grid-column:2;justify-self:start}
   .progress-wrap.live{flex-direction:column;align-items:stretch}

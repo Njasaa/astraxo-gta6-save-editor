@@ -53,6 +53,7 @@ $neonData = @('engine\neon\NOTICE.md;engine\neon', 'engine\neon\vehicles.json;en
     'engine\rims\modpics.json;engine\rims', 'engine\rims\mods\*.webp;engine\rims\mods',
     'engine\rims\clothes.json;engine\rims', 'engine\rims\clothes_items.json;engine\rims', 'engine\rims\clothes\*.webp;engine\rims\clothes',
     'engine\rims\outfits.json;engine\rims', 'engine\rims\outfits\*.webp;engine\rims\outfits',
+    'engine\rims\wear_proof.json;engine\rims',   # 2026-12-16 Trial: ways of wearing real saves prove (engine/wear_proof.py)
     'engine\rims\tattoos.json;engine\rims', 'engine\rims\tattoos\CREDITS.txt;engine\rims\tattoos', 'engine\rims\tattoos\*.webp;engine\rims\tattoos',   # 2026-12-13 Trial: tattoo pictures (via Game8.co)
     'engine\rims\hair.json;engine\rims', 'engine\rims\hair\CREDITS.txt;engine\rims\hair', 'engine\rims\hair\*.webp;engine\rims\hair',   # 2026-12-14 Trial: hairstyle pictures (via Game8.co)
     'engine\rims\shared_builds.json;engine\rims', 'engine\rims\shared\*.webp;engine\rims\shared',   # 0.8.9 Trial: shared builds (share codes)

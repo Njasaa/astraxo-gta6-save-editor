@@ -20,6 +20,8 @@
   const root = document.getElementById('app');
   const LANGUAGE_KEY = 'gta6-save-editor.language';
   let lang = 'en';
+  // 2026-12-16 (part G): i18n.js's words of the page around the editors, now that locales.js has made every language
+  for (const [id, c] of Object.entries(window.UI_COPY_SHELL || {})) if (window.UI_COPY[id]) { const {errors, ...rest} = c; Object.assign(window.UI_COPY[id], rest); Object.assign(window.UI_COPY[id].errors, errors); }
   try { const saved = localStorage.getItem(LANGUAGE_KEY); if (Object.hasOwn(window.UI_COPY,saved)) lang = saved; } catch { /* Storage may be disabled. */ }
   let exited = false, quitting = false, quitError = '', failures = 0;
   let state = null, consoles = [], searched = false, pending = false, offline = false, astraxoLocked = false;
@@ -2551,30 +2553,30 @@
   // tiles; a tile opens only its category. A category holds its rows, its catalog tabs and its "Get all" switches (the old
   // Packages features, each one alone: all of it in one click, or pick below). Tiers and preloads are gone.
   const CATS = [
-    {id:'money', icon:'money', name:'Money', hint:'Bank, savings, cash', groups:['money'], feats:['money']},
+    {id:'money', icon:'money', get name() { return t('cat_money'); }, get hint() { return t('catHint_money'); }, groups:['money'], feats:['money']},
     {id:'playtime', icon:'clock', get name(){return t('ptTime');}, get hint(){return t('ptHours')+' · '+t('ptMinutes');}, groups:['playtime'], trial:true},
-    {id:'character', icon:'heart', name:'Character & Skills', hint:'Skills, health, focus', groups:['skills','character','more'], feats:['skills','health','focus','relationship','record','clean','profile','rellock']},
+    {id:'character', icon:'heart', get name() { return t('cat_character'); }, get hint() { return t('catHint_character'); }, groups:['skills','character','more'], feats:['skills','health','focus','relationship','record','clean','profile','rellock']},
     // 1.2.7 Player & World (Trial): levels and body, time, where the save loads in, missables, standout weapons (ui/player-page.js)
     {id:'player', icon:'heart', trial:true, get name() { return t('pwTab'); }, get hint() { return t('pwHint'); }},
     // 2026-12-11 Characters (Trial; every build since 1.0.5): be Mandy, Vicki and the others, and go back (ui/characters.js)
     {id:'characters', icon:'users', trial:true, get name() { return CH?.name() || ''; }, get hint() { return CH?.hint() || ''; }},
     // 2026-12-16 Body Editor (Trial, 1.2.7): the body on a live 3D figure, hair and beard too (ui/body-page.js); the same picks as Characters and Styles
     {id:'bodyed', icon:'user', trial:true, get name() { return bdWord('bdName'); }, get hint() { return bdWord('bdHint'); }},
-    {id:'vehicles', icon:'car', name:'Vehicles', hint:'Cars, garages, swap', tabs:['vehicles'], feats:['properties','upgrades','tracker']},
+    {id:'vehicles', icon:'car', get name() { return t('cat_vehicles'); }, get hint() { return t('catHint_vehicles'); }, tabs:['vehicles'], feats:['properties','upgrades','tracker']},
     // 2026-12-14 Car Editor (Trial; the owner: "same a section only for car editor like a tab category"): ui/careditor.js
     {id:'careditor', icon:'car', trial:true, get name() { return window.CarEditor?.words(carEditorHost()).name || ''; }, get hint() { return window.CarEditor?.words(carEditorHost()).hint || ''; }},
-    {id:'weapons', icon:'weapon', name:'Weapons', hint:'Guns, ammo, items', groups:['ammo'], tabs:['weapons'], feats:['weapons','ammo','variants','goldcamo','medals']},
+    {id:'weapons', icon:'weapon', get name() { return t('cat_weapons'); }, get hint() { return t('catHint_weapons'); }, groups:['ammo'], tabs:['weapons'], feats:['weapons','ammo','variants','goldcamo','medals']},
     // 2026-12-11 (the owner: "Outfits have to have its own category ... why unlock all cloth in the clothes, remove it"): two
     // categories. "All clothing" stays a part of Max everything, without a box of its own here
-    {id:'clothing', icon:'shirt', name:'Clothes', hint:'Tops, shoes, jewelry', groups:['wardrobe'], tabs:['wardrobe']},
-    {id:'outfits', icon:'hanger', name:'Outfits', hint:'Ready-made, your own', get intro() { return t('ozIntro'); }, tabs:['presets']},
+    {id:'clothing', icon:'shirt', get name() { return t('cat_clothing'); }, get hint() { return t('catHint_clothing'); }, groups:['wardrobe'], tabs:['wardrobe']},
+    {id:'outfits', icon:'hanger', get name() { return t('cat_outfits'); }, get hint() { return t('catHint_outfits'); }, get intro() { return t('ozIntro'); }, tabs:['presets']},
     // 2026-12-11 Share codes (Trial): ui/share.js, a tab of its own (the owner: "maybe we have to have its own tab")
     {id:'share', icon:'share', trial:true, get name() { return t('shcName'); }, get hint() { return t('shcHint'); }},
-    {id:'tattoos', icon:'user', name:'Tattoos', hint:'Every tattoo', tabs:['tattoos'], feats:['tattoos']},
+    {id:'tattoos', icon:'user', get name() { return t('cat_tattoos'); }, get hint() { return t('catHint_tattoos'); }, tabs:['tattoos'], feats:['tattoos']},
     // 2026-12-14 Styles (Trial): the Hair editor, a category of its own (the user: "we need a new section for styles that has hair
     // and beards"); its picture, cats/styles.webp, is the Characters one until it has its own
     {id:'styles', icon:'user', get name() { return t('bbCat'); }, get hint() { return t('bbCatHint'); }, tabs:['hair']},
-    {id:'trophies', icon:'star', name:'Trophies & Map', hint:'Trophies, finds, map', groups:['map'], tabs:['trophies'], feats:['map','collect','trophies','gangops','cheats'],
+    {id:'trophies', icon:'star', get name() { return t('cat_trophies'); }, get hint() { return t('catHint_trophies'); }, groups:['map'], tabs:['trophies'], feats:['map','collect','trophies','gangops','cheats'],
       // 2026-12-10: the Exploration pack, its own titled group below the cards (shown when the save has one of its rows)
       pack:{title:'Exploration pack · Trial', note:'Added by Whiteshark (community). New: keep a backup of your save.', feats:XPACK}},
     // 2026-12-10 Completion (Trial): Save Garage's Completion tab by NotHGM, ui/completion.js. Not in a library copy
@@ -4829,7 +4831,10 @@
     const info = `<button type="button" class="cl-info" data-action="wardInfo" aria-expanded="${wardUi.info}" title="${esc(tv('clInfoLong',{who}))}">${icon('info')}<span>${esc(t('clInfo'))}</span></button>${wardUi.info ? `<p class="cl-info-t">${esc(tv('clInfoLong',{who}))}</p>` : ''}`;
     const quiet = wardUi.f === 'out' ? TK.info(n, wardUi.info) : info;
     if (V.hex && !page.length) return wardCodeCard(n);   // a code that is in no list: its card is the whole answer
-    return wardCodeCard(n) + clothesTop(n, list, V) + (page.length ? `<div class="bx-grid cl-grid">${page.map(g=>clothesCell(V, g)).join('')}</div>` : none) + (rest > 0 ? moreBtn(tv('catMore',{n:money(rest)}),'wardMore') : '') + (page.length ? quiet : '');
+    // 2026-12-16 (part G; users looked here for night vision and the mission gloves): under a search, one quiet line to Create,
+    // where costume and mission pieces are, with the same words (OutfitStudio.find)
+    const create = V.q && selected !== LIB && hasOutfits() && typeof window.OutfitStudio?.find === 'function' ? `<p class="cl-create muted small">${icon('hanger')} <span>${esc(t('clInCreate'))}</span> ${button(t('clInCreateGo'),'wardToCreate','row-btn',false,`data-who="${n}"`)}</p>` : '';
+    return wardCodeCard(n) + clothesTop(n, list, V) + (page.length ? `<div class="bx-grid cl-grid">${page.map(g=>clothesCell(V, g)).join('')}</div>` : none) + (rest > 0 ? moreBtn(tv('catMore',{n:money(rest)}),'wardMore') : '') + create + (page.length ? quiet : '');
   }
   function clothesPage() {
     const whoList = clothesWho();
@@ -5167,7 +5172,7 @@
   // it edits stands in basket.oedit, the Outfit editor's own check looks at it, and Prepare changes sends it as 'outfitEditor'.
   function studioHost() {
     return {MOCK, selected:()=>selected, who:WHO, esc, icon, button, moreBtn, t, tv, picBox, face, skeleton, blocked, render, toast, syncPicks, oedit:basket.oedit,
-      request, demo:n=>window.SaveDemoOutfitStudio(n), find:sel=>root.querySelector(sel), scrollTo:id=>document.getElementById(id)?.scrollIntoView?.({block:'start'}),
+      request, lang:()=>lang, demo:n=>window.SaveDemoOutfitStudio(n), find:sel=>root.querySelector(sel), scrollTo:id=>document.getElementById(id)?.scrollIntoView?.({block:'start'}),
       // 2026-12-11 (the owner: "very butter smooth"): a click in the studio morphs only its own parts ([[selector, html], ...]),
       // not the whole page. rest(): the parts that follow once the first ones are on the screen (a frame later), so the click
       // answers at once. A part that is not on the page, or a DOM without <template>: the page draws as always
@@ -5705,7 +5710,10 @@
     return x ? tv('stPlateClash',x) : '';
   }
   function changeCount() { return getChanges().filter(i=>i.newValue !== null && (i.newValue !== i.value || keepsRow(i))).length + tunePicks().length + replOut('phone').length + oeCount() + pkCount() + ttCount() + bbCount() + cxCount() + trCount() + rdCount() + tkCount() + pwCount(); }
-  function countText(n) { return n ? `${n} ${n === 1 ? 'change' : 'changes'} ready` : 'No changes yet'; }
+  // 2026-12-16 (part G, live audit B8): another save drops the changes that are not prepared yet (resetBasket): ask first, only when there are any
+  function leaveOk(file) { const n = file === selected ? 0 : changeCount(); return !n || window.confirm(n === 1 ? t('leaveOne') : tv('leaveMany', {n})); }
+  function countText(n) { return n ? tv(n === 1 ? 'barOne' : 'barMany', {n}) : t('barNone'); }   // 2026-12-16 (part G): in the page's language
+  const reviewSum = n => n ? tv('barReviewN', {count:countText(n)}) : t('barReview');
   // the stat bar's fill (0..1) for an amount: the draft's when it is a number, else what the save holds; null: no bar
   const meterNow = new Map();
   function meterFrac(item, v) {
@@ -5892,7 +5900,7 @@
     const n = changeCount(), no = blocked(), set = (id, html) => morphIn(document.getElementById(id), html);
     for (const b of root.querySelectorAll('[data-action="patch"],[data-action="patchNew"]')) b.disabled = no || !canPatch();
     for (const b of root.querySelectorAll('.action-bar [data-action="resetAll"]')) b.disabled = no || !(n || anyWrong());
-    set('bar-why', barWhy()); set('change-count', esc(countText(n))); set('review-sum', esc(n ? 'Review: ' + countText(n) : 'Review changes')); set('review-list', reviewItems() || '<li class="muted">Nothing changed yet.</li>');
+    set('bar-why', barWhy()); set('change-count', esc(countText(n))); set('review-sum', esc(reviewSum(n))); set('review-list', reviewItems() || `<li class="muted">${esc(t('barNothing'))}</li>`);
     const picked = pickedCounts(), rows = (currentSlot()?.items || []).filter(i=>i.kind !== 'other' && !HIDDEN_KINDS.has(i.kind));
     set('cats-line', catsLine(picked));
     for (const c of CATS) { const e = root.querySelector(`#cat-${c.id} .ecat-hint`); if (e) morphIn(e, catHint(c, catPicked(c, picked, (c.groups || []).flatMap(g=>rows.filter(i=>groupOf(i) === g))))); }
@@ -5996,7 +6004,7 @@
     const pane = !cats.length ? (U.none ? carsCard(slot) : '') : cats.map(paneOf).join('');
     const catsBox = `<section class="cats" id="ed-cats" tabindex="-1"><div class="cats-head"><div><h2>${icon('bolt')}Edit your save</h2><div id="cats-line">${catsLine(U.picked)}</div></div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div>${catBar(cats, U.picked, partsOf)}</section>${catRail(cats)}${pane}`;
     const lib = slot.file === LIB;
-    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && upOld() ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}${tzLine()}</div>${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(changeCount() ? 'Review: ' + countText(changeCount()) : 'Review changes')}</span></summary><ul class="review-list" id="review-list">${reviewItems() || '<li class="muted">Nothing changed yet.</li>'}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button('Undo all','resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib ? button('Save as new copy','patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? 'Save (overwrite)' : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
+    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && upOld() ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}${tzLine()}</div>${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(reviewSum(changeCount()))}</span></summary><ul class="review-list" id="review-list">${reviewItems() || `<li class="muted">${esc(t('barNothing'))}</li>`}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button(t('barUndoAll'),'resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib ? button(t('barSaveNew'),'patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? t('barSaveOver') : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
   }
   function savesLine() {
     const l = limits();
@@ -6208,7 +6216,18 @@
   function errorText(error) {
     const code = String(error.code || ''), bare = code.replace(/^save_/, '');
     const hit = OZ_REFUSED.includes(bare) ? bare : code === 'outfit_refused' ? OZ_REFUSED.find(c=>new RegExp(`\\b${c}\\b`).test(String(error.detail || ''))) : '';
-    return (hit && copy().errors['oz_' + hit]) || copy().errors[code] || copy().errors.internal;
+    if (hit && copy().errors['oz_' + hit]) return copy().errors['oz_' + hit];
+    if (code === 'outfit_refused') return ozRefusedText(error);
+    // 2026-12-16 (part G): a "Wear it now" of the Clothes page refused at Prepare says so in its own words
+    if (copy().errors['wear_' + bare] && (basket.pieces[0].size || basket.pieces[1].size)) return copy().errors['wear_' + bare];
+    return copy().errors[code] || copy().errors.internal;
+  }
+  // 2026-12-16 (part G, code audit B3): any other refusal of the Outfit editor in the studio's own words for its code (ostWhy_*),
+  // with the character from the detail ('Outfit editor (outfit lucia:a1205245, item_limit): ...'); a code with no words: one plain line
+  function ozRefusedText(error) {
+    const m = /^Outfit editor \((?:outfit (lucia|jason)\b[^,)]*, )?([a-z_]+)\)/.exec(String(error.detail || '')), why = error.why || m?.[2] || '';
+    const who = WHO[OE_WHO.indexOf(m?.[1] || (/\b(lucia|jason)\b/.exec(String(error.detail || '')) || [])[1])] || '', text = who && why && t('ostWhy_' + why) ? tv('ostWhy_' + why, {who, code:why, max:10}) : '';
+    return text && who ? tv('ozPrepWhy', {who, why:text}) : copy().errors.outfit_refused;
   }
   function errorView(error) {
     const [action,label] = recovery(error);
@@ -6627,10 +6646,17 @@
   // All real transport is centralized. Mock returns before reaching fetch.
   async function request(action, body = {}) {
     if (MOCK) throw new Error('Demo must never enter real transport');
-    const response = await fetch(`/api/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(action === 'pick_folder' ? 900000 : /^(comm_(share|photo|list|card|like|report|delete|moderate)|friend_(send|delete)|testing(_plan|_make)?)$/.test(action) ? 180000 : 15000)});
+    // 2026-12-16 (part G): the first Outfit studio answer of a cold engine takes 20-25 s on a busy PC (code audit B4), its checks
+    // and a pasted code up to 40 s. A request that times out or finds no engine is request_failed, never the DOMException's
+    // number (the studio showed "23")
+    const wait = action === 'pick_folder' ? 900000 : /^(comm_(share|photo|list|card|like|report|delete|moderate)|friend_(send|delete)|testing(_plan|_make)?)$/.test(action) ? 180000 : action === 'outfit_studio' ? 90000 : /^(outfit_editor_check|share_apply)$/.test(action) ? 40000 : 15000;
+    let response;
+    try { response = await fetch(`/api/${action}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(wait)}); }
+    catch (e) { throw {code:'request_failed',detail:e?.name === 'TimeoutError' ? 'timeout' : ''}; }
     let result;
     try { result = action === 'quit' && response.ok ? {} : await response.json(); } catch { throw {code:'request_failed',detail:`HTTP ${response.status}`}; }
-    if (!response.ok) throw {code:result.error || 'request_failed',detail:result.detail || ''};
+    // an Outfit editor refusal also names its code and piece as data (engine _oe_fail: why, piece)
+    if (!response.ok) throw {code:result.error || 'request_failed',detail:result.detail || '',...(result.why ? {why:result.why, piece:result.piece ?? null} : {})};
     if (action === 'patch') wearSend(body, result);   // 2026-12-12: the outfit places this Prepare writes (the Upload pages)
     return result;
   }
@@ -6761,7 +6787,7 @@
     }
     if (action === 'jump') { if (root.querySelector('.dd-menu')) render(); const sec = document.getElementById(el.dataset.target || ''); const still = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; sec?.scrollIntoView?.({block:'start',behavior:still ? 'auto' : 'smooth'}); sec?.focus?.({preventScroll:true}); return; }   // presentation only
     if (action === 'ddToggle') { openDd = openDd === el.dataset.dd ? '' : el.dataset.dd; ddAnim = openDd; render(); ddAnim = ''; if (openDd) document.getElementById(`dd-${openDd}-0`)?.focus?.(); return; }
-    if (action === 'pickSlot') { openDd = ''; if (!blocked()) selected = el.dataset.value; render(); return; }
+    if (action === 'pickSlot') { openDd = ''; if (!blocked() && leaveOk(el.dataset.value)) selected = el.dataset.value; render(); return; }
     if (action === 'tzOpen') { tzOpen = true; render(); document.getElementById('ps5tz-pick')?.focus?.(); return; }   // 2026-12-12: the PS5's time zone
     if (action === 'openCredit') { void openCredit(el.dataset.kind || '', el.dataset.id || '', el.textContent); return; }
     if (action === 'catShow' || action === 'catRetry') { void loadCatalog(el.dataset.kind, Number(el.dataset.inv) || 0, action === 'catRetry'); return; }
@@ -6791,6 +6817,7 @@
     // 2026-12-11 the Clothes page: its clicks draw that page only (paintClothes)
     if (action === 'wardGroup') { wardUi.group = el.dataset.group || 'all'; wardUi.page = 1; paintClothes(true); return; }
     if (action === 'wardFilter') { const f = el.dataset.f || ''; wardUi.f = wardUi.f === f ? '' : f; if (wardUi.f === 'sel') wardUi.group = 'all'; wardUi.page = 1; paintClothes(true); return; }
+    if (action === 'wardToCreate') { const q = wardUi.q.trim(); if (!q || !hasOutfits() || typeof window.OutfitStudio?.find !== 'function') return; window.OutfitStudio.find(Number(el.dataset.who) || 0, q); window.OutfitsPage.goMake(); openCategory('outfits'); toPane('outfits'); return; }   // 2026-12-16 (part G)
     if (action === 'wardQClear' || action === 'wardReset') { wardUi.q = ''; if (action === 'wardReset') { wardUi.f = ''; wardUi.group = 'all'; } wardUi.page = 1; paintClothes(true); document.getElementById('ward-search')?.focus?.({preventScroll:true}); return; }
     if (action === 'wardInfo') { wardUi.info = !wardUi.info; paintClothes(); return; }
     if (action === 'wardColours') { clothesColours(el); return; }
@@ -6804,7 +6831,7 @@
       syncPicks(); paintCard(el); clothesPop(el.closest('.cl-cell')?.querySelector('.bx-hit') || el); return;
     }
     if (action === 'testMode') { void setTestMode(!testOn()); return; }
-    if (action === 'pickAccount') { openDd = ''; const a = (state.accounts || []).find(x=>String(x.entryId) === el.dataset.value); if (a && !accOpen(a) && !blocked()) void perform('account',{entryId:a.entryId}); else render(); return; }
+    if (action === 'pickAccount') { openDd = ''; const a = (state.accounts || []).find(x=>String(x.entryId) === el.dataset.value); if (a && !accOpen(a) && !blocked() && leaveOk(null)) void perform('account',{entryId:a.entryId}); else render(); return; }   // another PS5 user drops the changes too (syncDraft): ask first
     if (action === 'pickOwner') { openDd = ''; chosenOwner = el.dataset.value; render(); return; }
     if (action === 'confirmOwner') { void perform('choose_account',{owner:chosenOwner}); return; }
     if (action === 'openView' && ['community','friends'].includes(el.dataset.view) && state?.community === false) return;
@@ -6981,8 +7008,8 @@
       const all = window.SaveDemo.scenarios, index = all.findIndex(s=>s.id === scenario);
       setScenario(all[(index+(action === 'next' ? 1 : -1)+all.length)%all.length].id); return;
     }
-    if (action === 'account' && !blocked()) { const a = state.accounts[Number(el.dataset.index)]; if (!accOpen(a)) void perform('account',{entryId:a.entryId}); return; }
-    if (action === 'slot' && !blocked()) { selected = state.slots[Number(el.dataset.index)].file; render(); return; }
+    if (action === 'account' && !blocked()) { const a = state.accounts[Number(el.dataset.index)]; if (!accOpen(a) && leaveOk(null)) void perform('account',{entryId:a.entryId}); else render(); return; }
+    if (action === 'slot' && !blocked()) { const f = state.slots[Number(el.dataset.index)].file; if (leaveOk(f)) selected = f; render(); return; }
     if (action === 'trSet') { trPick(el.dataset.id); return; }   // 2026-12-10 trophies by name: asks first (trAsk)
     if (action === 'trFilter') { trUi.f = el.dataset.f; render(); return; }
     if (action === 'trSpoil') { trUi.spoil = !trUi.spoil; render(); return; }
@@ -7092,7 +7119,7 @@
     if (action === 'editAgain') { editAgain = true; view = ''; openDd = ''; render(); document.getElementById('screen-title')?.focus({preventScroll:true}); return; }
     if (action === 'toUpload') { editAgain = false; view = ''; render(); return; }
     if (action === 'forgetUser') { const name = el.dataset.name || 'User'; void perform('forget_account',{owner:el.dataset.owner}).then(()=>{ if (!localError) toast(`${name} removed from the list`); }); return; }
-    if (action === 'switchTo') { const a = (state.accounts || []).find(x=>String(x.entryId) === el.dataset.entry && !x.noSave); if (a && !accOpen(a) && !blocked()) { view = ''; editAgain = false; void perform('account',{entryId:a.entryId}); } return; }
+    if (action === 'switchTo') { const a = (state.accounts || []).find(x=>String(x.entryId) === el.dataset.entry && !x.noSave); if (a && !accOpen(a) && !blocked() && leaveOk(null)) { view = ''; editAgain = false; void perform('account',{entryId:a.entryId}); } return; }
     if (action === 'download') { view = ''; editAgain = false; }   // the download page / progress replaces Switch account
     if (action === 'chooseAccount') { void perform('choose_account',{owner:el.dataset.owner}); return; }
     if (action === 'garlicLogin') { void startLogin(); return; }
@@ -7257,8 +7284,8 @@
     const counter = document.getElementById('change-count');
     if (counter) counter.textContent = countText(changeCount());
     const n = changeCount(), sum = document.getElementById('review-sum'), list = document.getElementById('review-list');
-    if (sum) sum.textContent = n ? 'Review: ' + countText(n) : 'Review changes';
-    if (list) list.innerHTML = reviewItems() || '<li class="muted">Nothing changed yet.</li>';
+    if (sum) sum.textContent = reviewSum(n);
+    if (list) list.innerHTML = reviewItems() || `<li class="muted">${esc(t('barNothing'))}</li>`;
     const row = el.closest('.money-row'), item = (currentSlot()?.items || []).find(i=>itemKey(i) === el.dataset.money), v = parseAmount(el.value);
     if (row && item) row.setAttribute('class', 'money-row' + (v !== null && Math.min(v, item.max ?? v) !== item.value ? ' changed' : ''));
     const bar = row?.querySelector('.meter[data-meter]'), to = item && v !== null ? meterFrac(item, v) : null;
@@ -7329,7 +7356,7 @@
     if (event.shiftKey && (document.activeElement === first || document.activeElement.id === 'power-dialog')) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   });
-  window.addEventListener('beforeunload',event=>{ if (!exited && !offline && protectedTransfer() && !MOCK) { event.preventDefault(); event.returnValue = ''; } });
+  window.addEventListener('beforeunload',event=>{ if (!exited && !offline && (protectedTransfer() || (!!state && changeCount() > 0)) && !MOCK) { event.preventDefault(); event.returnValue = ''; } });   // 2026-12-16: changes not prepared yet too (live audit B8)
   window.addEventListener('scroll',spyChapter,{passive:true});
   // 2026-12-11 (the owner saw a cyan ring around what he clicked with the mouse): focus rings show after a key moved the focus
   // (Tab, arrows), not after a click. The one rule is in styles.css, section 2

@@ -36,6 +36,7 @@ import re
 
 import money
 import neon_outfits
+import outfit_room
 import sharecodes
 from sgx import equip
 from sgx import featurelib as fl
@@ -314,7 +315,7 @@ def apply(b, who, outfit, text, pick=None):
     ev = _evidence(b, w)
     owned = {g & 0xffffffff for g in ev.owned} if ev.inv_ok else set()
     have = sgmoney.item_counts(b).get(nth, 0)
-    room = lambda n: not items.item_over(have, n)   # the limit of the Outfit editor's own add (items.apply: item_limit)
+    room = lambda n: not outfit_room.over(have, n)  # the limit of the Outfit editor's own add (2026-12-16: outfit_room's)
 
     def usual(g):                                   # the Outfit editor's own choice (app._oe_pieces, outfit_studio.state_of)
         h = '%08x' % g

@@ -867,7 +867,7 @@ window.SaveDemo = (() => {
     const RGB = {Black:'#212121',White:'#f2f0eb',Red:'#b3202a',Navy:'#1a2a4a',Olive:'#5d5f3a',Pink:'#e38fb0',Gold:'#d5b25e',Silver:'#b9bcc0',Gray:'#7d7d7d',Tan:'#c2a57c',Teal:'#1f7a78',Purple:'#5d3a8c',Orange:'#d96a24',Cream:'#ece2c6'};
     const CATS = [['tops','Tops'],['bottoms','Bottoms'],['shoes','Shoes'],['hats','Hats & masks'],['glasses','Glasses'],['jewellery','Jewellery'],['under','Underwear & swim'],['full','Full outfits'],['other','Other'],['npc','Worn by other characters']];
     const SUBS = {tops:[['jackets','Jackets'],['gilets','Gilets'],['hoodies','Hoodies'],['sweat','Sweatshirts'],['crop','Crop Tops'],['tshirts','T-Shirts'],['tanks','Tank Tops'],['shirts','Shirts']], bottoms:[['jeans','Jeans'],['shorts','Shorts'],['skirts','Skirts'],['tights','Leggings & Tights'],['trousers','Trousers']],
-      shoes:[['sneakers','Sneakers'],['boots','Boots'],['sandals','Sandals & Flip-flops'],['socks','Socks'],['shoes','Shoes']], jewellery:[['neck','Necklaces'],['ears','Earrings'],['wrist','Watches & Bracelets']], under:[['bras','Bras & Bikini Tops'],['under','Underwear'],['swim','Swimsuits']], full:[['jumpsuits','Jumpsuits & Overalls']], other:[['gloves','Gloves'],['armour','Armour']], hats:[['hats','Hats']]};
+      shoes:[['sneakers','Sneakers'],['boots','Boots'],['sandals','Sandals & Flip-flops'],['socks','Socks'],['shoes','Shoes']], jewellery:[['neck','Necklaces'],['ears','Earrings'],['wrist','Watches & Bracelets']], under:[['bras','Bras & Bikini Tops'],['under','Underwear'],['swim','Swimsuits']], full:[['jumpsuits','Jumpsuits & Overalls']], other:[['gloves','Gloves'],['armour','Armour']], hats:[['hats','Hats'],['masks','Masks']]};
     const RULES = [['full','jumpsuits',/romper|boiler/i],['under','bras',/bikini/i],['under','under',/g-string|briefs/i],['tops','jackets',/jacket/i],['tops','gilets',/gilet/i],['tops','hoodies',/hoodie/i],['tops','sweat',/sweat/i],['tops','crop',/crop/i],['tops','tshirts',/t-shirt/i],['tops','tanks',/tank/i],['tops','shirts',/shirt/i],
       ['bottoms','jeans',/jeans/i],['bottoms','shorts',/cutoffs|shorts/i],['bottoms','skirts',/skirt/i],['bottoms','tights',/latex/i],['bottoms','trousers',/pants|cargo|chinos/i],['shoes','sneakers',/sneakers/i],['shoes','boots',/boots/i],['shoes','sandals',/sandal|flip/i],['shoes','socks',/socks/i],['shoes','shoes',/stiletto|loafer/i],
       ['hats','hats',/cap|hat|visor|fedora|beanie/i],['glasses','more',/shades|aviators/i],['jewellery','neck',/chain$|curb|pendant/i],['jewellery','ears',/hoop/i],['jewellery','wrist',/bracelet|bangle|octane/i],['jewellery','more',/ring/i],['other','gloves',/gloves/i],['other','armour',/vest|armour|pads/i]];
@@ -880,6 +880,13 @@ window.SaveDemo = (() => {
     // a piece only other characters wear: to try on, the Outfit editor writes it only with "allow"
     tiles.push(n ? {k:'J:bootsmotorcross_mr1_000', name:'Motocross Boots', cat:'shoes', sub:'boots', slot:'85fc2386', place:'feet', words:[], npc:true, by:['Billy'], find:['racing', 'white boots'], v:[{id:'87eaf5ef', state:'44e21c90', tone:'White', rgb:'#f2f0eb', why:'unverified_garment', allow:true, trial:true}]}
       : {k:'L:bootscombat_fr1_003', name:'High-heeled combat boots', cat:'shoes', sub:'boots', slot:'85fc2386', place:'feet', words:[], npc:true, by:['Vicki', 'Mona Lisa'], find:['dancer boots', 'heels'], v:[{id:'b9871841', state:'44e21c90', tone:'Black', rgb:'#212121', why:'unverified_garment', allow:true, trial:true}]});
+    // 2026-12-16 Outfit Studio 2: a mask (its own category, Masks; the game often takes it off by itself: tips.head)
+    tiles.push({k:`${n ? 'J' : 'L'}:maskski_${n ? 'mr1' : 'fr1'}_000`, name:'Ski Mask', cat:'hats', sub:'masks', slot:'54c8d2be', place:'head', words:[], v:['Black', 'Olive'].map((tone, q)=>({id:((n ? 0x5e000010 : 0x4e000010) + q).toString(16), state:'44e21c90', tone, rgb:RGB[tone], why:null}))});
+    // 2026-12-16 Outfit Studio 2: themes (engine/outfit_catalog.py COLLECTIONS, the tiles' col) and a colour the game was seen
+    // wearing only as a kind of piece (proof 'kind': the answer line says Trial)
+    const COL = [['beach',/bikini|g-string|sandal|shades/i],['heist',/boots/i]];   // (ui/outfit-catalog.test.cjs gives these tiles its own col on a copy)
+    for (const t of tiles) { const c = COL.filter(([, re])=>re.test(t.name)).map(([id])=>id); if (c.length) t.col = c; }
+    for (const t of tiles) if (/latex|chinos/i.test(t.name) && t.v[1]) t.v[1].proof = 'kind';
     tiles.sort((a, b)=>a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : 0);
     for (const [c, xs] of Object.entries(SUBS)) { const has = new Set(tiles.filter(t=>t.cat === c).map(t=>t.sub)); out[c] = [...xs.filter(x=>has.has(x[0])).map(([id, nm])=>({id, n:nm})), ...(has.has('more') ? [{id:'more', n:'Other'}] : [])]; }
     const bare = {kits:(n ? [['5de8bb60','44e21c90']] : [['c0c41438','44e21c90'],['cea5ad51','44e21c90']]), label:'e4cdbfa1', flag:0};
@@ -889,8 +896,15 @@ window.SaveDemo = (() => {
       return {slot:s.slot, pos:s.pos, name:l ? (l === hid ? null : 'Outfit') : null, label:l && l !== hid ? 'cbe62f7c' : '00000000', flag:0, kits:l ? l.kits.map(k=>[...k]) : [], listed:s.slot !== 'a1205245', worn:false, empty:!l, unknown:false, lock:null}; });
     const states = [['44e21c90','Usual'],['9ed83011','Hood down'],['a03cdd16','Hood up'],['1e2f0834',null]].map(([id, name])=>({id, name}));
     const ways = Object.fromEntries(tiles.filter(t=>t.sub === 'hoodies').flatMap(t=>t.v.filter(v=>!v.why).map(v=>[v.id, [...new Set([v.state, '9ed83011', 'a03cdd16'])]])));
-    return {states, ways, cats:CATS.map(([id, nm])=>({id, n:nm})), subs:out, tiles, outfits, now:{slot:'d7dcbfc1', kits:looks[0].kits.map(k=>[...k]), over:[{id:hat, off:true}]}, pieces, bare,
-      tips:{mask:[], armour:tiles.filter(t=>t.sub === 'armour').flatMap(t=>t.v.map(v=>v.id)), trunk:[], bare:bare.kits.map(k=>k[0])}, space:{outfits:{used:1, max:10}, clothes:{used:n ? 3472 : 4211, max:5792, usual:5492, owned:n ? 2259 : 2407}, bytes:2599776}};
+    // 2026-12-16 Outfit Studio 2: the saved outfit can't be made again once changed (once); loose: pieces that can't be saved
+    // once an outfit is changed (none in the demo's own outfits); fit: pairs the game never (or seldom) wears together
+    for (const o of outfits) { o.loose = {}; if (o.slot === 'e251a9c6') o.once = true; }
+    const COLS = [['beach','Beach & swim'],['heist','Heist & tactical']].map(([id, nm])=>({id, n:nm, c:tiles.filter(t=>t.col?.includes(id)).length}));
+    const fit = {never:[{a:'106d71ba', b:'022bd537', k:'hoodieJacket'}, ...(n ? [] : [{a:'3edc3c10', b:'025dd593', k:'braTop'}])], maybe:[{a:'a037e99f', b:'54c8d2be', k:'hatHelmet'}]};
+    const vest = n ? ['5599fb5b'] : ['4336720c'], mask = tiles.filter(t=>t.sub === 'masks').flatMap(t=>t.v.map(v=>v.id));
+    return {states, ways, cats:CATS.map(([id, nm])=>({id, n:nm})), subs:out, collections:COLS, tiles, outfits, now:{slot:'d7dcbfc1', kits:looks[0].kits.map(k=>[...k]), over:[{id:hat, off:true}], loose:{}}, pieces, bare, fit,
+      tips:{mask:[], armour:tiles.filter(t=>t.sub === 'armour').flatMap(t=>t.v.map(v=>v.id)), trunk:[], bare:bare.kits.map(k=>k[0]), vest, head:mask, photoLabels:['5f04e6e1']},
+      space:{outfits:{used:1, max:10}, clothes:{used:n ? 3472 : 4211, max:5792, usual:5492, owned:n ? 2259 : 2407, seen:n ? 2181 : 2253}, bytes:2599776}};
   }
   window.SaveDemoOutfitStudio = outfitStudio;
   // 2026-12-08 Pocket items (Trial): /api/pocket's shape (Save Garage's consumables.read)

@@ -62,6 +62,7 @@ engine/rims/clothes.json:engine/rims
 engine/rims/clothes_items.json:engine/rims
 engine/rims/clothes/*.webp:engine/rims/clothes
 engine/rims/outfits.json:engine/rims
+engine/rims/wear_proof.json:engine/rims
 engine/rims/outfits/*.webp:engine/rims/outfits
 engine/rims/tattoos.json:engine/rims
 engine/rims/tattoos/CREDITS.txt:engine/rims/tattoos
