@@ -256,6 +256,6 @@ for label, part in (('the Outfit editor', dict(oe={'lucia': {'slots': {}}})), ('
     except app.Fail as e:
         check(e.code == 'bad_request', 'H: %s for the library editor\'s save: bad_request, not dropped' % label, e.code)
 src = (HERE / 'app.py').read_text('utf-8')
-check('job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb)' in src, 'H: the library route hands all six parts on (2026-12-14: hair), so job_patch can refuse them')
+check('job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb, lp)' in src, 'H: the library route hands all six parts on (2026-12-14: hair), so job_patch can refuse them')
 print('%d passed, %d failed (%.0f s)' % (len(PASS), len(FAIL), time.time() - T0))
 sys.exit(1 if FAIL else 0)

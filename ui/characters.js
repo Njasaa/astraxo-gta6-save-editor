@@ -12,6 +12,9 @@
 // 2026-12-14 (the owner: "Yes, add them"): Save Garage's other looks too, 482 for Lucia and 764 for Jason. A long list
 // gets a search, four filters and "Show more" (STEP cards at a time, the best known first); the look that is on and the one
 // picked are always drawn. Clothes that nobody has seen work ('try') go on only with the second switch, off at first.
+// 2026-12-15 (1.2.6, Trial; the owner: "Make it better then him and more advanced!"): a Body part under the looks, Save Garage's
+// Body sliders by NotHGM (credit on the page): the game's 35 body controls, body presets of looks known to show, Reset body,
+// Undo per slider and for all, Before -> after, his body codes (SGBODY1-), and notes where a look and the sliders meet.
 (() => {
   const COPY = {
     en: {name: 'Characters', hint: 'Be Mandy, Vicki and more', intro: 'Lucia or Jason gets the look of another character: face, hair, body and clothes. One pick each, and a way back.',
@@ -160,6 +163,9 @@
     const PIC = /^(?:playas-mandy|characters\/[a-z0-9_]{2,24})\.webp$/;              // the only files a card may show
     const say = (key, vars = {}) => String((COPY[ctx.lang()] || COPY.en)[key] ?? COPY.en[key]).replace(/\{(\w+)\}/g, (m, k) => Object.hasOwn(vars, k) ? String(vars[k]) : m);
     const x = (key, vars) => esc(say(key, vars));
+    // 1.2.6 Body sliders: their words are in ui/locales.js (chb_...), with the credit line, as the other parts from Save Garage
+    const sayB = (key, vars = {}) => { const T = window.UI_COPY || {}, k = 'chb_' + key; return String(T[ctx.lang()]?.[k] ?? T.en?.[k] ?? key).replace(/\{(\w+)\}/g, (m, y) => Object.hasOwn(vars, y) ? String(vars[y]) : m); };
+    const xb = (key, vars) => esc(sayB(key, vars));
     const when = at => new Date(at * 1000).toLocaleString(ctx.lang(), {day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'});
 
     let P = [null, null];                                                            // the pick of each character: a look's id, 'own', or null
@@ -178,6 +184,126 @@
     const idle = (n, l) => { const r = ctx.row(n); return r.now === l.id && !r.again && (r.clothes === dressed(n, l) || !dressed(n, l) && !ctx.kept(n)?.here); };
     // "Back to Lucia" has something to do: another look is on, or the save's own kept copy is not the look it has now
     const canBack = n => { const k = ctx.kept(n); return isOn(ctx.row(n)) || !!k?.here && !k.same; };
+
+    // ---- 1.2.6 Body sliders (Trial; Save Garage's by NotHGM). The engine sends the table (ctx.body(): 'sliders' [{id (the
+    // layer), name (his English one), opts [[amount, kit]]}], 'presets' [{id, inv, name, seen, shape}]) and each row's 'shape'
+    // {layer: kit} of the save, 'shapeSame', 'wornShape', 'lookShape'. A pick is {layer: kit or ''} of the sliders moved, sent
+    // with the row's change as 'shape' (or 'reset'), and 'shapeNow' (the row's: a save with other sliders makes it stale).
+    // The sliders show the body the character has after the edit: a picked look's own body (looks()' 'shape'), else the save's.
+    const B = [0, 1].map(() => ({picks: {}, reset: false, group: 'gShape', code: '', bad: false}));
+    const HEX8 = /^[0-9a-f]{8}$/, GROUPS = ['gShape', 'gWeight', 'gMuscle', 'gOther'];
+    const PARTS = {back: 'back', belly: 'belly', biceps: 'biceps', butt: 'butt', calf: 'calf', chest: 'chest', forearm: 'forearm', hip: 'hip', neck: 'neck', obliques: 'obliques', shoulder: 'shoulder', thigh: 'thigh', triceps: 'triceps', 'upper arm': 'upperArm'};
+    const SPECIAL = {'Chest: height': ['chestHeight', 'hHeight'], 'Chest: lift': ['chestLift', 'hLift'], 'Chest: volume': ['chestVolume', 'hVolume'], 'Hip: height': ['hipHeight', 'hHeight'], 'Butt: shape': ['buttShape', 'hButt'], 'Thigh: upper width': ['thighWidth', 'hWidth']};
+    const table = () => { const t = ctx.body?.(); return (Array.isArray(t?.sliders) ? t.sliders : []).filter(s => s && HEX8.test(s.id) && Array.isArray(s.opts)); };
+    const optsOf = s => s.opts.filter(o => Array.isArray(o) && typeof o[0] === 'number' && HEX8.test(o[1]));
+    const bodyPresets = n => { const t = ctx.body?.(); return (Array.isArray(t?.presets) ? t.presets : []).filter(p => p && p.inv === n && p.shape && typeof p.shape === 'object'); };
+    function about(s) {                                                              // the slider's group, its name and what it changes
+      const m = /^(Weight|Muscle): (.+)$/.exec(s.name || '');
+      if (m && PARTS[m[2]]) return {g: m[1] === 'Weight' ? 'gWeight' : 'gMuscle', label: sayB(m[1] === 'Weight' ? 'lWeight' : 'lMuscle', {part: sayB('p_' + PARTS[m[2]])}), help: sayB(m[1] === 'Weight' ? 'hWeight' : 'hMuscle')};
+      if (SPECIAL[s.name]) return {g: 'gShape', label: sayB(SPECIAL[s.name][0]), help: sayB(SPECIAL[s.name][1])};
+      return {g: 'gOther', label: sayB('lOther', {id: (/[0-9a-f]{8}$/.exec(s.name || '') || [s.id])[0]}), help: sayB('hOther')};
+    }
+    const amt = a => a === 0 ? '0' : (a > 0 ? '+' : '−') + Math.abs(a).toFixed(1);
+    const valueOf = (s, kit) => { const o = kit ? optsOf(s).find(y => y[1] === kit) : null; return o ? amt(o[0]) : sayB('bAsIs'); };
+    const bodyOn = n => { const r = ctx.row(n); return !!r && !r.problem && P[n] !== 'own' && table().length > 0; };
+    // the body before the sliders: the one a picked look brings (a look of face and hair only keeps the save's), else the save's
+    function base(n) {
+      const r = ctx.row(n), l = P[n] && P[n] !== 'own' ? lookOf(n, P[n]) : null;
+      if (P[n] === 'own') return ctx.kept(n)?.shape && typeof ctx.kept(n).shape === 'object' ? ctx.kept(n).shape : {};   // 1.2.7: what "Back to" brings (engine: kept.shape)
+      return l && l.body !== false ? l.shape || l.shapeRead || {} : r?.shape || {};   // 1.2.7 shapeRead: what a two-kit look shows
+    }
+    // what "Reset body" gives, or null where there is nothing to go back to (parts of a look; a look with two kits on one layer)
+    function resetTo(n) {
+      const r = ctx.row(n);
+      if (P[n] && P[n] !== 'own') { const l = lookOf(n, P[n]); return !l || l.noShape ? null : l.body !== false ? l.shape || {} : {}; }
+      return !r || r.now === 'mixed' || r.lookShape == null || typeof r.lookShape !== 'object' ? null : r.lookShape;
+    }
+    const after = (n, id) => { const b = B[n]; if (b.reset) return (resetTo(n) || {})[id] || ''; return Object.hasOwn(b.picks, id) ? b.picks[id] : base(n)[id] || ''; };
+    const sameAs = (n, shape) => table().every(s => (shape[s.id] || '') === after(n, s.id));
+    // what Prepare sends: 'reset', {layer: kit or ''} of the sliders moved, or null
+    function sent(n) {
+      if (!bodyOn(n)) return null;
+      const b = B[n], r = ctx.row(n);
+      if (b.reset) return resetTo(n) && !(P[n] ? false : sameAs(n, r.shape || {}) && r.shapeSame !== false) ? 'reset' : null;
+      const bs = base(n), out = {};
+      for (const [id, k] of Object.entries(b.picks)) if ((bs[id] || '') !== k) out[id] = k;
+      return Object.keys(out).length ? out : null;
+    }
+    const code = n => { const k = table().map(s => after(n, s.id)).filter(Boolean); return k.length ? 'SGBODY1-' + k.join('.') : ''; };
+    function readCode(text) {                                                        // Save Garage's body code, checked as strictly as his
+      const t = String(text || '').trim(), m = t.length <= 8 + 64 * 9 ? /^SGBODY1-([0-9a-f]{8}(?:\.[0-9a-f]{8})*)$/i.exec(t) : null;
+      if (!m) return null;
+      const layer = new Map(), out = {};
+      for (const s of table()) for (const o of optsOf(s)) if (o[0] >= -1 && o[0] <= 1) layer.set(o[1], s.id);
+      const kits = m[1].toLowerCase().split('.');
+      if (kits.length > table().length) return null;
+      for (const k of kits) { const l = layer.get(k); if (!l || Object.hasOwn(out, l)) return null; out[l] = k; }
+      return out;
+    }
+    function unreset(n) {                                                            // a slider moved after "Reset body": the reset as picks
+      const b = B[n];
+      if (!b.reset) return;
+      const to = resetTo(n) || {};
+      b.picks = Object.fromEntries(table().map(s => [s.id, to[s.id] || ''])); b.reset = false;
+    }
+    function slide(n, id, at) {                                                      // at: 0 = no kit on that layer, 1.. = the table's amounts
+      const s = table().find(y => y.id === id), o = s ? optsOf(s) : [];
+      if (!s || !(at >= 0 && at <= o.length) || !bodyOn(n) || ctx.blocked()) return false;
+      unreset(n);
+      B[n].picks[id] = at ? o[at - 1][1] : '';
+      return true;
+    }
+    function bodyPart(n) {
+      const r = ctx.row(n), who = ctx.who[n], b = B[n], on = bodyOn(n), off = !on || ctx.blocked(), SL = table();
+      if (!r || r.problem || !SL.length) return '';
+      const lookNow = P[n] && P[n] !== 'own' ? lookOf(n, P[n]) : r.now !== 'own' ? lookOf(n, r.now) : null;
+      const lookShape = lookNow && lookNow.body !== false ? lookNow.shape || lookNow.shapeRead || {} : null, to = resetTo(n);
+      const notes = [];
+      if (P[n] === 'own') notes.push(xb('bOwnPick', {who}));
+      if (!P[n] && r.now === 'mixed') notes.push(xb('bNoReset', {who}));
+      if (!P[n] && r.shapeSame === false) notes.push(xb('bNotSame'));
+      const worn = Object.keys(r.wornShape || {}).length;
+      if (worn && (!P[n] || P[n] === r.now)) notes.push(xb('bWorn', {n: worn}));
+      const rows = SL.map(s => ({s, a: about(s)})), groups = GROUPS.filter(g => rows.some(y => y.a.g === g)), g = groups.includes(b.group) ? b.group : groups[0];
+      const changed = rows.filter(({s}) => (r.shape?.[s.id] || '') !== after(n, s.id));
+      const slider = ({s, a}) => {
+        const o = optsOf(s), kit = after(n, s.id), at = kit ? o.findIndex(y => y[1] === kit) + 1 : 0, moved = (base(n)[s.id] || '') !== kit || b.reset && (r.shape?.[s.id] || '') !== kit;
+        const theirs = lookShape && (lookShape[s.id] || '') !== kit ? ` <span class="ch-sl-look">${xb('bLookHas', {v: valueOf(s, lookShape[s.id] || '')})}</span>` : '';
+        return `<div class="ch-sl${moved ? ' moved' : ''}"><label for="ch-sl-${n}-${s.id}">${esc(a.label)}</label><input type="range" id="ch-sl-${n}-${s.id}" data-ch-sl="${n}" data-layer="${s.id}" min="0" max="${o.length}" step="1" value="${Math.max(0, at)}" aria-describedby="ch-slh-${n}-${s.id}" ${off ? 'disabled' : ''}><output id="ch-slv-${n}-${s.id}" for="ch-sl-${n}-${s.id}">${esc(valueOf(s, kit))}</output>`
+          + `${moved && !b.reset && Object.hasOwn(b.picks, s.id) ? `<button type="button" class="ch-sl-undo" id="ch-slu-${n}-${s.id}" data-action="chSlUndo" data-who="${n}" data-layer="${s.id}" ${off ? 'disabled' : ''}>${xb('bUndo')}</button>` : ''}<small class="ch-sl-help muted" id="ch-slh-${n}-${s.id}">${esc(a.help)}${theirs}</small></div>`;
+      };
+      const presets = bodyPresets(n), resetText = P[n] && P[n] !== 'own' ? xb('bResetLook', {name: lookOf(n, P[n])?.name || ''}) : r.now === 'own' ? xb('bResetOwn', {who}) : xb('bResetLook', {name: nameOf(n, r.now)});
+      const canReset = on && !!to && !(b.reset && !sent(n)) && !sameAs(n, to);
+      return `<div class="ch-body" id="ch-body-${n}" role="group" aria-labelledby="ch-bh-${n}"><h4 id="ch-bh-${n}">${xb('bTitle')} <em class="trial-chip">${esc(ctx.trial())}</em></h4>`
+        + `<p class="muted small">${xb('bIntro', {who})}</p><p class="ch-held small" id="ch-btrial-${n}">${xb('bTrial')} ${xb('bBeard')}</p>`
+        + notes.map(t => `<p class="ch-held small">${t}</p>`).join('')
+        + (presets.length ? `<p class="ch-bsub">${xb('bPresets')}</p><p class="muted small">${xb('bPresetNote')}</p><div class="ch-kinds ch-bpresets" role="group">${presets.map(p => `<button type="button" id="ch-bp-${n}-${esc(p.id)}" data-action="chBodyPreset" data-who="${n}" data-preset="${esc(p.id)}" aria-pressed="${!b.reset && sameAs(n, p.shape)}" ${off ? 'disabled' : ''}>${xb('bBodyOf', {name: p.name})}</button>`).join('')}</div>` : '')
+        + `<div class="ch-kinds ch-bgroups" role="group">${groups.map(k => `<button type="button" id="ch-bg-${n}-${k}" data-action="chBodyGroup" data-who="${n}" data-group="${k}" aria-pressed="${k === g}">${xb(k)}</button>`).join('')}</div>`
+        + `<p class="muted small">${xb('bScale')}</p><div class="ch-sliders">${rows.filter(y => y.a.g === g).map(slider).join('')}</div>`
+        + `<div class="ch-bcompare" id="ch-bcmp-${n}" aria-live="polite"><p class="ch-bsub">${xb('bCompare')}</p>${changed.length ? `<ul>${changed.map(({s, a}) => `<li>${esc(a.label)}: <span class="mono">${esc(valueOf(s, r.shape?.[s.id] || ''))} → ${esc(valueOf(s, after(n, s.id)))}</span></li>`).join('')}</ul>` : `<p class="muted small">${xb('bNoChange')}</p>`}</div>`
+        + `<div class="ch-bactions"><button type="button" class="ch-more" id="ch-breset-${n}" data-action="chBodyReset" data-who="${n}" title="${esc(resetText)}" ${canReset && !ctx.blocked() ? '' : 'disabled'}>${xb('bReset')}</button><button type="button" class="ch-more" id="ch-bundo-${n}" data-action="chBodyUndo" data-who="${n}" ${(b.reset || Object.keys(b.picks).length) && !ctx.blocked() ? '' : 'disabled'}>${xb('bUndoAll')}</button></div>`
+        + (to ? `<p class="muted small" id="ch-breset-say-${n}">${resetText}</p>` : '')
+        + `<div class="ch-bcode"><label for="ch-bcode-${n}">${xb('bCode')}</label><input type="text" class="ch-q" id="ch-bcode-${n}" maxlength="${8 + 64 * 9}" autocomplete="off" spellcheck="false" placeholder="SGBODY1-…" value="${esc(b.code || code(n))}" ${off ? 'disabled' : ''}><button type="button" class="ch-more" id="ch-bcode-use-${n}" data-action="chBodyCode" data-who="${n}" ${off ? 'disabled' : ''}>${xb('bCodeUse')}</button>${b.bad ? `<p class="ch-held small" role="alert">${xb('bCodeBad')}</p>` : ''}<p class="muted small">${xb('bCodeHint')}</p></div>`
+        + `<p class="ch-credit small" id="ch-bcredit-${n}">${xb('bCredit')}</p></div>`;
+    }
+    function bodyClick(action, el) {
+      const n = Number(el?.dataset?.who), b = B[n];
+      if (!b) return false;
+      if (action === 'chBodyGroup') { if (GROUPS.includes(el.dataset.group)) b.group = el.dataset.group; ctx.redraw(); return true; }
+      if (ctx.blocked() || !bodyOn(n) && action !== 'chBodyUndo') return true;
+      if (action === 'chBodyPreset') {
+        const p = bodyPresets(n).find(y => y.id === el.dataset.preset);
+        if (p) { b.picks = Object.fromEntries(table().map(s => [s.id, HEX8.test(p.shape[s.id] || '') ? p.shape[s.id] : ''])); b.reset = false; b.code = ''; b.bad = false; }
+      } else if (action === 'chBodyReset') { if (resetTo(n)) { b.picks = {}; b.reset = true; b.code = ''; b.bad = false; } }
+      else if (action === 'chBodyUndo') { b.picks = {}; b.reset = false; b.code = ''; b.bad = false; }
+      else if (action === 'chSlUndo') { delete b.picks[el.dataset.layer]; b.code = ''; }
+      else if (action === 'chBodyCode') {
+        const got = readCode(b.code);
+        if (got) { unreset(n); Object.assign(b.picks, got); b.code = ''; b.bad = false; } else b.bad = true;
+      } else return false;
+      ctx.changed();
+      return true;
+    }
 
     function set(n, id) {
       const had = P[n];
@@ -232,19 +358,94 @@
       const l = lookOf(n, r.now), now = r.problem ? '' : r.now === 'own' ? x('nowOwn', {who}) : l ? x(r.clothes ? 'nowDressed' : 'nowLook', {name: l.name}) : x('nowMixed');
       return `<section class="ch-part ch-who-${n}" aria-labelledby="ch-h-${n}"><div class="ch-head">${ctx.face(n)}<div><h3 id="ch-h-${n}">${x('on', {who})} <em class="trial-chip">${esc(ctx.trial())}</em></h3>${now ? `<p class="muted small" id="ch-now-${n}">${now}</p>` : ''}</div>${r.problem ? '' : `<label class="ch-switch"><input type="checkbox" id="ch-clothes-${n}" data-ch-clothes="${n}" ${dress[n] ? 'checked' : ''} ${ctx.blocked() ? 'disabled' : ''}><span>${x('clothes')}</span></label>${looks(n).some(y => y.try) ? `<label class="ch-try"><input type="checkbox" id="ch-try-${n}" data-ch-try="${n}" ${tries[n] && dress[n] ? 'checked' : ''} ${ctx.blocked() || !dress[n] ? 'disabled' : ''}><span>${x('tries')}</span></label>` : ''}`}</div>`
         + (r.problem ? `<p class="ch-none muted" id="ch-none-${n}">${x('layout', {who})}</p></section>`
-          : `${backCard(n, who)}${l && r.again ? `<p class="ch-held small" id="ch-again-${n}">${x('againText', {name: l.name})}</p>` : ''}${((y) => y?.whole ? `<p class="ch-held small" id="ch-load-${n}">${x('loadIt', {name: y.name, who})}</p>` : '')(P[n] ? lookOf(n, P[n]) : l)}${P[n] && ctx.held(n) ? `<p class="ch-held small" id="ch-held-${n}" role="status">${x('picksOut', {who})}</p>` : ''}${list(n)}</section>`);
+          : `${backCard(n, who)}${l && r.again ? `<p class="ch-held small" id="ch-again-${n}">${x('againText', {name: l.name})}</p>` : ''}${((y) => y?.whole ? `<p class="ch-held small" id="ch-load-${n}">${x('loadIt', {name: y.name, who})}</p>` : '')(P[n] ? lookOf(n, P[n]) : l)}${P[n] && ctx.held(n) ? `<p class="ch-held small" id="ch-held-${n}" role="status">${x('picksOut', {who})}</p>` : ''}${list(n)}${bodyPart(n)}</section>`);
     }
 
+    // ---- 1.2.7 Body Editor (Trial, ui/body-page.js): the same picks (B and P), read and changed through this small API, so both
+    // pages show one truth and Prepare sends what sent() and change() make. A kit '' is "not set": no kit on that layer.
+    const amountOf = (s, kit) => { const o = kit ? optsOf(s).find(y => y[1] === kit) : null; return o ? o[0] : null; };
+    const kitAt = (s, amount) => { const o = optsOf(s); let best = null; for (const y of o) if (!best || Math.abs(y[0] - amount) < Math.abs(best[0] - amount)) best = y; return best ? best[1] : ''; };
+    function bodyWhy(n) {                                                            // '' when the body can change, else why not
+      const r = ctx.row(n);
+      if (!r) return 'none';
+      if (r.problem) return 'layout';
+      if (!table().length) return 'none';
+      if (P[n] === 'own') return 'own';
+      if (ctx.blocked()) return 'blocked';
+      return '';
+    }
+    let muted = false;                                                               // mute(): the Body Editor draws its own part first
+    const told = () => { if (!muted) ctx.changed(); };
+    const bodyApi = {
+      mute(fn) { muted = true; try { return fn(); } finally { muted = false; } },
+      table: () => table().map(s => ({id: s.id, name: s.name, opts: optsOf(s).map(o => [o[0], o[1]]), ...about(s)})),
+      why: bodyWhy,
+      kit: (n, id) => after(n, id),
+      amount(n, id) { const s = table().find(y => y.id === id); return s ? amountOf(s, after(n, id)) : null; },
+      saved(n) { const r = ctx.row(n); return {...(r?.shape || {})}; },                // the body in the save now {layer: kit}
+      base: n => ({...base(n)}),
+      kitAt(id, amount) { const s = table().find(y => y.id === id); return s ? kitAt(s, amount) : ''; },
+      amountOf(id, kit) { const s = table().find(y => y.id === id); return s ? amountOf(s, kit) : null; },
+      text(id, kit) { const s = table().find(y => y.id === id); return s ? valueOf(s, kit) : ''; },
+      moved: (n, id) => !!B[n] && !B[n].reset && Object.hasOwn(B[n].picks, id),       // its own Undo has something to do
+      snap: n => B[n] ? {picks: {...B[n].picks}, reset: B[n].reset} : null,
+      restore(n, s) { if (!B[n] || !s || bodyWhy(n)) return false; B[n].picks = {...s.picks}; B[n].reset = !!s.reset; B[n].code = ''; B[n].bad = false; told(); return true; },
+      // kits: {layer: kit or ''}; replace: every other layer goes to "not set" (a whole body: a preset, a code, a quick shape)
+      set(n, kits, replace = false) {
+        if (bodyWhy(n) || !kits || typeof kits !== 'object') return false;
+        const ok = new Map(table().map(s => [s.id, new Set(optsOf(s).map(o => o[1]))]));
+        if (Object.entries(kits).some(([id, k]) => !ok.has(id) || k !== '' && !ok.get(id).has(k))) return false;
+        unreset(n);
+        if (replace) B[n].picks = Object.fromEntries(table().map(s => [s.id, kits[s.id] || '']));
+        else Object.assign(B[n].picks, kits);
+        B[n].code = ''; B[n].bad = false; told(); return true;
+      },
+      undo(n, id) { if (!B[n] || B[n].reset || !Object.hasOwn(B[n].picks, id)) return false; delete B[n].picks[id]; told(); return true; },
+      undoAll(n) { if (!B[n]) return false; Object.assign(B[n], {picks: {}, reset: false, code: '', bad: false}); told(); return true; },
+      canReset(n) { const to = resetTo(n), b = B[n]; return !bodyWhy(n) && !!to && !(b.reset && !sent(n)) && !sameAs(n, to); },
+      reset(n) { if (!bodyApi.canReset(n)) return false; Object.assign(B[n], {picks: {}, reset: true, code: '', bad: false}); told(); return true; },
+      resetText(n) { const r = ctx.row(n), who = ctx.who[n]; return !r ? '' : P[n] && P[n] !== 'own' ? sayB('bResetLook', {name: lookOf(n, P[n])?.name || ''}) : r.now === 'own' ? sayB('bResetOwn', {who}) : sayB('bResetLook', {name: nameOf(n, r.now)}); },
+      code, readCode,
+      presets: n => bodyPresets(n).map(p => ({id: p.id, name: p.name, seen: p.seen, tried: typeof p.tried === 'boolean' ? p.tried : ['ps5', 'saves', 'players', 'one', 'part'].includes(p.seen), kind: p.kind || '', sameAs: p.sameAs || '', shape: {...p.shape}, on: !B[n].reset && sameAs(n, p.shape)})),
+      // what changes against the save: [{id, from, to}] (kits)
+      changes(n) { const r = ctx.row(n); return r ? table().filter(s => (r.shape?.[s.id] || '') !== after(n, s.id)).map(s => ({id: s.id, from: r.shape?.[s.id] || '', to: after(n, s.id)})) : []; },
+      lookHas(n, id) { const r = ctx.row(n); if (!r) return null; const l = P[n] && P[n] !== 'own' ? lookOf(n, P[n]) : r.now !== 'own' ? lookOf(n, r.now) : null; const sh = l && l.body !== false ? l.shape || l.shapeRead || {} : null; return sh && (sh[id] || '') !== after(n, id) ? sh[id] || '' : null; },
+      // 1.2.7: a look that writes two or three kits on this control (engine: shapeTwice); its game handling is not known
+      twice(n, id) { const r = ctx.row(n); if (!r) return false; const l = P[n] && P[n] !== 'own' ? lookOf(n, P[n]) : r.now !== 'own' ? lookOf(n, r.now) : null; return !!l && Array.isArray(l.shapeTwice?.[id]); },
+      build: n => { const b = ctx.row(n)?.build; return b && typeof b === 'object' && Number.isFinite(b.value) ? {value: b.value, kit: String(b.kit || '')} : null; },   // the save's fitness build (engine: row.build)
+      // the notes the Characters page shows over its sliders (plain text)
+      notes(n) {
+        const r = ctx.row(n), who = ctx.who[n], out = [];
+        if (!r || r.problem) return out;
+        if (P[n] === 'own') out.push(sayB('bOwnPick', {who}));
+        if (!P[n] && r.now === 'mixed') out.push(sayB('bNoReset', {who}));
+        if (!P[n] && r.shapeSame === false) out.push(sayB('bNotSame'));
+        const worn = Object.keys(r.wornShape || {}).length;
+        if (worn && (!P[n] || P[n] === r.now)) out.push(sayB('bWorn', {n: worn}));
+        return out;
+      },
+      look: n => P[n] && P[n] !== 'own' ? lookOf(n, P[n])?.name || '' : '',   // the look picked in this edit ('' for none)
+      lookNow: n => { const r = ctx.row(n); return r && r.now && r.now !== 'own' ? nameOf(n, r.now) : ''; },
+      sent: n => sent(n)
+    };
+
     return {
+      body: bodyApi,
       name: () => say('name'), hint: () => say('hint'), intro: () => x('intro'),
-      pick: n => P[n], count: () => P.filter(Boolean).length,
-      clear() { P = [null, null]; },                                                  // another save, or Undo all; the switches stay
+      pick: n => P[n], count: () => P.filter(Boolean).length + [0, 1].filter(n => !P[n] && sent(n)).length,
+      bodyPick: n => !!sent(n),                                                       // 1.2.6: Body sliders picked (with a look or alone)
+      clear() { P = [null, null]; for (const b of B) Object.assign(b, {picks: {}, reset: false, code: '', bad: false}); },                                                  // another save, or Undo all; the switches stay
       pane: () => `<div class="banner warn ch-warn" role="note">${icon('alert')}<span><strong>${x('warn')}</strong> ${x('warnText')}</span></div>${[0, 1].map(part).join('')}`,
       // what Prepare sends besides the row's own fields; now: the look the choice was made on (the engine refuses another one)
-      change: n => P[n] ? {now: ctx.row(n)?.now ?? null, look: P[n], clothes: P[n] === 'own' ? dress[n] : wears(n, lookOf(n, P[n]) || {})} : {},
+      change: n => {
+        const r = ctx.row(n), out = P[n] ? {now: r?.now ?? null, look: P[n], clothes: P[n] === 'own' ? dress[n] : wears(n, lookOf(n, P[n]) || {})} : {}, s = sent(n);
+        return s ? {now: r?.now ?? null, look: null, clothes: r?.clothes === true, ...out, shape: s, shapeNow: r?.shape || {}} : out;   // 1.2.6 Body sliders
+      },
       review(n) {
-        const l = lookOf(n, P[n]), own = P[n] === 'own', who = ctx.who[n];
-        return `<li><span>${own ? x('back', {who}) : `${esc(who)} → ${esc(l?.name || '')}`} <small>${l?.clothes ? `· ${x(wears(n, l) ? 'dressed' : 'undressed')} ` : ''}<span class="trial">${esc(ctx.trialTag())}</span></small></span><span class="mono"><b>${x(own ? 'ownLook' : 'newLook')}</b></span></li>`;
+        const l = lookOf(n, P[n]), own = P[n] === 'own', who = ctx.who[n], s = sent(n);
+        const body = s ? `<li><span>${xb(s === 'reset' ? 'rReset' : 'rBody', {who, n: Object.keys(s).length})} <small><span class="trial">${esc(ctx.trialTag())}</span></small></span><span class="mono"><b>${xb('rBodyTag')}</b></span></li>` : '';
+        if (!P[n]) return body;
+        return body + `<li><span>${own ? x('back', {who}) : `${esc(who)} → ${esc(l?.name || '')}`} <small>${l?.clothes ? `· ${x(wears(n, l) ? 'dressed' : 'undressed')} ` : ''}<span class="trial">${esc(ctx.trialTag())}</span></small></span><span class="mono"><b>${x(own ? 'ownLook' : 'newLook')}</b></span></li>`;
       },
       // why saved outfits and "Wear it now" are off for this character (plain text)
       offText(n) {
@@ -261,11 +462,19 @@
         const n = Number(el?.dataset?.who), f = find[n];
         if (action === 'chKind' && f && KINDS[el.dataset.kind]) { f.kind = el.dataset.kind; f.n = STEP; ctx.redraw(); return true; }
         if (action === 'chMore' && f) { f.n += STEP * 2; ctx.redraw(); return true; }
+        if (/^ch(Body|Sl)/.test(action || '')) return bodyClick(action, el);
         if (action !== 'chPick') return false;
         if (!ctx.blocked()) toggle(n, el.dataset.look);
         return true;
       },
       input(el) {                                                                    // the search
+        const c = /^ch-bcode-([01])$/.exec(el?.id || '')?.[1];                       // 1.2.6: the body code's box
+        if (c !== undefined) { B[c].code = String(el.value).slice(0, 8 + 64 * 9); B[c].bad = false; return true; }
+        if (el?.dataset?.chSl !== undefined) {                                       // a slider moving: its value only, the page stays
+          const k = Number(el.dataset.chSl), s = table().find(y => y.id === el.dataset.layer);
+          if (s && slide(k, s.id, Number(el.value))) { const o = typeof document === 'object' ? document.getElementById(`ch-slv-${k}-${s.id}`) : null; if (o) o.textContent = valueOf(s, after(k, s.id)); }
+          return true;
+        }
         const n = /^ch-q-([01])$/.exec(el?.id || '')?.[1];
         if (n === undefined) return false;
         find[n].q = String(el.value).slice(0, 40); find[n].n = STEP;
@@ -273,6 +482,11 @@
         return true;
       },
       toggled(el) {                                                                  // the switch "With their clothes"
+        if (el?.dataset?.chSl !== undefined) {                                       // 1.2.6: a slider let go: the pick counts
+          const k = Number(el.dataset.chSl);
+          if (B[k]) { slide(k, el.dataset.layer, Number(el.value)); ctx.changed(); }
+          return true;
+        }
         const at = el?.dataset?.chClothes ?? el?.dataset?.chTry, n = Number(at);        // ... and "Also clothes nobody has tried"
         if (at === undefined || !(n in dress)) return false;
         if (!ctx.blocked()) (el.dataset.chClothes === undefined ? tries : dress)[n] = el.checked === true;

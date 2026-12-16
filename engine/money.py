@@ -279,7 +279,12 @@ def scan(b, policy=None):
         items += gang_items(ents, secs)
     extra = {}
     try:
-        items += unlock_items(_invs(inv_txt), extra, worn_kits(ents, secs))
+        import world_127                         # 1.2.7: what an unfinished story mission still needs (Gear Up, shop steps)
+        hold = world_127.story_hold(ents, secs)
+    except Exception:                            # never in the way of reading the save: then nothing is held back
+        hold = {'known': False, 'gearup': False, 'shopSteps': []}
+    try:
+        items += unlock_items(_invs(inv_txt), extra, worn_kits(ents, secs), hold)
         items += record_items(ents, secs)
     except (KeyError, IndexError, TypeError, ValueError):
         pass
@@ -310,7 +315,8 @@ def scan(b, policy=None):
     st = json.loads(secs[_sec(ents, SEC_STAT)])['$0x7a47cb05']['$0x0635cbd9']['$0x97232209']
     stats = st['$0x450ce2f0']['$data']
     info = {'items': items, 'stats': stats, 'statIds': st['$0x92f37a48']['$data'], 'statChars': st['$0x46be9d78']['$data'],
-            'statCash': [stats[i] for i in STAT_CASH], 'ledger': None, 'savings': None, 'ledgers': {}, 'garageFree': extra.get('garageFree')}
+            'statCash': [stats[i] for i in STAT_CASH], 'ledger': None, 'savings': None, 'ledgers': {}, 'garageFree': extra.get('garageFree'),
+            'storyHold': hold}
     book = None
     try:
         book = json.loads(secs[_sec(ents, SEC_LEDGER)])['$0x24d043f2']['$0x6296c122']['$0x45a134ec']
@@ -408,6 +414,7 @@ def _garage_spots(inv):
     main = _rows(inv, K_MAIN)
     item_of = {r[K_GUID]: r[K_ITEM] for r in main}
     taken = {(parents[r[K_PARENT]], r[K_SLOT]) for r in _rows(inv, K_CAR_LIST) if r[K_PARENT] < len(parents)}
+    taken |= _named_spots(inv)                                     # 1.2.7: spots another car still names
     props, story = _garage_properties(inv), _story_parking(inv)
     out = []
     for r in main:
@@ -441,6 +448,35 @@ def _story_parking(inv):
     rows = _rows(inv, K_MAIN)
     ambient = {r[K_GUID] for r in rows if r[K_SLOT] == AMBIENT_PARKING}
     return {r[K_GUID] for r in rows if r[K_ITEM] in GARAGES and 0 <= r[K_PARENT] < len(parents) and parents[r[K_PARENT]] in ambient}
+
+
+SPOT_SLOTS = {joaat('slotid_vehicle_%d' % k) & 0xffffffff for k in range(16)}
+
+
+def _named_spots(inv):
+    """1.2.7 (Save Garage garage.py _taken, CHOOSING A SPOT 1.57.x, 6d9e1293; a player there: added cars landed "in spot 1
+    when there is already a car there"): {(garage row guid, slot)} that a car row names in its Properties / ParkingSpots
+    columns while it does not stand in that property's garage (an edition car in exclusive storage, a car on the phone
+    list or out, an impounded car, a car standing in another property's garage). Such a spot counts as taken in every
+    garage of that property, as Save Garage counts it. 112 of 385 saves on this PC hold one (most are the edition cars
+    naming Thompson Court spot 0, which the game itself also uses; that spot then stays free, as at Save Garage)."""
+    parents = _data(inv.get(K_PARENTS))
+    props = _garage_properties(inv)
+    by_prop = {}
+    for g, p in props.items():
+        if p is not None:
+            by_prop.setdefault(p & 0xffffffff, []).append(g)
+    out = set()
+    for r in _rows(inv, K_CAR_LIST):
+        pid, spot = (r.get(K_CAR_PROP) or 0) & 0xffffffff, (r.get(K_CAR_SPOT) or 0) & 0xffffffff
+        if not pid or spot not in SPOT_SLOTS:
+            continue
+        here = props.get(parents[r[K_PARENT]]) if 0 <= r[K_PARENT] < len(parents) else None
+        if here is not None and here & 0xffffffff == pid:
+            continue                                # it stands in that property: (its garage, its slot) counts already
+        for g in by_prop.get(pid, ()):
+            out.add((g, spot))
+    return out
 
 
 def _garage_properties(inv):
@@ -780,10 +816,12 @@ def stall_refuse(ents, secs, nth, items):
         raise SaveError('stall_locked')
 
 
-def unlock_items(invs, info, worn=None):
+def unlock_items(invs, info, worn=None, hold=None):
     """Edit rows: per character one wardrobe row (owned / all catalog items), one row per catalog weapon (1 = has it; idx =
     its place in _weapon_catalog) and one ammo-types row (types held / all 21); one row per catalog car (1 = Lucia already
-    has that model); info['garageFree'] = free garage spots. worn: worn_kits() of the save (1.2.5), None for none."""
+    has that model); info['garageFree'] = free garage spots. worn: worn_kits() of the save (1.2.5), None for none.
+    hold: world_127.story_hold() of the save (1.2.7): while Gear Up is not done, Jason's longarms the gun shop sells in it
+    that he does not own yet carry 'storyHeld': 'gearup' (bulk adds leave them out; one picked by hand is still added)."""
     cat, items = unlocks(), []
     for n, who in ((0, 'Lucia'), (1, 'Jason')):
         root = _wardrobe_root(invs[n]) if n < len(invs) else None
@@ -792,14 +830,22 @@ def unlock_items(invs, info, worn=None):
             want = _ward_want(n, have, (worn or {}).get(n, frozenset()))
             items.append({'src': 'wardrobe', 'inv': n, 'idx': 0, 'kind': 'wardrobe', 'name': '%s’s clothing' % who,
                           'value': sum(1 for item, _ in want if item in have), 'max': len(want)})
+            if (hold or {}).get('shopSteps'):    # 1.2.7: clothes-shop story steps not done yet: the page warns before a bulk add
+                items[-1]['shopSteps'] = [x['title'] for x in hold['shopSteps']]
     for n, who in ((0, 'Lucia'), (1, 'Jason')):
         want = _weapon_catalog(n)
         container = _weapon_container(invs[n]) if n < len(invs) else None
         if want and container is not None:
             have = _weapons_owned(invs[n])
+            gear = n == 1 and bool((hold or {}).get('gearup'))
+            if gear:
+                import world_127
             for k, w in enumerate(want):
-                items.append({'src': 'gun', 'inv': n, 'idx': k, 'kind': 'gun', 'name': w.get('label', 'Weapon'),
-                              'cls': w.get('cls', 'Other'), 'parts': w.get('parts', 0), 'value': int(w['item'] in have), 'max': 1})
+                row = {'src': 'gun', 'inv': n, 'idx': k, 'kind': 'gun', 'name': w.get('label', 'Weapon'),
+                       'cls': w.get('cls', 'Other'), 'parts': w.get('parts', 0), 'value': int(w['item'] in have), 'max': 1}
+                if gear and w['item'] not in have and w['item'] & 0xffffffff in world_127.GEARUP_GUNS:
+                    row['storyHeld'] = 'gearup'
+                items.append(row)
         want = cat.get('ammo', {}).get(str(n)) or []
         root = _character_root(invs[n], n) if n < len(invs) else None
         if want and root is not None:
@@ -1218,7 +1264,11 @@ def _add_cars(txt, vtxt, models, used, want=None, keep=KEEP_FREE):
     rows = {K_MAIN: len(_data(inv[K_MAIN].get(K_GUID))), K_CAR_LIST: len(_data(inv[K_CAR_LIST].get(K_GUID)))}
     cols = {K_MAIN: {k: [] for k in main_cols}, K_CAR_LIST: {k: [] for k in car_cols}}
     items, recs = [], []
-    rec_used = {r['$0x1b60404d'] & 0xffffffff for r in json.loads(vtxt)['$0x7a47cb05']['$0x7e56d644']['$0x74b31be3']}
+    rec_list = json.loads(vtxt)['$0x7a47cb05']['$0x7e56d644']['$0x74b31be3']
+    rec_used = {r['$0x1b60404d'] & 0xffffffff for r in rec_list}
+    # 1.2.7 (Save Garage RECORD NUMBERS 1.58.0, 96e2c4bf): bytes 24-25 of a record are the car's own number, and a copy kept
+    # the donor's (two Emerus with 0xf368 in one save here). Every copy gets a number no record of the save has.
+    numbers = {(d[24] | d[25] << 8) for d in (r['$0x08ccb621']['$data'] for r in rec_list) if len(d) >= 26} | {0}
     seeds = set(_data(inv[K_CAR_LIST].get(K_SEED)))
 
     def pidx(g):
@@ -1242,6 +1292,8 @@ def _add_cars(txt, vtxt, models, used, want=None, keep=KEEP_FREE):
                 continue                                 # along: a mod shop refuses a car with one
             g = _fresh(used, 1, 2 ** 63 - 1)
             put(K_MAIN, {K_GUID: g, K_PARENT: pidx(parent), K_ITEM: item, K_SLOT: slot, K_QTY: qty, K_FLAG: flag})
+            if slot & 0xffffffff == TRUNK_SLOT:          # 1.2.7: the trunk row, never the donor's cargo (the '90 Elegy
+                continue                                 # brought 2 Narcotics stash bags, the Montagne XL a Jewelry one)
             children(sub, g)
 
     props = _garage_properties(inv)
@@ -1270,9 +1322,15 @@ def _add_cars(txt, vtxt, models, used, want=None, keep=KEEP_FREE):
             if vst is None:
                 vst = nv._state(txt, vtxt)
                 plates = set(vst['plates'])
-            blob = nv.build_record(sb[0], sb[1], sb[2], nv._plate(plates), vst['footer'], nv._number(rid, sb[1]), layout=(1, 7))   # 0.8.3: numbered as the game's
+            number = nv._number(rid, sb[1])
+            number = number if number not in numbers else _fresh(numbers, 1, 0xffff)   # 1.2.7: never one in use
+            blob = nv.build_record(sb[0], sb[1], sb[2], nv._plate(plates), vst['footer'], number, layout=(1, 7))   # 0.8.3: numbered as the game's
         else:
-            blob = bytes.fromhex(c['record'])
+            blob = bytearray(bytes.fromhex(c['record']))
+            number = _fresh(numbers, 1, 0xffff)          # 1.2.7: a number of its own (RECORD NUMBERS), CRC below
+            blob[24:26] = number.to_bytes(2, 'little')
+            blob = bytes(blob)
+        numbers.add(number)
         recs.append(b'{"$0x1b60404d":%d,"$0x68c27e33":1,"$0x5405a4f4":%d,"$0x08ccb621":{"$content":"char_array","$data":[%s]}}'
                     % (rid, zlib.crc32(blob) & 0xffffffff, b','.join(b'%d' % x for x in blob)))
     txt = _append_rows(txt, 0, K_CAR_LIST, cols[K_CAR_LIST])
@@ -1290,6 +1348,7 @@ def _add_cars(txt, vtxt, models, used, want=None, keep=KEEP_FREE):
 
 
 TRACKER_ROWS = frozenset((0x2650b00f, 0x24532939))       # vehiclemod_advanced_tracker, vehiclemod_integrated_tracker
+TRUNK_SLOT = joaat('slotid_trunk') & 0xffffffff
 
 
 def _buildless(c):
@@ -2369,13 +2428,19 @@ def npc_look_items(b):
     it (2026-12-14: an older version wrote it); 'game' and 'own' (which game the save is of, a mark of the own look
     that is on) are for the app alone: it finds the kept copy with them (app._characters_view). The row says 0 and a change
     sends 1, with 'look' (a look's id, or 'own' for the own look back), 'clothes' (True | False) and 'now' as the row had it.
+    1.2.6 Body sliders (Trial, characters.py BODY SLIDERS): 'shape', 'shapeSame', 'wornShape', 'lookShape' of the save; a change
+    may carry 'shape' ({layer: kit or ''} or 'reset') with 'shapeNow' as the row had it, and then 'look' may be None: the
+    sliders alone, which keep the look, and which saved outfits and "wear it now" may go with (they touch other records). 1.2.7:
+    'build' (characters._build_of: the build kit of the base look record and the save's own body value, read only, for the Body
+    Editor).
     While 'now' is another look, patch refuses saved outfits and "wear it now" for that character, as with playas_items. Only
     in a scan whose policy has 'characters' on; no rows without the module (a build that does not have it)."""
     try:
         import characters
         return [{'src': 'characters', 'inv': r['inv'], 'idx': 0, 'kind': 'characters', 'name': 'Look of %s' % characters.NAME[r['inv']],
                  'value': 0, 'max': 1, 'now': r['now'], 'clothes': r['clothes'], 'problem': r['problem'], 'game': r['game'],
-                 'own': r['own'], 'again': r['again']} for r in characters.read(b)]
+                 'own': r['own'], 'again': r['again'], 'shape': r.get('shape', {}), 'shapeSame': r.get('shapeSame', True),
+                 'wornShape': r.get('wornShape', {}), 'lookShape': r.get('lookShape'), 'build': r.get('build')} for r in characters.read(b)]
     except Exception:                            # a missing module: no rows, the scan goes on
         return []
 
@@ -2737,7 +2802,7 @@ def patch(b, changes, policy=None):
             if it['kind'] in ('presets', 'outfitwear'):      # 2026-12-10 Play as an NPC: saved outfits and "wear it now"
                 if it['inv'] in look_on:         # write the look records and the worn-outfit slots that look fills. Never
                     raise SaveError('playas_look_on')        # on a character who has the look on, and never in one edit
-                if it['inv'] in [n for n, _ in want_playas] + [w['inv'] for w in want_looks]:    # with a look. The wardrobe's
+                if it['inv'] in [n for n, _ in want_playas] + [w['inv'] for w in want_looks if w['look'] is not None]:    # with a look. The wardrobe's
                     raise SaveError('playas_with_outfits')   # clothes ('garments') and the game's outfit list ('named': only its
                 outfit_for.add(it['inv'])        # own label slots, neon_outfits._put_named) touch none of them: allowed
             neon_changes.append(ch)
@@ -2852,14 +2917,17 @@ def patch(b, changes, policy=None):
                 want_playas.append((it['inv'], it['look']))
             continue
         if it['kind'] == 'characters':           # 2026-12-11 Trial: the same place and the same rules (characters)
-            if ch['newValue'] != 1 or ch.get('now') != it['now'] or not isinstance(ch.get('look'), str):
-                raise SaveError('stale_item')    # the choice was made on a save with another look
-            if it['inv'] in outfit_for:
+            body = ch.get('shape') is not None   # 1.2.6 Body sliders: with a look, or alone (look None)
+            if ch['newValue'] != 1 or ch.get('now') != it['now'] or not (isinstance(ch.get('look'), str) or body and ch.get('look') is None) \
+                    or body and ch.get('shapeNow') != it.get('shape'):
+                raise SaveError('stale_item')    # the choice was made on a save with another look (or other sliders)
+            if it['inv'] in outfit_for and ch.get('look') is not None:
                 raise SaveError('playas_with_outfits')
             if any(n == it['inv'] for n, _ in want_playas):
                 raise SaveError('playas_unknown')
             want_looks.append({'inv': it['inv'], 'look': ch['look'], 'clothes': ch.get('clothes', True), 'own': ch.get('own'),
-                               'here': ch.get('here', True), 'rest': ch.get('rest')})        # rest: own_looks.py
+                               'here': ch.get('here', True), 'rest': ch.get('rest'),        # rest: own_looks.py
+                               **({'shape': ch['shape']} if body else {})})
             continue
         if it['kind'] == 'medals':               # 2026-12-05 Trial: all 42 or nothing, on the finished save (neon_medals)
             if ch['newValue'] not in (it['value'], it['max']):

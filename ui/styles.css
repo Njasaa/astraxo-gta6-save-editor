@@ -192,6 +192,7 @@ html.embedded .content,html.in-frame .content,html.part-main .content{padding:14
 html.embedded .footer{padding-top:10px;font-size:11px;opacity:.8}   /* inside Astra XO: only the Save Garage line (its terms want it visible) */
 html.embedded .footer .foot-main{display:none}       /* inside Astra XO only, as before; any other frame keeps the disclaimer */
 .footer .foot-sg{margin-top:4px}
+.footer .foot-us{margin:0 0 2px;font-weight:700;color:#D9CCF5;user-select:text}   /* our own name and Discord (2026-12-16), on every page and inside Astra XO too */
 
 /* ============================== 5. rail ============================== */
 /* brand (standalone only) */
@@ -2338,6 +2339,31 @@ html.phone .swap-folder-row [type=submit]{grid-column:1/-1}
 .ch-kinds button[aria-pressed="true"]{color:#fff;border-color:transparent;background:var(--g-sunset)}
 .ch-q:focus-visible,.ch-kinds button:focus-visible,.ch-more:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .ch-more{display:block;width:100%;min-height:44px;margin-top:12px;padding:10px 14px}
+/* 1.2.6 Body sliders (Trial, ui/characters.js) */
+.ch-body{margin-top:18px;padding-top:14px;border-top:1px solid var(--line-2)}
+.ch-body h4{margin:0 0 6px;font:italic 800 17px/1.2 var(--font-display,inherit)}
+.ch-body>p{margin:0 0 8px}
+.ch-bsub{margin:12px 0 4px;font-weight:700;font-size:14px}
+.ch-bpresets,.ch-bgroups{margin:6px 0 10px}
+.ch-sliders{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px 14px}
+.ch-sl{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:4px 10px;padding:9px 12px;border-radius:12px;background:var(--tile-2);border:1px solid var(--line-2)}
+.ch-sl.moved{border-color:var(--pc)}
+.ch-sl label{font-weight:700;font-size:13.5px}
+.ch-sl input[type=range]{grid-column:1/-1;width:100%;margin:2px 0;accent-color:var(--pc)}
+.ch-sl input[type=range]:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.ch-sl output{grid-row:1;grid-column:2;font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
+.ch-sl-undo{all:unset;grid-row:1;grid-column:3;cursor:pointer;font-weight:700;font-size:12.5px;color:var(--cyan)}
+.ch-sl-undo:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.ch-sl-help{grid-column:1/-1;font-size:12px;line-height:1.4}
+.ch-sl-look{color:#FFE6B0}
+.ch-bcompare ul{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
+.ch-bactions{display:flex;flex-wrap:wrap;gap:8px}
+.ch-bactions .ch-more{width:auto;flex:1 1 160px}
+.ch-bcode{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.ch-bcode label{font-weight:700;font-size:13.5px}
+.ch-bcode .ch-more{width:auto;margin-top:0}
+.ch-bcode p{flex-basis:100%;margin:0}
+.ch-credit{margin:12px 0 0;font-size:12px;color:var(--muted)}
 @media (max-width:560px){.ch-part{padding:12px}.ch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ch-switch{width:100%}}
 @media (prefers-reduced-motion:reduce){.ch-card,.ch-switch input,.ch-switch input::before{transition:none}.ch-card:hover:not(:disabled){transform:none}}
 @media (forced-colors:active){.ch-card.on,.ch-back.on{outline:2px solid Highlight}.ch-card.now{outline:1px dashed Highlight}.ch-kinds button[aria-pressed="true"]{outline:2px solid Highlight}.ch-switch input{appearance:auto;-webkit-appearance:auto}.ch-switch input::before{display:none}}

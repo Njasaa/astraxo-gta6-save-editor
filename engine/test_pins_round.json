@@ -1608,7 +1608,7 @@
      "if it['kind'] in ('presets', 'outfitwear'):      # 2026-12-10 Play as an NPC: saved outfits and \"wear it now\"",
      "if it['inv'] in look_on:         # write the look records and the worn-outfit slots that look fills. Never",
      "raise SaveError('playas_look_on')        # on a character who has the look on, and never in one edit",
-     "if it['inv'] in [n for n, _ in want_playas] + [w['inv'] for w in want_looks]:    # with a look. The wardrobe's",
+     "if it['inv'] in [n for n, _ in want_playas] + [w['inv'] for w in want_looks if w['look'] is not None]:    # with a look. The wardrobe's",
      "raise SaveError('playas_with_outfits')   # clothes ('garments') and the game's outfit list ('named': only its",
      "outfit_for.add(it['inv'])        # own label slots, neon_outfits._put_named) touch none of them: allowed",
      "repair = ch.get('repair', False)         # 2026-12-11 the bank only: its money into the boxes shops spend from, also",
@@ -1643,14 +1643,17 @@
      "want_playas.append((it['inv'], it['look']))",
      "continue",
      "if it['kind'] == 'characters':           # 2026-12-11 Trial: the same place and the same rules (characters)",
-     "if ch['newValue'] != 1 or ch.get('now') != it['now'] or not isinstance(ch.get('look'), str):",
-     "raise SaveError('stale_item')    # the choice was made on a save with another look",
-     "if it['inv'] in outfit_for:",
+     "body = ch.get('shape') is not None   # 1.2.6 Body sliders: with a look, or alone (look None)",
+     "if ch['newValue'] != 1 or ch.get('now') != it['now'] or not (isinstance(ch.get('look'), str) or body and ch.get('look') is None) \\",
+     "or body and ch.get('shapeNow') != it.get('shape'):",
+     "raise SaveError('stale_item')    # the choice was made on a save with another look (or other sliders)",
+     "if it['inv'] in outfit_for and ch.get('look') is not None:",
      "raise SaveError('playas_with_outfits')",
      "if any(n == it['inv'] for n, _ in want_playas):",
      "raise SaveError('playas_unknown')",
      "want_looks.append({'inv': it['inv'], 'look': ch['look'], 'clothes': ch.get('clothes', True), 'own': ch.get('own'),",
-     "'here': ch.get('here', True), 'rest': ch.get('rest')})        # rest: own_looks.py",
+     "'here': ch.get('here', True), 'rest': ch.get('rest'),        # rest: own_looks.py",
+     "**({'shape': ch['shape']} if body else {})})",
      "secs[i_inv] = _set(secs[i_inv], _qty_span(secs[i_inv], it['inv']), it['idx'], old, nv)      # ammo, unnamed money",
      "for start, n, sw in phone_groups:    # a car Replace takes off the phone list stays when its OWN new car is left out",
      "for j, x in enumerate(sw):       # (swap[j] goes out for pick[j]; 2026-12-10: it was the last ones, the wrong car)",
@@ -2771,9 +2774,13 @@
    ],
    "plate_trial": [
     [
+     "if why not in PLATE_TRIAL_WHY:",
+     "return False",
+     "if why == 'not_parked' and (where or _where(st['invs'][0], st))[r][0] not in ('personal', 'pool'):",
      "and _plate_raw(rec['blob']) is not None)"
     ],
     [
+     "if why not in PLATE_TRIAL_WHY:              # 1.2.6: never 'not_parked' (personal, phone list, street)",
      "and _plate_raw(rec['blob']) is not None and plate_parts(_plate_entry(rec), _parts_of(rec['blob']))[1])"
     ]
    ],
@@ -2981,7 +2988,7 @@
    "_whose": "0c448d7a06c7d2b83ccbcaad3a0de920d0a021a30021f1d1f50cb96f2699a084",
    "_write_config": "ae4bec3a721e605779a724e90c5b852ec3400d20b566a50e5cb9cdd3c4720b18",
    "barber_read": "7e0a050f8218a29b8a4ffdc0033abbe343d2746436b7232b2110fa4209681495",
-   "characters_looks": "a9eb05abd3ff0080059a9b8fb56a3f8525deeed6e6f0d2dbd9b3cd623118edee",
+   "characters_looks": "0e2a093470ab9a763cf5df450149be2b99f53b2bd5bae6fd512af243c45fa740",
    "curl_run": "3ac64b0211ca1f2340ef37a0ae289c0da5491665239c1628088f6956eaef6917",
    "download_old": "e1bdea91e7f7835b1e4b416b5a46dfcd7082e7fe2a2e33a132fc7afb433f2512",
    "garlic_down_now": "33ef3c1a9a760a38d282e7428adb9d39344232f93bd2e5fe24f3c03a83bd41af",
@@ -3041,7 +3048,7 @@
    "_story_parking": "b82fbf61aabc871b4e00b2445e9e34f9714975ee8dcef8ee7d1e8a2ea27c934a",
    "explore_items": "9181d1258313617dc2223b5b6269ec7907a5cdf68ddd44b8ecd66739b96cc7d1",
    "kenton_held": "5eb9f4ac9c272a2116e1daf605e9b7fd64fb07982bb5295b0a201dd2eb70afee",
-   "npc_look_items": "277b554d90b2e7690e3a46296623203760eb6f92e857323c29f57f0403da3127",
+   "npc_look_items": "518a5fc78ad82cce215d0480d32063a9f7a923302865922c57ec0a703132c091",
    "playas_items": "eb4db4d4da2cba9cb221ae98c70f49ae028d8d8cdf9823e4a3e13fbed2c5f3b1",
    "stall_lock": "66adffadc300f9e09d3f30a83f7c68144a5f1d5b07e57157783c1ff9a58618e6",
    "stall_refuse": "4debf150c64ecdb0b41dc84bd4e24c17446d33be1c3818bbe39d9989cdd82981",
@@ -3110,7 +3117,7 @@
    "_part_names": "e6a87877d63379b40d45f3210f64104e033a12aedec5a14a63ea37709d3bc419",
    "_plain_of": "54b5020df6df2aefdfd427b14900c28e649d973e5468b97b133f922e11a1cd9c",
    "_plate_entry": "971aa325c74d5699c76b0b36da68a16243992574810cb5854161fc402d38de39",
-   "_plate_why_parts": "796e05637f67f3e459e6264bb2209b7ce5e97db513284d28767c7c48f19a5fa5",
+   "_plate_why_parts": "dadf416ac6682bd4a57202aed2dcb2e014bf9eabb4ec74cad0cfb54c74dc7094",
    "_police_data": "aa7f12a5f1650fed2d309dc742005da3302769eab0cc533ace9e06d502662d2b",
    "_preset_is": "9a92f1a87ddcdc8b7ad21c45b5274bb22e7a15f49af06d5e9928618289b077ac",
    "_row_name": "78ffa5642a9624f1ace7c1ec48c64c80b323b9793e7a34324a41217235acc9bf",
@@ -3426,7 +3433,9 @@
    ]
   ],
   "neon_vehicles.py": [
-   [],
+   [
+    "PLATE_TRIAL_WHY = ('not_parked', 'street_record', 'no_plate')"
+   ],
    [
     "import car_armour",
     "import car_editor",
@@ -3436,6 +3445,7 @@
     "NO_RIM_MODELS = frozenset(('rhino', 'swamp', 'eboost'))",
     "FEW_OWN = 8",
     "_PLATE_FULL = re.compile(r'[A-Z0-9 ]{8}')",
+    "PLATE_TRIAL_WHY = ('street_record', 'no_plate')",
     "NO_ARMOUR_CLASS = ('boat', 'bicycle', 'motorcycle', 'plane', 'helicopter')",
     "NO_ARMOUR = ('apc', 'rhino', 'mobilityscooter')",
     "AIR_GAME_WORDS = {'polmav': (0x63cbd1d8,), 'mallard': (0x05c29383,)}",

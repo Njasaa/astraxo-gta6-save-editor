@@ -48,7 +48,9 @@ THE WAY BACK
            they are, because that save may have clothes that this one does not own. After Niko Bellic the own tattoos and
            the like come from it too (his recipe takes the place of whole records).
   'start'  no copy (a save that came with a look): the face, hair and body the game starts with (Save Garage's 'own' look),
-           and the Hand piece 343c3d48, which his look does not name and Mandy's takes out. The clothes stay.
+           and the Hand piece 343c3d48, which his look does not name and Mandy's takes out. The clothes stay. 1.2.7: and one
+           build kit (layer 1e047664), the one the game writes for the save's body value (_with_build): his start look has none,
+           and every game-written save holds one.
   A copy is only used when it is whole (copy_ok): its checksum, the game's own text form, her own head and no piece of a look
   in it. A record the game filled with the look's face meanwhile gets her own face, hair and body from the copy; a pointer to
   an outfit that is empty now goes to 9d26590d; the times ($0x3d5b2169) go back only while they are still Mandy's.
@@ -56,7 +58,7 @@ THE WAY BACK
 THE NEW LOOKS (2026-12-14, Save Garage 1.61.0 by NotHGM: engine/sgx161, seven of his files copied as they are)
   His list has the story's people (one face each, with body and skin) and the people of the streets (kind 'people': face and
   hair only). All but the nudists and the sexual or rude names are here (_more): the ones his older list did not have keep his ids.
-  THE BODY SLIDERS of his program are not here, only their table (bodysliders.py): a slider set there counts as body.
+  THE BODY SLIDERS: since 1.2.6 they are here too, below.
   THE WRITER is his newer one, for the first 33 too. Players told him that the looks the older one wrote mostly did not show in
   the game: only the look records had them. The newer one also puts the face, hair and skin pieces into the outfit worn, with
   the game's drawing data for them, as the saves that work do; it leaves the character's own skin marks and hair colours, takes
@@ -85,6 +87,25 @@ CHECKED BEFORE ANYTHING IS RETURNED (apply)
   refusal writes nothing. A save whose entry is not laid out as play_as knows it, whose kits are not in the game's text
   form, or that does not say which game it is of, offers no look for that character (read: 'problem').
 
+BODY SLIDERS (Trial, editor 1.2.6; Save Garage's "Body sliders" by NotHGM, from expcodes' PR #332 there; the owner: "Make it
+better then him and more advanced! And fix every bug it have")
+  The game's body-shape table gives each body control (chest volume, weight of the belly, muscle of the biceps ...) one kit per
+  amount, on a layer of its own (bodysliders.py, 35 controls). A choice may carry 'shape': {layer: kit, or '' for no kit on that
+  layer}, with a look or alone ('look': None), or 'reset'. Only the look records with a face change, and in them only the kits
+  of the layers asked for (his body_shape, unchanged): they go in after the record's last body-shape kit, but never after the
+  first hair or beard kit of the barber (his 1.60.0 fix: a long beard vanished in the game when sliders came after it). Alone,
+  nothing else in the save changes: not the outfit worn, the pointers, the cache, the other character, the look.
+  'reset' gives every layer back what the look the character has after the edit brings (look_shape): for the own look no
+  slider kit at all, which is what every game-written save on this PC has (637 read on 2026-12-15: only the build layer
+  1e047664, which is no slider). So a reset on the own look gives the save back byte for byte. A save with parts of a look
+  ('mixed') has no body of its own to go back to: no reset there.
+  Read back: read()'s 'shape' {layer: kit} (the base record), 'shapeSame' (every record with a face holds the same),
+  'lookShape' (what the look that is on brings), 'wornShape' (slider kits in the outfit worn: three looks of working saves
+  keep some there, which the sliders do not change; the page says so).
+  What is NOT offered: a skin tone as a number (there is none in the save: the skin is a kit of the look), and wet skin. The
+  entry's RPGData has a number from 0 to 1 and two counters that Save Garage calls sweat and dirt (CL.NK.FIELDS); in the 8 test
+  saves they go from 0 to 0.93, so they change while one plays, and nothing shows what a written value would do in the game.
+
 Errors are play_as.PlayAsError with its codes ('layout' | 'unknown' | 'verify_failed'): money.patch and the page already know
 them, and the rules with saved outfits (playas_with_outfits, playas_look_on) are the same for every look.
 """
@@ -96,8 +117,15 @@ import threading
 import money
 import play_as as PA
 from play_as import PlayAsError
-from sgx import charlooksdata as CD, featurelib as fl, guns, items, jsonedit as je
+from sgx import charlooksdata as CD, featurelib as fl, guns, items, jsonedit as je, levels as LV
 from sgx161 import barber as BB, bodysliders, charlooks as CL
+import barber_more
+import barber_shop
+
+# join-127 review: the barber's beards as the game wears them (barber_shop.py) belong to Save Garage's Barber and look code
+# from the start, not only once the Hair page was opened: else a look put on or taken back in a fresh session does not know
+# the further pieces of a several-piece beard as beards and leaves them (two beards). extend() runs once (thread-safe).
+barber_shop.extend(BB, CL, barber_more)
 
 # His table of the body sliders (a file of his next to charlooks.py; here a module, so that every build has it): which kits are
 # a body shape. A slider somebody set with Save Garage goes out with the rest of the body then, as in his own program.
@@ -106,6 +134,11 @@ CL.SHAPE_LAYER.update(bodysliders.DATA['layers'])
 CL.SLIDER_KITS.update({k: s['id'] for s in CL.SLIDERS for _, k in s['opts']})
 for _k in CL.SHAPE_LAYER:
     CL.ROLES.setdefault(_k, 'shape')
+# 1.2.6: his charlooks.py makes SLIDER_LAYERS when it is loaded, from a table that is not there yet in this build (bodysliders.json
+# is our module bodysliders.py): it stayed empty, and his 1.60.0 beard fix (body_shape: a slider kit an older version put after
+# the hair and beard moves ahead of them) never ran. Made again here from the table (module text, BODY SLIDERS).
+CL.SLIDER_LAYERS = frozenset(s['id'] for s in CL.SLIDERS)
+LAYERS = tuple(s['id'] for s in CL.SLIDERS)                  # the table's order
 
 SEC = PA.SEC                                                 # PlayerAppearance
 WHO, NAME = PA.WHO, ('Lucia', 'Jason')                       # inv 0 = Lucia, 1 = Jason
@@ -236,6 +269,25 @@ def _marks(inv, every=False):
 _MARKS = (_marks(0), _marks(1))
 _LOOK_KITS = (_marks(0, True), _marks(1, True))
 
+# 1.2.7 VICKI'S OWN BODY (Trial; Save Garage 1.63.1 by NotHGM, commit 85e840ed, LOOK_BODY_EXTRA and VICKI_BODY_ROLES, his note:
+# "experimental", not A/B tested on a console). Players saw Vicki with "the previous, fuller body": her look took Lucia's build kit
+# out (layer 1e047664) and wrote none. The confirmed full-body Vicki save he has holds three more body kits in Lucia's base record:
+# the build kit 4f23a9d1 and the shape kits dd500b66, 1da907af. On this PC 4 of the 5 Mandy saves of the owner's PS5 tests hold the very
+# same three in the base record (and in every other record with her face). The fifth (session 20261211-105543, SARC0005) holds the two
+# shape kits there but the build e3213548, the game's own build for that save's body value 4 (4f23a9d1 is still in its other three
+# records): so the game may write the build from the body value again, and Vicki's 4f23a9d1 may not stay. To check on the owner's
+# PS5 test of Vicki (Trial). They go into Vicki's body group here; the two shape kits get the role 'shape' (body group), so a
+# second Vicki changes nothing and any look's body takes them out again. Added AFTER _MARKS and _LOOK_KITS on purpose: 4f23a9d1 is
+# also the game's own build for a fitness value of 12 (47 own-look saves here), so it must never count as a sign of a look. The way
+# back is as before: _as_own takes all three out where dd500b66 or 1da907af is (_MANDY_LEFT), the kept copy brings the own build back,
+# and without a copy the build of the save's body value goes in (_with_build).
+_VICKI_BODY = ('4f23a9d1', 'dd500b66', '1da907af')
+for _k in _VICKI_BODY[1:]:
+    CL.ROLES.setdefault(_k, 'shape')
+_p = CL.PRESETS[('lucia', 'vicki')]
+_p['body'] = list(_p['body']) + [[_k, CL.BASE] for _k in _VICKI_BODY if _k not in {x for x, _ in _p['body']}]
+del _p
+
 
 # Pieces of the looks of 2026-12-14 that saves with the own look have too, in some outfit (609 of Lucia's and 633 of Jason's,
 # every save of the development machine): the story's costumes, brows, skin, a T-shirt. They are no sign of a look.
@@ -265,10 +317,212 @@ def look_kits(inv, now=None):
 SEEN = ('ps5', 'saves', 'players', 'one', 'part', '')        # what is known of a look, the best first
 
 
+# ---- BODY SLIDERS (module text) ----
+
+def look_shape(inv, look):
+    """{layer: kit} of the slider kits the look puts into the records with a face ({} for the own look: no game-written save
+    has one). Only kits at the base state, one per layer: a look with two on one layer, or another state, has None here."""
+    if look == 'own':
+        return {}
+    p = _preset(inv, look)
+    got = [(x, st) for g in CL.GROUPS for x, st in p[g] if x in CL.SHAPE_LAYER and CL.SHAPE_LAYER[x] in CL.SLIDER_LAYERS]
+    out = {CL.SHAPE_LAYER[x]: x for x, _ in got}
+    return out if len(out) == len(got) and all(st == CL.BASE for _, st in got) else None
+
+
+def look_shape_read(inv, look):
+    """1.2.7 (Body Editor): ({layer: kit} that read() says after the look, {layer: [kits]} of the layers where the look puts two or
+    more kits). For the 15 looks with two kits on one control look_shape is None, and the page showed every slider "not set" while 7
+    to 27 controls were written (radar body report, item 1; Save Garage #506). read() takes the last kit of a layer in the record:
+    the writer puts the look's kits in its own order, so that is the last one of the look's list (test_body_editor.py checks it on
+    real saves for every one of them)."""
+    if look == 'own':
+        return {}, {}
+    p, read, twice = _preset(inv, look), {}, {}
+    for g in CL.GROUPS:
+        for x, _ in p[g]:
+            if x in CL.SLIDER_KITS:
+                layer = CL.SLIDER_KITS[x]
+                twice.setdefault(layer, []).append(x)
+                read[layer] = x
+    return read, {k: v for k, v in twice.items() if len(v) > 1}
+
+
+def sliders():
+    """The table for the page: [{'id' (the layer), 'name' (his, English: the page says it in every language), 'opts' [[amount,
+    kit]]}], in the table's order."""
+    return [{'id': s['id'], 'name': s['name'], 'opts': [[a, k] for a, k in s['opts']]} for s in CL.SLIDERS]
+
+
+# Body presets: only bodies a working save, the owner or players have seen in the game (a look's 'seen'), never made up
+_PRESET_SEEN = ('ps5', 'saves', 'players', 'one', 'part')
+
+
+def body_presets():
+    """[{'id' (the look's), 'inv', 'name', 'seen', 'shape' {layer: kit}, 'tried', 'kind', and 'sameAs' (the id of an earlier
+    preset of the same character with exactly this body) where there is one}]: the slider values of the game's own bodies, to put on
+    a character's own body (or another look's) in one go. Every value is one a look of the game has; nothing is made up.
+    1.2.7 (Body Editor): every look with one slider kit per control (about 130; the 15 with two kits on one control are no preset:
+    sliders write one kit per control, so their body cannot be given). The ones known to show in the game come first, as before
+    (the first 9); 'tried' False: game data, never tried in the game."""
+    out, bodies = [], {}
+    for inv, i, _, name, seen in sorted(_TABLE, key=lambda x: SEEN.index(x[4])):
+        sh = look_shape(inv, i)
+        if sh:
+            p = {'id': i, 'inv': inv, 'name': name, 'seen': seen, 'shape': sh, 'tried': seen in _PRESET_SEEN,
+                 'kind': 'people' if _preset(inv, i).get('kind') == 'people' else 'story'}
+            key = (inv, tuple(sorted(sh.items())))
+            if key in bodies:
+                p['sameAs'] = bodies[key]
+            bodies.setdefault(key, i)
+            out.append(p)
+    return out
+
+
+def _shape_of(kits):
+    return {CL.SLIDER_KITS[k]: k for k, _ in kits if k in CL.SLIDER_KITS}
+
+
+# 1.2.7 (Body Editor) THE BUILD: the layer 1e047664 of the table is no slider. Every game-written own-look save holds one kit of it, and
+# that kit follows the game's fitness value (Save Garage's physique value $0x98a91935 = 4 x strength level + weight level): read on the
+# 385 different saves of this PC on 2026-12-16 (radar body report, section 3; 1 to 220 saves per kit, a few edited saves aside).
+# {kit: (lowest value, highest value)}. Read only, to say it on the page; the sliders never write this layer (CL._sliders refuses it).
+BUILD_LAYER = '1e047664'
+BUILD = {'9d40f390': (0, 0), '0493f95d': (1, 1), '22a15897': (2, 2), 'e3213548': (4, 4), '595dfcfc': (8, 8), '4f23a9d1': (12, 12),
+         '7a9cf563': (13, 14), '60b2aa8f': (16, 16), '4eec8703': (16, 16),                                         # Lucia's
+         '3d95302f': (0, 0), 'be8672b5': (1, 1), 'ac77002e': (2, 2), '154286cd': (4, 4), '8595c4c1': (8, 8), '01b58f25': (12, 12),
+         'd6304f1e': (14, 14)}                                                                                        # Jason's
+
+
+BUILD_OF = tuple(tuple(list(BUILD)[a:z]) for a, z in ((0, 9), (9, len(BUILD))))         # Lucia's kits, Jason's kits, in the table's order
+
+
+def fitness(b, inv):
+    """The character's body value in the save: $0x98a91935 of ScriptCharacterPhysique (sgx/levels.py: 4 x strength + weight), or
+    None where the save has none that can be read."""
+    try:
+        return LV._token(fl.Save(b).text(LV.SEC), WHO[inv], LV.PROGRESS)[1]
+    except (fl.FeatureError, fl.money.SaveError, money.SaveError, KeyError, ValueError, IndexError, TypeError, AttributeError):
+        return None
+
+
+def build_for(inv, value, had=None):
+    """The build kit the game writes for that body value (the table above, read on 385 saves), or None for a value no save here
+    shows. Lucia's value 16 has two kits (60b2aa8f in 25 saves, 4eec8703 in 6; why is not known): `had` where it is one of them,
+    else the first."""
+    got = [k for k in BUILD_OF[inv] if value is not None and BUILD[k][0] <= value <= BUILD[k][1]]
+    return had if had in got else got[0] if got else None
+
+
+def _build_of(kits, value=None, inv=None):
+    """1.2.7 the row's 'build': {'kit' (the record's build kit), 'kitValue', 'top' (the body values that kit stands for; None for a kit
+    not in BUILD), 'value' (the save's own body value, fitness(); where it cannot be read, the kit's), 'match' (the kit is the one the
+    game writes for that value; None where that is not known)}; None without a kit and without a value. A look can bring a build kit
+    of its own (Mandy's and Vicki's 4f23a9d1): then 'value' is still the save's, not the look's."""
+    got = [k for k, _ in kits if CL.SHAPE_LAYER.get(k) == BUILD_LAYER]
+    if not got and value is None:
+        return None
+    kit = got[-1] if got else None
+    lo, hi = BUILD.get(kit, (None, None))
+    want = build_for(inv, value, kit) if inv is not None else None
+    return {'kit': kit, 'kitValue': lo, 'top': hi, 'value': value if value is not None else lo,
+            'match': None if want is None or kit is None else kit == want}
+
+
+def _with_build(inv, old, new, value):
+    """1.2.7 THE WAY BACK without a copy ('start'): the record `new` after the start look, with one build kit again. The start look
+    (Save Garage's 'own') has none, so the build went out with the look's body, and no game-written save is without one (radar body
+    report, section 3). The kit is the one the game writes for the save's body value (build_for); for a value with no known kit,
+    the one the record had (old), if it is one of this character's. It goes where the old one was: after the nearest kit before it
+    that is still there; a record that had none gets it after its last body kit."""
+    if any(CL.SHAPE_LAYER.get(k) == BUILD_LAYER for k, _ in new):
+        return new
+    at = [n for n, (k, _) in enumerate(old) if CL.SHAPE_LAYER.get(k) == BUILD_LAYER]
+    had = old[at[-1]][0] if at else None
+    kit = build_for(inv, value, had) or (had if had in BUILD_OF[inv] else None)
+    if kit is None:
+        return new
+    if at:
+        prev = next((x for x in reversed(old[:at[-1]]) if x in new), None)
+        pos = new.index(prev) + 1 if prev else 0
+    else:
+        body = [n for n, (k, _) in enumerate(new) if CL.group_of(WHO[inv], k) == 'body']
+        pos = body[-1] + 1 if body else len(new)
+    return new[:pos] + [(kit, CL.BASE)] + new[pos:]
+
+
+def kept_shape(c, inv):
+    """1.2.7: the body sliders {layer: kit} that "Back" brings with the kept copy c (own()): those of its base record, which always
+    holds the own head (copy_ok) and is what both ways back use (_restore, _mine). {} for None or a copy that is not whole."""
+    if not c or not copy_ok(c, inv):
+        return {}
+    return _shape_of(_kits({PA.K_KITS: json.loads(c['records']['%08x' % PA.BASE])}))
+
+
+def _shape_read(s):
+    """(shape of the base record, or of the first record with a face; every record with a face holds the same; the slider kits
+    of the outfit worn)"""
+    faces = [k for k in dict.fromkeys((PA.BASE, *s['faces'])) if k in s['faces']]
+    shapes = [_shape_of(s['kits'][k]) for k in faces]
+    return (shapes[0] if shapes else {}), all(x == shapes[0] for x in shapes), _shape_of(s['kits'].get(PA.MAIN, []))
+
+
+def _pick(inv, look, shape):
+    """The layers to write, {layer: kit or ''}, for a checked 'shape' and the look the character has after the edit."""
+    if shape == 'reset':
+        mine = look_shape(inv, look)
+        if mine is None:
+            raise PlayAsError('unknown')
+        return {x: mine.get(x, '') for x in LAYERS}
+    return shape
+
+
+def _shape(t, inv, pick):
+    """The section t with the pick in every look record with a face (his body_shape). 1.2.7 (Body Editor): in a record only the layers
+    that do not hold the asked kit already are written; the others keep their place (before, every layer asked for went out and in
+    again after the body: a "Reset body" with a look, or the whole body sent again by the page, moved kits that were right). A record
+    with a slider kit after the hair or beard (an older version's write, or a look with its body after the hair: Mandy's block, Bones)
+    still gets the whole pick, so that kit moves ahead (his 1.60.0 fix)."""
+    s = _state(t, inv)
+    todo = []
+    for k in s['faces']:
+        kits = s['kits'][k]
+        late = any(CL.SHAPE_LAYER.get(x) in CL.SLIDER_LAYERS for x, _ in kits[_groom_at(WHO[inv], kits):])
+        p = pick if late else {x: v for x, v in pick.items() if [y for y in kits if CL.SHAPE_LAYER.get(y[0]) == x] != ([(v, CL.BASE)] if v else [])}
+        new = CL.body_shape(WHO[inv], kits, p)
+        if new != kits:
+            todo.append(_set(s, k, new))
+    return _write(t, s['li'], todo) if todo else t
+
+
+def _groom_at(who, kits):
+    return next((n for n, (k, _) in enumerate(kits) if CL._bkind(who, k) in CL.GROOM_FIRST), len(kits))
+
+
+def _shape_ok(who, old, new, pick):
+    """A record after the sliders, checked on its own (not with body_shape): the kits of the other layers are all there, in the same
+    order but for slider kits that move ahead of the hair; each layer asked for holds exactly the kit asked for; no slider kit after
+    the first hair or beard kit of the barber; the hair and beard kits as they were, in their order."""
+    def other(kits):
+        return [x for x in kits if CL.SHAPE_LAYER.get(x[0]) not in pick]
+    a, z = other(old), other(new)
+    plain = lambda ks: [x for x in ks if CL.SHAPE_LAYER.get(x[0]) not in CL.SLIDER_LAYERS]      # noqa: E731
+    if sorted(a) != sorted(z) or plain(a) != plain(z):
+        return False
+    for layer, kit in pick.items():
+        if [x for x in new if CL.SHAPE_LAYER.get(x[0]) == layer] != ([(kit, CL.BASE)] if kit else []):
+            return False
+    if any(CL.SHAPE_LAYER.get(k) in CL.SLIDER_LAYERS for k, _ in new[_groom_at(who, new):]):
+        return False
+    return [x for x in old if CL._bkind(who, x[0])] == [x for x in new if CL._bkind(who, x[0])]
+
+
 def looks():
     """Every look: [{'id', 'inv' (0 on Lucia, 1 on Jason), 'name', 'seen' (one of SEEN), 'clothes' (it can bring clothes),
     'body' (False: face and hair only), 'kind' ('story' | 'people'), and where it is so 'try': True (its clothes are not known
-    to show), 'whole': True (the clothes always come with it), 'aka' (another name to find it by)}], the best known first."""
+    to show), 'whole': True (the clothes always come with it), 'aka' (another name to find it by), 'shape' (look_shape, where it
+    has some), 'noShape' with 'shapeRead' and 'shapeTwice' (1.2.7, look_shape_read) where it has two kits on one control}], the
+    best known first."""
     out = []
     for inv, i, sg, name, seen in sorted(_TABLE, key=lambda x: SEEN.index(x[4])):        # (the order of the table within one)
         p, clothes = _preset(inv, i), bool(_worn_too(inv, i))
@@ -278,7 +532,13 @@ def looks():
             lk['try'] = True
         if p.get('whole'):
             lk['whole'] = True
-        aka = CL.LOOK_NOTES.get((WHO[inv], sg), {}).get('aka')
+        sh = look_shape(inv, i)
+        if sh:
+            lk['shape'] = sh                                 # 1.2.6: the body sliders the look brings (look_shape)
+        elif sh is None:
+            lk['noShape'] = True                             # ... two kits on one layer: no reset to its body (look_shape)
+            lk['shapeRead'], lk['shapeTwice'] = look_shape_read(inv, i)     # 1.2.7: what the save shows after it, and where two are
+        aka =CL.LOOK_NOTES.get((WHO[inv], sg), {}).get('aka')
         out.append(dict(lk, aka=aka) if aka else lk)
     return out
 
@@ -368,7 +628,9 @@ def read(b):
     | 'layout'), 'game' (game() or None), 'own' (mark() of the own look that is on, else None), 'again' (another look is on,
     and putting the same one on once more would change something: an older version wrote it, or the game changed it since)}]
     for Lucia and Jason. A character with a problem can take no look in this save. [] when the save has no readable
-    PlayerAppearance at all."""
+    PlayerAppearance at all. 1.2.6, the body sliders (module text, BODY SLIDERS): 'shape', 'shapeSame', 'wornShape', 'lookShape'
+    (None for 'mixed', or a look whose slider kits are not one per layer); 1.2.7 'build' (_build_of: the build kit of the base record,
+    no slider, and the save's own body value beside it)."""
     try:
         t = _section(b)
     except money.SaveError:
@@ -380,10 +642,15 @@ def read(b):
             if not g:
                 raise PlayAsError('layout')                  # its own look could not be told from another game's: no look
             s = _state(t, inv)
+            shape, same, worn = _shape_read(s)
             out.append({'inv': inv, 'who': who, 'now': s['now'], 'clothes': s['clothes'], 'problem': None, 'game': g,
-                        'own': mark(_look(s)) if s['now'] == 'own' else None, 'again': _again(b, inv, s)})
+                        'own': mark(_look(s)) if s['now'] == 'own' else None, 'again': _again(b, inv, s),
+                        'shape': shape, 'shapeSame': same, 'wornShape': worn,
+                        'lookShape': None if s['now'] == 'mixed' else look_shape(inv, s['now']),
+                        'build': _build_of(s['kits'][PA.BASE], fitness(b, inv), inv)})
         except PlayAsError:
-            out.append({'inv': inv, 'who': who, 'now': None, 'clothes': False, 'problem': 'layout', 'game': g, 'own': None, 'again': False})
+            out.append({'inv': inv, 'who': who, 'now': None, 'clothes': False, 'problem': 'layout', 'game': g, 'own': None, 'again': False,
+                        'shape': {}, 'shapeSame': True, 'wornShape': {}, 'lookShape': None, 'build': None})
     return out
 
 
@@ -401,8 +668,19 @@ def _again(b, inv, s):
     with _AGAIN_LOCK:
         got = _AGAIN.get(key)
     if got is None:
+        # 1.2.6: body sliders set on the look are no fault: the look is checked with its own body sliders back (as "Reset body"
+        # puts them), and slider kits count in any order (_sorted). The look's writer does not keep the order of a record that has
+        # other slider kits, so it is never run on one here.
+        mine, cur = look_shape(inv, s['now']), _shape_read(s)[0]
+        if mine is None and _slid(inv, s):
+            return False                                     # two kits of the look on one layer, and other sliders: not to be told
+        if mine is not None and any(cur.get(x, '') != mine.get(x, '') for x in LAYERS) and _shape_read(s)[1]:
+            b = _file(b, _shape(_section(b), inv, {x: mine.get(x, '') for x in LAYERS}))
         try:
-            got = bool(_edit(b, _wants(b, [{'inv': inv, 'look': s['now'], 'clothes': s['clothes']}]))[1])
+            txt, log, _ = _edit(b, _wants(b, [{'inv': inv, 'look': s['now'], 'clothes': s['clothes']}]))
+            drop = mine is None                              # 1.2.7: two kits of the look on one layer, some taken out by sliders:
+            got = bool(log) and (any(k != SEC and v != _text_of(b, k) for k, v in txt.items())       # the look is the rest
+                                 or _sorted(txt[SEC], inv, drop) != _sorted(_section(b), inv, drop))
         except PlayAsError:
             got = False
         with _AGAIN_LOCK:
@@ -410,6 +688,32 @@ def _again(b, inv, s):
                 del _AGAIN[next(iter(_AGAIN))]
             _AGAIN[key] = got
     return got
+
+
+def _slid(inv, s):
+    """Slider kits in the records with a face that the look that is on does not bring."""
+    p = _preset(inv, s['now'])
+    theirs = {x for g in CL.GROUPS for x, _ in p[g]}
+    return any(x in CL.SLIDER_KITS and x not in theirs for k in s['faces'] for x, _ in s['kits'][k])
+
+
+def _sorted(t, inv, drop=False):
+    """The character's entry with the slider kits of each look record in one order: where a look's body sliders sit among its
+    body kits does not make it another look (a reset on a look puts them together, after the body). 1.2.7: and the other kits of
+    the body group (hands, feet, build, skin ...) after the rest, in their own order: some looks (Bones, Bush, Shane and about 25
+    more) have their body after the hair; sliders put on them go ahead of the hair (his 1.60.0 rule), and the look's writer then
+    puts the whole body group where its first kit is. That is the same look; before, read() said "again" and apply() refused
+    the look with sliders (verify_failed). drop: without any slider kit (a look with two kits on one layer: _again)."""
+    who = WHO[inv]
+    ent = json.loads(je.get(t, PA._PATH + [_state(t, inv)['li']]))
+    for r in ent[PA.K_RECS]:
+        if isinstance(r, dict) and isinstance(r.get(PA.K_KITS), list):
+            kits = r[PA.K_KITS]
+            slid = lambda k: k[PA.K_KIT]['$data'][2:] in CL.SLIDER_KITS     # noqa: E731
+            body = lambda k: not slid(k) and CL.group_of(who, k[PA.K_KIT]['$data'][2:]) == 'body'      # noqa: E731
+            r[PA.K_KITS] = [k for k in kits if not slid(k) and not body(k)] + [k for k in kits if body(k)] \
+                + ([] if drop else sorted((k for k in kits if slid(k)), key=lambda k: json.dumps(k, sort_keys=True)))
+    return ent
 
 
 def _has(kits, ids):
@@ -715,9 +1019,11 @@ def _start(b, t, inv, c=None, more=None):
     niko, recs = _part_of_him(inv, was), (more or {}).get('records')
     if niko and recs:
         t = _before_him(t, inv, was, recs)
+    ref = _state(t, inv)['kits'] if not c else {}           # 1.2.7: the records before the start look (after Niko, the kept ones)
     t = _charlooks(b, t, inv, 'own')                         # it also puts the outfit worn and the cache right after a look
     s, mine = _state(t, inv), _mine(c, inv) if c else CL.PRESETS[(WHO[inv], 'own')]
     whole = c and niko and not recs
+    value = fitness(b, inv) if not c else None               # 1.2.7: the start look has no build kit (_with_build)
     todo = []
     for k in dict.fromkeys(FIVE + tuple(s['faces'])):
         kits = s['kits'][k]
@@ -727,6 +1033,8 @@ def _start(b, t, inv, c=None, more=None):
             new = _from_copy(inv, c, k, kits, k in (PA._hash(s['ent'][PA.K_ACTIVE]), PA._hash(s['ent'][PA.K_PREF])))
         else:
             new = _as_own(inv, kits, mine)
+            if not c:
+                new = _with_build(inv, ref.get(k, kits), new, value)
         if new != kits:
             todo.append(_set(s, k, new))
     return _write(t, s['li'], todo + _values(t, inv, was['now'], more or {}))
@@ -805,8 +1113,11 @@ def _kept(w):
 
 def _side(b, txt, w, was):
     """The other sections (module text, WHAT ELSE IN THE SAVE) after the look of one character went into txt[SEC]: into txt.
-    was: what the save had on before. -> whether a kept hairstyle row could not go back."""
+    was: what the save had on before. -> whether a kept hairstyle row could not go back: False, True, or 'other' (1.2.7: another
+    bought hairstyle row holds its place and stays)."""
     inv, look, who = w['inv'], w['look'], WHO[w['inv']]
+    if look is None:                                         # the body sliders alone: PlayerAppearance only
+        return False
     kept, lost = _kept(w), False
 
     def text(sec):
@@ -828,7 +1139,12 @@ def _side(b, txt, w, was):
         s = _state(txt[SEC], inv)                            # this save's own row: as it was, also beside other hair (3 of 635 real
         if w['here'] or 'row' in w['rest'] or CL.wears_row(who, {k: s['kits'][k] for k in s['faces']}, kept['row']['item']):     # saves are so)
             new = _put_row(txt[INV], who, kept['row'])
-            lost = new == txt[INV] and not _style(new, who)
+            # 1.2.7: also said when the row stayed out because a hairstyle bought while the look was on holds its place: the
+            # records get the own hair, but the bought style may show over it in the game (Save Garage's hairfix). That row is
+            # the user's purchase, so it is not taken out here; the page says so ('lost').
+            now_row = _style(new, who)
+            if new == txt[INV] and (not now_row or now_row.get('item') != kept['row'].get('item')):
+                lost = 'other' if now_row else True
             txt[INV] = new
     nk = CL.recipe_of(_preset(inv, look)) if look != 'own' else None
     old = CL.recipe_of(_preset(inv, was)) if was not in ('own', 'mixed', look) else None
@@ -857,8 +1173,26 @@ def _one(b, t, w):
     inv, look, copy = w['inv'], w['look'], w['own']
     mine = copy if w['here'] else None                       # this save's own copy: only that one brings everything back
     s = _state(t, inv)
-    off = ((lambda: _restore(t, inv, s, mine)) if mine else (lambda: _start(b, t, inv, copy, _kept(w))))
     line = {'what': 'characters', 'who': WHO[inv], 'look': look, 'was': s['now'], 'trial': True}
+    if w.get('shape') is not None:                           # 1.2.6 BODY SLIDERS: the look first (or none), then the sliders on it
+        shape, w['shape'] = w['shape'], None
+        if look is not None and look == s['now'] and look != 'own' and s['clothes'] == _dressed(inv, look, w['clothes']) \
+                and not _again(_file(b, t), inv, s):
+            look = None                                      # that very look is on as it should be: only the sliders (the look's writer
+        try:                                                 # would put the record's kits in another order around other sliders)
+            new, got = _one(b, t, w) if look is not None else (t, None)
+        finally:
+            w['shape'] = shape
+        now = _state(new, inv)
+        if now['now'] == 'mixed' and w['shape'] == 'reset':
+            raise PlayAsError('unknown')                     # parts of a look: no body of its own to go back to
+        pick = _pick(inv, now['now'], w['shape'])
+        out = _shape(new, inv, pick)
+        if got is None and out == t:
+            return t, None
+        base = got or dict(line, look=None, name=NAME[inv], clothes=now['clothes'])
+        return out, dict(base, body=sum(1 for v in pick.values() if v), sliders=len(pick), reset=w['shape'] == 'reset')
+    off = ((lambda: _restore(t, inv, s, mine)) if mine else (lambda: _start(b, t, inv, copy, _kept(w))))
     if look == 'own':
         if s['now'] == 'own' and (not mine or mark(mine) == mark(_look(s))):
             return t, None                                   # it is on already
@@ -887,8 +1221,11 @@ def _edit(b, todo):
         w, had = dict(w), dict(txt)
         was = before[w['inv']] = _state(txt[SEC], w['inv'])['now']
         txt[SEC], line = _one(b, txt[SEC], w)
-        if line and _side(b, txt, w, was):
+        lost = _side(b, txt, w, was) if line else False
+        if lost:
             line['lost'] = 'hairstyle'
+            if lost == 'other':
+                line['stays'] = 'hairstyle'                  # 1.2.7: a hairstyle bought while the look was on is still there
         if line and any((had[k] if k in had else _text_of(b, k)) != v for k, v in txt.items()):
             log.append(line)
     return txt, log, before
@@ -902,8 +1239,16 @@ def _wants(b, wants):
         if not isinstance(w, dict) or w.get('inv') not in (0, 1) or type(w['inv']) is not int \
                 or any(type(w.get(k, True)) is not bool for k in ('clothes', 'here')) or w.get('rest') and not rest_ok(w['rest'], w['inv']):
             raise PlayAsError('unknown')
-        look = w.get('look')
-        if not isinstance(look, str) or look != 'own' and (w['inv'], look) not in _SG or any(x['inv'] == w['inv'] for x in out):
+        look, shape = w.get('look'), w.get('shape')
+        if shape is not None:                                # 1.2.6 BODY SLIDERS: his own check of a pick (_sliders), or 'reset'
+            try:
+                shape = shape if shape == 'reset' else CL._sliders(WHO[w['inv']], shape)
+            except fl.FeatureError:
+                raise PlayAsError('unknown')
+            if not isinstance(shape, (dict, str)) or isinstance(shape, dict) and not all(type(k) is str and type(v) is str for k, v in shape.items()):
+                raise PlayAsError('unknown')
+        if look is None and shape is None or look is not None and not isinstance(look, str) \
+                or isinstance(look, str) and look != 'own' and (w['inv'], look) not in _SG or any(x['inv'] == w['inv'] for x in out):
             raise PlayAsError('unknown')
         g, copy = game(b, w['inv']), w.get('own')
         if not g:
@@ -911,7 +1256,7 @@ def _wants(b, wants):
         if not copy_ok(copy, w['inv']) or copy['game'] != g:
             copy = None
         out.append({'inv': w['inv'], 'look': look, 'clothes': w.get('clothes', True), 'own': copy, 'here': w.get('here', True),
-                    'rest': w.get('rest') or {}})
+                    'rest': w.get('rest') or {}, 'shape': shape})
     return out
 
 
@@ -928,7 +1273,7 @@ def _rest(x, y, may=()):
 
 
 def _niko(inv, *looks_):
-    return any(x not in ('own', 'mixed') and CL.recipe_of(_preset(inv, x)) for x in looks_)
+    return any(x not in ('own', 'mixed', None) and CL.recipe_of(_preset(inv, x)) for x in looks_)
 
 
 def _main_rows(invs, inv):
@@ -942,7 +1287,7 @@ def _check_side(old, new, sec, wants, before):
     """The other sections: only a hairstyle row gone (or back, with the own look), only the director rows of Niko Bellic's look.
     What the code that wrote them checks itself (every column, every number of the list) is not done again here."""
     if sec == DIRECTOR:
-        return any(_niko(w['inv'], w['look'], before[w['inv']]) for w in wants)
+        return any(w['look'] is not None and _niko(w['inv'], w['look'], before[w['inv']]) for w in wants)
     if sec != INV:
         return False
     a, z = guns._inventories(old)[1], guns._inventories(new)[1]
@@ -951,7 +1296,7 @@ def _check_side(old, new, sec, wants, before):
         return False
     for w in wants:
         (r0, n0), (r1, n1) = _main_rows(a, w['inv']), _main_rows(z, w['inv'])
-        if r0 != r1 or not (n1 <= n0 if w['look'] != 'own' else n1 == n0 or (n0, n1) == (0, 1)):
+        if r0 != r1 or not (n1 == n0 if w['look'] is None else n1 <= n0 if w['look'] != 'own' else n1 == n0 or (n0, n1) == (0, 1)):
             return False
     return True
 
@@ -970,9 +1315,25 @@ def _check(b, out, wants, before):
     mine = {}
     for w in wants:
         was, s = _state(old, w['inv']), _state(new, w['inv'])
+        if w['look'] is None:                                # 1.2.6 the body sliders alone: the look and its clothes as they were,
+            pick = _pick(w['inv'], s['now'], w['shape'])     # and only the records with a face, each checked on its own
+            if (s['now'], s['clothes'], s['faces'], was['li'], was['recs']) != (was['now'], was['clothes'], was['faces'], s['li'], s['recs']) \
+                    or not all(_shape_ok(WHO[w['inv']], was['kits'][k], s['kits'][k], pick) for k in s['faces']):
+                raise PlayAsError('verify_failed')
+            free = {was['recs'][k] for k in was['faces']}
+            for n, (r, q) in enumerate(zip(was['ent'][PA.K_RECS], s['ent'][PA.K_RECS])):
+                if {k: v for k, v in r.items() if k != PA.K_KITS or n not in free} != {k: v for k, v in q.items() if k != PA.K_KITS or n not in free}:
+                    raise PlayAsError('verify_failed')
+            mine[was['li']] = (PA.K_RECS,)                   # not the outfit worn's pointers, the cache or the times
+            continue
         dressed = w['look'] != 'own' and _dressed(w['inv'], w['look'], w['clothes'])
         if s['now'] != w['look'] or dressed and not s['clothes'] or (was['li'], was['recs']) != (s['li'], s['recs']):
             raise PlayAsError('verify_failed')               # it must read as asked
+        if w.get('shape') is not None:                       # 1.2.6: the sliders asked for, in every record with a face
+            pick = _pick(w['inv'], s['now'], w['shape'])
+            if any(_shape_of(s['kits'][k]).get(x, '') != v for k in s['faces'] for x, v in pick.items()) \
+                    or any(CL.SHAPE_LAYER.get(x) in CL.SLIDER_LAYERS for k in s['faces'] for x, _ in s['kits'][k][_groom_at(WHO[w['inv']], s['kits'][k]):]):
+                raise PlayAsError('verify_failed')
         # the look records are in the game's compact text in both (_state), so equal values are equal bytes there
         free = {was['recs'][k] for k in {*FIVE, *was['faces'], *s['faces']}}
         for n, (r, q) in enumerate(zip(was['ent'][PA.K_RECS], s['ent'][PA.K_RECS])):
@@ -993,11 +1354,14 @@ def apply(b, wants):
     """b, [{'inv' (0 Lucia, 1 Jason), 'look' (a look's id, or 'own': the own look back), 'clothes' (with the look's clothes;
     default True), 'own' (the kept copy, own(), or None), 'here' (it is this save slot's own copy; default True. False: of
     another slot, then only its face, hair and body are used), 'rest' (what own_looks.py kept of the other parts of this very
-    save, where it has no own copy: rest())}] -> (new bytes, log). One choice per character. A choice that
+    save, where it has no own copy: rest()), 'shape' (1.2.6, module text BODY SLIDERS: {layer: kit or ''} or 'reset', with the
+    look or with 'look': None for the sliders alone)}] -> (new bytes, log). One choice per character. A choice that
     is in the save already changes nothing and has no log line; with no line at all the save comes back as it is. A copy that
     is not whole, or of another game, counts as none.
     A log line: {'what': 'characters', 'who', 'look', 'name', 'was', 'clothes', 'trial', and for the own look 'back':
-    'copy' | 'part' | 'start' (module text, THE WAY BACK), and 'lost': 'hairstyle' when the kept row could not go back}."""
+    'copy' | 'part' | 'start' (module text, THE WAY BACK), and 'lost': 'hairstyle' when the kept row could not go back (1.2.7: with
+    'stays': 'hairstyle' when that is because a hairstyle bought while the look was on holds its place); with
+    sliders 'body' (how many layers get a kit), 'sliders' (how many were asked for), 'reset'; 'look' None: the sliders alone}."""
     todo = _wants(b, wants)
     txt, log, before = _edit(b, todo)
     if not log:

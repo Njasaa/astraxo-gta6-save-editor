@@ -49,24 +49,29 @@ check(e is not None and e.code == 'bad_request', 'hair for the library editor’
 e = refused(lambda: app.barber_read('no such slot'))
 check(e is not None and e.code == 'bad_slot', '/api/barber for a slot that is not there: bad_slot', e and e.code)
 src = open(os.path.join(HERE, 'app.py'), encoding='utf-8').read()
-check("path == '/api/barber'" in src and src.count("bb = body.get('barber') or None") == 1 and 'job_patch(slot, changes, oe, pk, cp, tr, tt, bb)' in src
-      and 'job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb)' in src, 'H: /api/barber is there and both /api/patch routes hand the hair on')
+check("path == '/api/barber'" in src and src.count("bb = body.get('barber') or None") == 1 and 'job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp)' in src
+      and 'job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb, lp)' in src, 'H: /api/barber is there and both /api/patch routes hand the hair on')
 
 import barber_more
 more = [o for o in BB.OFFER['jason']['beard'] if o['source'] == 'more']
 app._barber_mod()
-check(len(more) == 56 and len(BB.OFFER['jason']['beard']) == 70 and len({o['name'] for o in more}) == 56, 'more beards: 56 offered once (asked twice), each with its own name', len(more))
+# 1.2.7 (barber): 51, not 56: five of these kits (54c2f03c, 29cc4614, ca49803a, bb2786a7, 9ce0fb76) are what the game wears for a
+# barber's beard (Royale, Short Stubble, Chevron Mustache, Garibaldi, Pencil Mustache & Chin Apron), offered now as that
+# beard with its row (barber_shop.py); 78, not 70: those 51, 19 barber beards (6 + 13) and the 8 story beards
+check(len(more) == 51 and len(BB.OFFER['jason']['beard']) == 78 and len({o['name'] for o in more}) == 51, 'more beards: 51 offered once (asked twice), each with its own name', len(more))
 check(all(int(o['id'], 16) in BB.BEARD_KITS and not o['row'] and o['wears'] == o['id'] and o['group'] for o in more),
       'more beards: only kits the Barber already reads as Jason\'s beards, worn as a story beard is (no inventory row), each with its group')
-check(not set(barber_more.BEARDS) & set(BB.BEARD_WORN.values()) and BB.BY_ID['jason']['beard']['dd236196']['source'] == 'story',
-      'more beards: none of the barber\'s 6 worn kits or the story beards twice')
+worn = {k for o in BB.OFFER['jason']['beard'] if o['source'] == 'barber' for k in o.get('pieces') or [o['wears']]}
+check(not {o['id'] for o in more} & (worn | set(BB.BEARD_WORN.values())) and len(BB.BEARD_WORN) == 19 and BB.BY_ID['jason']['beard']['dd236196']['source'] == 'story'
+      and not {o['id'] for o in more} & {o['id'] for o in BB.OFFER['jason']['beard'] if o['source'] == 'story'},
+      'more beards: none of the kits the barber\'s 19 beards wear (1.2.7: 6 before) or the story beards twice')
 check(BB._norm({'jason': {'beard': '9690ea0f'}})[0][2]['name'] == 'Goatee 04 · straight' and BB.name(0x0e44a60a) == "Billy's goatee",
       'more beards: the Barber takes one (Goatee 04) and names a worn one (Billy\'s goatee)')
 e = refused(lambda: app._barber_apply(b'x', {'lucia': {'beard': '9690ea0f'}}))
 check(e is not None and e.code == 'barber_refused', 'more beards: never for Lucia', e and e.detail)
 
 shown = app._barber_visible({'offer': BB.OFFER})['offer']['jason']['beard']
-check(len(shown) == 14 and all(o['source'] != 'more' for o in shown), 'only story and barber beards offered')
+check(len(shown) == 27 and all(o['source'] != 'more' for o in shown), 'only story and barber beards offered (1.2.7: 19 barber + 8 story, 14 before)')
 for o in more:
     e = refused(lambda: app._barber_apply(b'x', {'jason': {'beard': o['id']}}))
     check(e is not None and e.code == 'barber_refused', 'stale beard request refused: ' + o['id'])
@@ -114,6 +119,9 @@ for f in saves:
 # C. (2026-12-14, our review) together with the Characters looks and the Tattoo editor, on the same saves
 import characters as C
 from sgx import money as sg_money
+# 1.2.7: `new` is `old`, byte for byte. A save whose length is not a multiple of 16 was not written by the game (another tool's: the
+# SARC0013 of 2026-12-15, 1,710,962 bytes): our writers give such a one the game's own zero bytes at its end, and nothing else.
+whole = lambda new, old: new == old or len(old) % 16 != 0 and new == sg_money.repad(old)
 now = lambda b: [x['now'] for x in C.read(b)]
 done = 0
 for f in saves:
@@ -156,7 +164,7 @@ for f in saves:
     for pick in picks:
         mine = legacy_apply(b, {'jason': pick})[0]
         him = C.apply(mine, [{'inv': 1, 'look': 'hitman', 'own': C.own(mine, 1)}])[0]
-        if now(mine) != ['own', 'own'] or now(him) != ['own', 'hitman'] or C.apply(him, [{'inv': 1, 'look': 'own', 'own': C.own(mine, 1)}])[0] != mine:
+        if now(mine) != ['own', 'own'] or now(him) != ['own', 'hitman'] or not whole(C.apply(him, [{'inv': 1, 'look': 'own', 'own': C.own(mine, 1)}])[0], mine):
             wrong.append((pick, now(mine), now(him)))
     e = refused(lambda: app._barber_apply(him, {'jason': {'beard': 'dd236196'}}))
     check(all_picks > 60 and len(picks) > 4 and not wrong and e is not None and 'bring the own look back first' in e.detail,

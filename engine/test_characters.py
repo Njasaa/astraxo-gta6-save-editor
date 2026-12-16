@@ -56,6 +56,23 @@ sys.path.insert(0, str(HERE))
 import characters as C  # noqa: E402
 import money  # noqa: E402
 import play_as as PA  # noqa: E402
+# 1.2.6 Body sliders: a row also says the body (shape, shapeSame, wornShape, lookShape). A look brings its own body, so for the
+# character who changes look these four are compared apart (nb, and lookShape where it is known); the other character stays whole.
+# 1.2.7 (Body Editor): and 'build', the fitness build kit of the base record: a look brings its own (Mandy's and Vicki's 4f23a9d1) or
+# none, so it is a part of the body too (test_body_editor.py checks it).
+SHAPE = ('shape', 'shapeSame', 'wornShape', 'lookShape', 'build')
+
+
+def nb(d):
+    return {k: v for k, v in d.items() if k not in SHAPE}
+
+
+# 1.2.5 (money.worn_kits, Save Garage 1.58.0): All clothing leaves out the pieces of the outfit worn, so the wardrobe row's max
+# follows the worn outfit, which a look changes. That row may differ by its max alone (and stay a wardrobe row of that character).
+def ward_max_only(x, y):
+    return x['kind'] == y['kind'] == 'wardrobe' and x.get('inv') == y.get('inv') and {k for k in set(x) | set(y) if x.get(k) != y.get(k)} <= {'max', 'idx'}
+
+
 from sgx import charlooks as CL0, charlooksdata as CD, guns, items, jsonedit as je  # noqa: E402
 from sgx161 import barber as BB, charlooks as CL, charlookscache as CC, charlooksworn as CW, nikolookdata as NK  # noqa: E402
 
@@ -370,7 +387,8 @@ def one_save(job):
             if look in PROVEN and not clothes:
                 own_clothes_kept(b, out, inv, name, n)
             r = C.read(out)
-            check(r[inv] == dict(rows[inv], now=look, clothes=on, own=None) and r[1 - inv] == rows[1 - inv], '%s: the save reads as having it on, and as the same game' % name, (n, r))
+            check(nb(r[inv]) == nb(dict(rows[inv], now=look, clothes=on, own=None)) and r[1 - inv] == rows[1 - inv], '%s: the save reads as having it on, and as the same game' % name, (n, r))
+            check(r[inv]['lookShape'] == C.look_shape(inv, look) and set(SHAPE) <= set(r[inv]), '%s: the row says the body the look brings (1.2.6)' % name, (n, r[inv].get('lookShape')))
             check(CL.read(out)['characters'][C.WHO[inv]]['now'] == C._SG[(inv, look)], '%s: Save Garage’s reader sees the same look' % name, n)
             check(C.own(out, inv) is None and C.own(out, 1 - inv) == copies[1 - inv], '%s: no copy of an own look is taken from it' % name, n)
             if look == 'mandy' and clothes:
@@ -385,7 +403,7 @@ def one_save(job):
             start, log4 = C.apply(out, [{'inv': inv, 'look': 'own'}])
             same_but(out, start, inv, name + ', back without a copy', n)
             r = C.read(start)
-            check(log4[0]['back'] == 'start' and r[inv] == dict(rows[inv], own=r[inv]['own']) and r[1 - inv] == rows[1 - inv], '%s: back without a copy: it reads as the own look, and says it used none' % name, (n, log4))
+            check(log4[0]['back'] == 'start' and nb(r[inv]) == nb(dict(rows[inv], own=r[inv]['own'])) and r[1 - inv] == rows[1 - inv], '%s: back without a copy: it reads as the own look, and says it used none' % name, (n, log4))
             start_right(b, start, inv, look, name, n)
             done += 1
     if first:
@@ -411,7 +429,7 @@ def one_save(job):
     for inv, look, then in ((0, 'vicki', 'celine'), (0, 'andrea', 'mandy'), (0, 'mandy', 'vicki'), (0, 'story_face_36', 'andrea'), (1, 'billy', 'bush')):
         name, half = '%s but for the head' % look, own_head(b, C.apply(b, [{'inv': inv, 'look': look}])[0], inv)
         r = C.read(half)
-        check(r[inv] == dict(rows[inv], now='mixed', own=None) and C.own(half, inv) is None, '%s: not the own look, and no copy of an own look is taken from it' % name, (n, r[inv]))
+        check(nb(r[inv]) == nb(dict(rows[inv], now='mixed', own=None)) and r[inv]['lookShape'] is None and C.own(half, inv) is None, '%s: not the own look, and no copy of an own look is taken from it' % name, (n, r[inv]))
         back, log = C.apply(half, [{'inv': inv, 'look': 'own', 'own': copies[inv]}])
         check(back == whole and (log[0]['was'], log[0]['back']) == ('mixed', 'copy'), '%s: back with the kept copy gives the whole save back' % name, (n, log))
         start, log = C.apply(half, [{'inv': inv, 'look': 'own'}])
@@ -941,7 +959,7 @@ def editor_save(path):
           'scan: the two rows only with the policy on, and no other row differs', n)
     copies = [C.own(b, i) for i in (0, 1)]
     check(rows == [{'src': 'characters', 'inv': i, 'idx': 0, 'kind': 'characters', 'name': 'Look of ' + C.NAME[i], 'value': 0, 'max': 1, 'now': 'own', 'clothes': False, 'problem': None,
-                    'game': C.game(b, i), 'own': C.mark(copies[i]), 'again': False}
+                    'game': C.game(b, i), 'own': C.mark(copies[i]), 'again': False, **{k: C.read(b)[i][k] for k in SHAPE}}
                    for i in (0, 1)], 'scan: one row for Lucia and one for Jason', (n, rows))
     both = [pick(0, 'vicki'), pick(1, 'billy', clothes=False)]
     on, log = edited(b, both, ROWS)
@@ -952,7 +970,8 @@ def editor_save(path):
     # the rows below a hairstyle's row are one place higher now ('idx'); nothing else of them differs
     up = [(x['kind'], x['idx'] - y['idx']) for x, y in zip(with_rows, after) if x['kind'] not in KINDS + ('characters',) and x['idx'] != y['idx']]
     check({d for _, d in up} <= {1} and (not up or style_rows(b, 0) or style_rows(b, 1)), 'scan after: rows move up by the one row that went out, or not at all', (n, up[:4]))
-    diff = [(x['kind'], x['inv']) for x, y in zip(with_rows, after) if dict(x, idx=0) != dict(y, idx=0) and x['kind'] != 'characters']
+    diff = [(x['kind'], x['inv']) for x, y in zip(with_rows, after) if dict(x, idx=0) != dict(y, idx=0) and x['kind'] != 'characters'
+            and not ward_max_only(x, y)]
     check(len(after) == len(with_rows) and all(k in KINDS for k, _ in diff), 'scan after: no other row changes but the outfit rows', (n, diff))
     # money and ammo in the same edit as a look: each amount in its own row, everything else as with the look alone
     sums = [dict({k: x[k] for k in ('src', 'inv', 'idx', 'value') if k in x}, newValue=x['value'] + 7) for x in plain
@@ -1121,9 +1140,10 @@ def part3_app(path):
         items = json.dumps(own['items'])
         st = app.public_state()
         kept, said = st['characters']['kept'], json.dumps(st)
-        check(kept == {one: [{'at': d['copies'][0]['at'], 'slot': one, 'here': True, 'same': True}, None]}, 'the page is told when, for which slot, and that this save has it now', kept)
+        check(kept == {one: [{'at': d['copies'][0]['at'], 'slot': one, 'here': True, 'same': True, 'shape': C.kept_shape(her, 0)}, None]}, 'the page is told when, for which slot, and that this save has it now (1.2.7: and the body sliders Back brings)', kept)
         check(not [x for x in (her['sum'], her['game'], C.mark(her)) if x in said] and [set(x) for x in st['slots'][0]['items'] if x['kind'] == 'characters']
-              == [{'src', 'inv', 'idx', 'kind', 'name', 'value', 'max', 'now', 'clothes', 'problem', 'again'}] * 2, '... not the copy, and not which game it is of')
+              == [{'src', 'inv', 'idx', 'kind', 'name', 'value', 'max', 'now', 'clothes', 'problem', 'again', *SHAPE}] * 2,
+              '... not the copy, and not which game it is of (1.2.6: and the body, SHAPE)')
         check('kept' not in json.dumps(st['slots']) and json.dumps(own['items']) == items, 'the rows of the save stay as they were (the page drops its picks when they change)')
         check(sent['looks'][0]['pic'] == 'playas-mandy.webp' and all(x['pic'] is None or (app.UI / x['pic']).is_file() for x in sent['looks'])
               and [{k: v for k, v in x.items() if k != 'pic'} for x in sent['looks']] == C.looks(), 'the page gets every look, each with its picture only when the file is there')

@@ -71,8 +71,9 @@ NEW_MODULES = {
     # Its own tests: engine/test_murals1010.py; reviewed twice
     'murals1010.py': '0192ae5da10fe3c0af4012222a37c7a27c07d96261c17e13cd1bf8079289a982',
     # 2026-12-14 Trial: the Car Editor's rules: which part goes on which car, one part a place, the paint finish; writes nothing
-    # itself (neon_vehicles does). Its own tests: engine/test_car_editor.py; reviewed, each finding fixed
-    'car_editor.py': 'e3ed5f40f3504761eae4a1f4672480d2b87bb9186be38a083ec111cc820ce70b',
+    # itself (neon_vehicles does). Its own tests: engine/test_car_editor.py; reviewed, each finding fixed. 1.2.7 (one car editor):
+    # page() lists the cars beside the offer too (the extra and held entries of the catalog); test_car_editor.py E checks it
+    'car_editor.py': '19ee57956316dffe01104638ce991a945d050d30d8459103ce260fb2333c94e2',   # cars join 2026-12-16: car fit, one editor, wraps, police kit fix (cars-join-127)
     # 2026-12-11 Trial: money that shops can spend: what the game keeps where, and the one writer of every money change. Calls
     # Save Garage's money module (engine/sgx). Its own tests: engine/test_bank.py
     'bank.py': '4bc83400cfd5bce37cf3270bc7ed5efe7a62369d5811237f9aafc955a3123fa4',
@@ -120,7 +121,7 @@ NEW_MODULES = {
     'outfit_studio.py':'c46ab63354dd94992a50e17476639130630bebb1a667eeb4f1b137b76bd4ca34',
     # 2026-12-13 Car Studio 3D (Trial): cars and parts of the same site too (car/, part/, STAND); reviewed
     # 2026-12-14: a piece every option of a part's switch shows is always listed (1,700 parts were drawn without one); reviewed
-    'stage3d.py': '9f36fdabbb2e3017f007ec0d42815ef8262f40339e94ac330efeb9c5d69a8d88',
+    'stage3d.py': '77f19e7803419411aa949e2029ccc2295d239e6608f4ea4c3ecf463fa43e0cda',   # cars join 2026-12-16: car fit, one editor, wraps, police kit fix (cars-join-127)
     # 0.8.9 cars: which part fits which slot, its name and its shop item (data: neon/car_parts.json). Its own tests:
     # engine/test_car_parts.py
     # 2026-12-11: a car may name more than one shared list of parts, the game's names (parts, rims), one name once in a list
@@ -175,7 +176,7 @@ NEW_MODULES = {
     # 2026-12-14 (Trial, the owner: "Yes, add them"): Save Garage 1.61.0's looks (engine/sgx161: 1,246, Niko too), written his new way;
     # the hairstyle row and what Niko changes go back too; a look an older version wrote says "again". own_looks.py also keeps what
     # such a save loses ('left'). Two reviews, each finding fixed and tested on real saves
-    'characters.py': '99cf74fcc992f3eb03be5487241a875e07d5f38b2abcc51e471145ebf0fa8439',
+    'characters.py': 'dba9a39e000a7348be5be50c15c58d2dbc0918db602566ba2781eaaece332dfc',     # 1.2.6 Body sliders (test_body_sliders_126.py)
     'own_looks.py': '5f12aa10866491367a4f06ec7cedf5a0a08c9e564aab725c417a34de10e0758d',
     # 2026-12-12: without Astra XO's token only programs of the user who runs the editor may use its page (another user
     # account's programs get 403 other_user), and its GarlicSaves relay. Its own tests: engine/test_same_user.py
