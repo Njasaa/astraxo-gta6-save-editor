@@ -88,7 +88,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.0.0'
+VERSION = '2.0.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -8574,8 +8574,11 @@ def open_folder(d):
 def _open_unelevated(url):
     """Open `url` in the user's own browser, never with this process's rights: explorer.exe hands it to the signed-in
     user's shell, so the browser does not start elevated even when the editor does (UNPROVEN on this PC: the owner checks it
-    once in Task Manager, column Elevated). If explorer.exe cannot start: webbrowser, as the GarlicSaves pages open."""
-    if os.name == 'nt':
+    once in Task Manager, column Elevated). If explorer.exe cannot start: webbrowser, as the GarlicSaves pages open.
+    2.0.1 (the owner's PC, 2026-12-17): explorer.exe opened his Documents folder instead of the free key's GarlicSaves page,
+    an address with a query (activate?code=...). An address with a query opens the usual way (webbrowser), as this app's own
+    GarlicSaves sign-in always has."""
+    if os.name == 'nt' and '?' not in url:
         try:
             subprocess.Popen([str(Path(os.environ.get('SystemRoot') or r'C:\Windows') / 'explorer.exe'), url], close_fds=True)
             return
@@ -9365,6 +9368,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.0.1': [   # 2026-12-17: the owner's first real free key install: the sign-in page opened his Documents folder
+        ('Fixed', 'Free key: its GarlicSaves page now opens in your browser with the code filled in; you only approve once (it opened a folder).'),
+    ],
     '2.0.0': [   # 2026-12-17: the new menu, the Free key (by NotHGM, his Save Garage), Characters, the outfit Trials, the body sliders proven on a PS5
         ('New', 'New menu: 6 main tabs (Player, Looks, Wardrobe, Garage, Weapons, Progress), each with its own small tabs. The left menu has 3 groups.'),
         ('New', 'Free key · by NotHGM (Trial): one switch in the GarlicSaves card, and it unlocks and uploads for you. Once: a free GarlicSaves sign-in.'),

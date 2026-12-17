@@ -386,6 +386,30 @@ def part_i(tmp):
     check(r is None or (isinstance(r, Path) and r.is_absolute()), 'I: Windows\' entry for Save Garage is read without an error', r)
 
 
+# ---------------------------------------------------------------- the browser opener (app.py, 2.0.1)
+def part_o():
+    """2.0.1: an address with a query (the free key's GarlicSaves page with its code) opens through webbrowser, never through
+    explorer.exe (on the owner's PC that opened his Documents folder); an address without one still goes to explorer.exe."""
+    import app, webbrowser
+    ran, opened = [], []
+    keep = (app.subprocess.Popen, webbrowser.open)
+    app.subprocess.Popen = lambda a, **k: ran.append(list(a))
+    webbrowser.open = lambda u, *a, **k: opened.append(u)
+    try:
+        app._open_unelevated('https://garlicsaves.com/activate?code=WXYZ-1234')
+        check(opened == ['https://garlicsaves.com/activate?code=WXYZ-1234'] and not ran,
+              'O: the GarlicSaves page with its code opens in the browser, never through explorer.exe', (ran, opened))
+        del opened[:]
+        app._open_unelevated('https://discord.gg/vmpcVMerAN')
+        if os.name == 'nt':
+            check(len(ran) == 1 and ran[0][0].lower().endswith('explorer.exe') and ran[0][1] == 'https://discord.gg/vmpcVMerAN' and not opened,
+                  'O: an address without a query still goes to explorer.exe, as before', (ran, opened))
+        else:
+            check(opened == ['https://discord.gg/vmpcVMerAN'] and not ran, 'O: not Windows: the browser, as before', (ran, opened))
+    finally:
+        app.subprocess.Popen, webbrowser.open = keep
+
+
 # ---------------------------------------------------------------- the switch (app.py)
 def part_a(tmp):
     import app
@@ -684,6 +708,7 @@ def main():
     try:
         (tmp / 'lad').mkdir()
         part_i(tmp)
+        part_o()                                # before part_a: part_a puts a stand-in in place of the opener
         part_a(tmp)
     finally:
         srv.shutdown()
