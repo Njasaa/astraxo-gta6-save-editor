@@ -9164,7 +9164,40 @@ async function lookBuilderChecks() {
   // Jason: a Beards slot, no Lashes, his own draft
   g.click('#lkb-who-1'); await settle();
   check(el(g, 'lkb-who-1').attrs['aria-pressed'] === 'true' && slotKeys().includes('beard') && !slotKeys().includes('lashes') && !rows(g).length, 'Look builder: Jason: his own draft, a Beards slot, no Lashes');
-  console.log('PASS: Look builder (Trial): four panels, the bar, slots, costume pieces only on request, cards, hair colour, styles and colours, search, favourites, lock, Clear, Undo / Redo, Surprise me, My looks, Wild ideas, Look #, Put in my save (hair, outfit place, face), Jason');
+  // the parlours' tattoos (the Tattoo editor's list and picks): a slot per body part, the picture's source named and linked, worn ones
+  // marked and taken off with a click; put in, they are the Tattoo editor's picks (basket.tatAdd, tatOff); a face leaves them on
+  { const k = createHarness(true, new Map(), false, '&ch=1', false, [], [...STUDIO_JS,'body-tattoos.js']), EN2 = k.sandbox.UI_COPY.en; k.scenario('edit'); await settle(); k.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle();
+    const ink = () => k.sandbox.LookBuilder._state.look[0].ink, keys = () => k.root.querySelectorAll('#lkb-rail .lkb-slot').map(b=>b.attrs['data-slot']).filter(x=>/^tt:/.test(x || ''));
+    check(keys().join() === 'tt:torso,tt:back,tt:larm,tt:rarm,tt:rleg,tt:none' && deep(el(k, 'lkb-s-tt-back')).includes(EN2.ttZback), 'Look builder: Lucia’s parlour tattoos: a slot for each body part that has some', keys().join());
+    k.click('#lkb-s-tt-back'); await settle();
+    check(deep(el(k, 'lkb-c-tt-57581772')).includes('Amphiptere') && deep(el(k, 'lkb-grid')).includes('via Game8.co') && el(k, 'lkb-shelf').querySelector('[data-action="openCredit"][data-kind="t"]'), 'Look builder: a tattoo’s card has its picture with "via Game8.co", and the shelf links Game8’s list');
+    k.click('#lkb-c-tt-57581772'); await settle();
+    check(ink().add.join() === '57581772' && el(k, 'lkb-c-tt-57581772').attrs['aria-pressed'] === 'true' && deep(rows(k)[0]).includes('Amphiptere') && !rl(k).includes('Amphiptere'), 'Look builder: a tattoo picked is in Your look only, nothing in the changes yet');
+    k.click('#lkb-s-tt-rarm'); await settle();
+    check(el(k, 'lkb-c-tt-573121bc').attrs['aria-pressed'] === 'true', 'Look builder: a tattoo she wears is marked as on');
+    k.click('#lkb-c-tt-573121bc'); await settle();
+    check(ink().off.join() === '573121bc' && el(k, 'lkb-c-tt-573121bc').attrs['aria-pressed'] === 'false' && rows(k).some(r=>deep(r).includes('Barbed Rose') && deep(r).includes(EN2.ttGone)), 'Look builder: a click takes a worn tattoo off, and Your look says so');
+    k.click('#lkb-make'); await settle(); k.click('#lkb-put'); await settle(); await settle();
+    check(/\+ Amphiptere, − Barbed Rose/.test(rl(k)) && deep(el(k, 'lkb-msg')).includes('In your changes now'), 'Look builder: put in: the tattoos are the Tattoo editor’s picks in the Review', deep(el(k, 'lkb-msg')));
+    k.click('#lkb-close'); await settle(); k.click('#lkb-undo'); await settle();
+    k.click('#lkb-make'); await settle(); k.click('#lkb-put'); await settle(); await settle();
+    check(rl(k).includes('+ Amphiptere') && !rl(k).includes('Barbed Rose'), 'Look builder: undone and put in again: the tattoo stays on, the other pick is kept');
+    k.click('#lkb-close'); await settle(); k.click('#lkb-save'); await settle(); k.click('#lkb-clear'); await settle();
+    check(!ink().add.length && !rows(k).length, 'Look builder: Clear takes the tattoos out of the draft');
+    k.click('#lkb-mine'); await settle(); k.click('#lkb-pop [data-action="lkbUse"]'); await settle(); check(ink().add.join() === '57581772', 'Look builder: My looks keeps the tattoos of a look');
+    const num = el(k, 'lkb-lookno'); num.value = '614'; k.dispatch('input', num); k.click('#lkb-lookgo'); await settle();
+    check(k.sandbox.LookBuilder._state.look[0].face && ink().add.length === 1 && !el(k, 'lkb-s-tt-back').attrs.class.includes('locked'), 'Look builder: a face leaves the tattoos on: they go on the look she wears after this, as in the Tattoo editor');
+    k.click('#lkb-who-1'); await settle(); k.click('#lkb-s-tt-back'); await settle(); check(el(k, 'lkb-c-tt-cc7416b3') && !el(k, 'lkb-c-tt-57581772'), 'Look builder: Jason has his own tattoos');
+    // on the figure (a stand-in for the 3D stage): what they wear after this, again only when it changes; no room for one: said
+    const on = {}, inks = [], st = {on(e, fn) { on[e] = fn; return this; }, mount() {}, setLook:async()=>({}), setInk:(who, list)=>{ inks.push([who, ...list.map(x=>x.id + ':' + x.zone)].join(' ')); }, view() {}, dispose() {}};
+    k.sandbox.Stage3D = {create:o=>{ st.o = o; return st; }, choice:()=>true, setEnabled() {}, words:()=>({})};
+    k.click('#lkb-who-0'); await settle(); k.click('#lkb-s-tt-rarm'); await settle();
+    check(inks.length === 1 && inks[0] === 'lucia 573121bc:rarm 35e91cde:rleg 95ba96a9:torso 57581772:back' && typeof st.o.ink?.load === 'function' && st.o.ink.url('57581772') === 'pic/t/57581772.webp?v=t1', 'Look builder: the figure gets the tattoos worn after this, with their body part, once', inks.join('|'));
+    k.click('#lkb-c-tt-573121bc'); await settle();
+    check(inks.length === 2 && !inks[1].includes('573121bc'), 'Look builder: a tattoo taken off leaves the figure', inks.join('|'));
+    on.ink({who:'lucia', drawn:[], more:['57581772']}); await settle();
+    check(deep(el(k, 'lkb-miss')).includes('Amphiptere'), 'Look builder: a tattoo the figure has no room for is named under it'); }
+  console.log('PASS: Look builder (Trial): four panels, the bar, slots, costume pieces only on request, cards, hair colour, styles and colours, search, favourites, lock, Clear, Undo / Redo, Surprise me, My looks, Wild ideas, Look #, Put in my save (hair, outfit place, face), Jason, the parlours’ tattoos (put on, taken off, on the figure)');
 }
 // 2026-12-16 Body Editor (Trial, 1.2.7; ui/body-page.js): a category of its own after Characters, with a live 3D figure (ui/body3d/stage.js,
 // loaded as a module: this harness has none, so the page must say so in one line and work without it), Lucia | Jason, the tabs Body,

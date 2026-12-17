@@ -1,4 +1,5 @@
-"""Tattoos on the Body Editor's figure (ui/body3d/ink.js, 2026-12-16, Trial): the places on the body and the marks in the pictures.
+"""Tattoos on the Body Editor's figure (ui/body3d/ink.js, 2026-12-16, Trial): the places on the body and the marks in the pictures;
+and on the Look builder's (ui/stage3d-ink.js, 2026-12-17, Trial), with a body put together here as the game's model is: metres, its joint names.
 What a tattoo looks like on the skin needs a graphics card: that was looked at by eye. Nothing here reads a save.
   python -I -B -X utf8 engine/test_body_ink.py"""
 import json
@@ -37,6 +38,22 @@ for (const who of ['lucia', 'jason']) {
   const a = await ink.set(who, all), n = ink.uniforms.inkN.value; let steps = 0; while (ink.step(1 / 60)) steps++;
   const c = await ink.set(who, all.slice(0, 2)), again = ink.step(1 / 60); out[who].set = {drawn: a.drawn.length, more: a.more.length, all: all.length, n, steps, two: c.drawn.length, again, gone: ink.uniforms.inkN.value, bad: (await ink.set(who, [{id: 'x', zone: 'nowhere'}, {id: 'y', zone: null}]))};
 }
+// the Look builder's figure: the same two bodies as a model on the stage, with a piece of clothing hanging in it
+const {GameInk} = await import(pathToFileURL(dir + '/../stage3d-ink.js'));
+class V3 { setFromMatrixPosition(m) { this.v = m.p; return this; } multiplyScalar(k) { this.v = this.v.map(x => x * k); return this; } toArray() { return this.v; } }
+const G = {...T, Vector3: V3, BufferAttribute: class { constructor(a, n) { this.array = a; this.n = n; } }}, NAMES = {neck_01: 'SKEL_Neck1', head: 'SKEL_Head', upperarm: 'UpperArm', lowerarm: 'Forearm', hand: 'Hand', thigh: 'Thigh', calf: 'Calf', foot: 'Foot'};
+out.game = {};
+for (const who of ['lucia', 'jason']) {
+  const s = new Shape(data, who), at = a => ({count: a.length / 3, getX: i => a[i * 3], getY: i => a[i * 3 + 1], getZ: i => a[i * 3 + 2]}), own = [];
+  const bones = data.bones.map((b, i) => { const [k, side] = NAMES[b] ? [b] : b.split(/_(?=[lr]$)/); return NAMES[k] ? {name: side ? `SKEL_${side.toUpperCase()}_${NAMES[k]}` : NAMES[k], p: data.bodies[who].joint[i].map(x => x / 10)} : null; }).filter(Boolean);
+  const mesh = () => ({isSkinnedMesh: true, userData: {sgLayer: 'x'}, children: [], material: {}, skeleton: {bones, boneInverses: bones.map(b => { const m = {p: b.p, clone: () => m, invert: () => m}; return m; })},
+    geometry: {attributes: {position: at(s.base.map(x => x / 10)), normal: at(s.nor)}, setAttribute(k, a) { own.push(k); this[k] = a; }}});
+  const skin = mesh(), shirt = mesh(), piece = {userData: {}, children: [shirt]}, root = {userData: {}, children: [skin, piece]}, ink = new GameInk(G, id => id);
+  ink.wear(root, who, [piece]); ink.wear(root, who, [piece]);
+  let bad = ''; try { new GameInk(G, id => id).wear({userData: {}, children: []}, who); } catch (e) { bad = e.message; }
+  out.game[who] = {skin: !!skin.geometry.inkAt && !!skin.material.onBeforeCompile, shirt: !!shirt.geometry.inkAt || !!shirt.material.onBeforeCompile, once: own.length, bad, zones: {}};
+  for (const z of ['larm', 'rarm', 'torso', 'back', 'lleg', 'rleg', 'legs', 'head']) out.game[who].zones[z] = ink.slots(who, z).map(p => ({c: p.c, n: p.n, skin: [...s.nor.slice(p.point * 3, p.point * 3 + 3)]}));
+}
 process.stdout.write(JSON.stringify(out));
 '''
 r = subprocess.run([shutil.which('node'), '--input-type=module', '-e', JS, '--', str(UI)], capture_output=True, text=True, encoding='utf-8', timeout=180)
@@ -63,6 +80,19 @@ for who in ('lucia', 'jason'):
     ok(who + ' takes 24 at most and says which are left', s['n'] <= 24 and s['drawn'] + s['more'] == s['all'] and s['drawn'] >= 20, s)
     ok(who + ' fades in, and stays when the list gets shorter', 5 < s['steps'] < 40 and s['two'] == s['gone'] == 2 and s['again'] is False, s)
     ok(who + ' a tattoo without a body part is left out, never a fault', s['bad'] == {'drawn': [], 'more': ['x', 'y']}, s['bad'])
+
+for who, g in got['game'].items():
+    ok(who + ' (Look builder): the skin takes tattoos, the clothes hanging in the body do not', g['skin'] and not g['shirt'] and g['once'] == 1, g)
+    ok(who + ' (Look builder): a body without the known joints is refused, not drawn wrong', 'joints' in g['bad'], g['bad'])
+    for zone, S in g['zones'].items():
+        ok('%s (Look builder) %s has its places' % (who, zone), len(S) >= (4 if zone == 'head' else 5), len(S))
+        for i, p in enumerate(S):
+            say = '%s (Look builder) %s %d ' % (who, zone, i)
+            ok(say + 'faces out of the body', dot(p['skin'], p['n']) > .6, p)
+            if zone in ('larm', 'lleg', 'rarm', 'rleg'):
+                ok(say + 'is on its own side', (p['c'][0] > 0) == (zone[0] == 'l'), p['c'])
+            if zone in ('torso', 'back'):
+                ok(say + 'is on the right side of the trunk', (p['n'][2] > 0) == (zone == 'torso'), p['n'])
 
 src = (UI / 'ink.js').read_text(encoding='utf-8')
 pics = json.loads((HERE / 'rims' / 'tattoos.json').read_text(encoding='utf-8'))

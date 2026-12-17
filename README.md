@@ -34,7 +34,7 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 
 ## 🆕 New in 2.1.0
 
-- 🧩 **Look builder** *(Trial)*: build Lucia's or Jason's look piece by piece on the 3D figure, faces too, then put it in your save.
+- 🧩 **Look builder** *(Trial)*: build Lucia's or Jason's look piece by piece on the 3D figure, faces and tattoos too, then put it in your save.
 - ✨ **New look**: framed menu tabs with a light intro, big Lucia and Jason cards, Hair and Tattoos inside the Body Editor, Create your outfit first.
 - 🔑 **Free key**: when GarlicSaves stops accepting its sign-in, a **Sign in again** button shows at once, with no long waits.
 - ❌ **The X button** closes the app again. During a PS5 transfer it asks first.

@@ -2669,6 +2669,13 @@
     window.BodyPage.open(BODY_TAB[id]);
     return 'bodyed';
   }
+  // the Tattoo editor's data and picks, for the pages that show them their own way (the Body Editor, the Look builder)
+  function tatHost() {
+    return {tats:()=>aux.tattoos?.for === selected ? aux.tattoos : null, loadTats:()=>{ if (selected && selected !== LIB) void loadTattoos(); }, tatNotes:n=>ttNotes(n),
+      tatSnap:n=>({add:[...ttSel(n)], off:[...basket.tatOff[n]]}),
+      tatAll:(n, s)=>{ const want = new Set(s.add); for (const id of ttSel(n)) if (!want.has(id)) ttUnpick(n, id); const has = ttSel(n); for (const id of want) if (!has.has(id)) basket.tatAdd[n].add(id); basket.tatOff[n] = new Set(s.off); syncPicks(); },
+      tatUrl:id=>{ const o = aux.tattoos?.data?.offer?.find(y=>y.id === id); return o?.pic && o.credit && /^[a-z0-9_]{1,48}$/.test(o.pic) ? `pic/t/${o.pic}.webp?v=t1` : ''; }};
+  }
   function bodyHost() {
     return {esc, icon, face, who:WHO, lang:()=>lang, t, tv, blocked, render, trial:()=>t('trialTag'), trialTag:()=>t('reviewTrial'), ch:()=>CH, base:()=>{ try { return new URL('.', location.href); } catch { return null; } },
       picBox:(kind, o)=>picBox(kind, o), barber:()=>aux.barber?.for === selected ? aux.barber : null, loadBarber:()=>{ if (!aux.barber?.loading) void loadBarber().then(()=>{ if (edCat === 'bodyed') render(); }); },
@@ -2681,10 +2688,7 @@
       tatSet:()=>{ const f = FEATURES.find(x=>x.id === 'tattoos'); return f && featureItems(f).length ? featureCard(f) : ''; },
       parts:n=>window.LookParts && selected && selected !== LIB ? window.LookParts.html(n, lpHost(n)) : '', partsCount:n=>window.LookParts?.countOf?.(n) || 0,
       // 2026-12-16 its Tattoos tab (ui/body-tattoos.js): the Tattoo editor's data and picks (basket.tatAdd, tatOff), nothing copied
-      tats:()=>aux.tattoos?.for === selected ? aux.tattoos : null, loadTats:()=>{ if (selected && selected !== LIB) void loadTattoos(); }, tatNotes:n=>ttNotes(n),
-      tatSnap:n=>({add:[...ttSel(n)], off:[...basket.tatOff[n]]}),
-      tatAll:(n, s)=>{ const want = new Set(s.add); for (const id of ttSel(n)) if (!want.has(id)) ttUnpick(n, id); const has = ttSel(n); for (const id of want) if (!has.has(id)) basket.tatAdd[n].add(id); basket.tatOff[n] = new Set(s.off); syncPicks(); },
-      tatUrl:id=>{ const o = aux.tattoos?.data?.offer?.find(y=>y.id === id); return o?.pic && o.credit && /^[a-z0-9_]{1,48}$/.test(o.pic) ? `pic/t/${o.pic}.webp?v=t1` : ''; },
+      ...tatHost(),
       copy:shareCopy, toast, find:sel=>root.querySelector(sel),
       // a slider let go: its own part is drawn at once (a morph, the stage stays), the whole page a moment later, when the
       // figure has settled: a full draw takes about 35 ms, which a moving figure would show (the owner: "buttery smooth")
@@ -2700,6 +2704,7 @@
       barber:()=>aux.barber?.for === selected ? aux.barber : null, loadBarber:()=>{ if (!aux.barber?.loading) void loadBarber().then(()=>{ if (edCat === 'lookbuilder' && !lbPaint()) render(); }); },
       hairPic:(o, kind)=>bbPic(aux.barber?.data || {}, o, kind), hair:n=>basket.hair[n], hairSet:(n, kind, id)=>{ if (id) basket.hair[n].set(kind, id); else basket.hair[n].delete(kind); syncPicks(); },
       ch:()=>CH, chLooks:()=>chLooks(), oedit:basket.oedit, oeState:()=>aux.oedit, oeLoad:loadOedit,
+      ...tatHost(),   // the parlours' tattoos (ui/body-tattoos.js reads them)
       lp:()=>window.LookParts || null, lpHost:()=>lpHost(), synced:()=>syncPicks(),   // parts of other characters (ui/look-parts.js: ensure, set)
       freePlace:async n=>{ if (!hasOutfits()) return undefined; await loadCatalog('outfits', n); return window.OutfitsPage.freeSpot(outfitsHost(), n); },
       putOutfit:(n, s, next)=>{ if (hasOutfits()) return window.OutfitsPage.put(outfitsHost(), n, s, next); oeSet(n, s, next); return ''; },

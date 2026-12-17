@@ -43,7 +43,7 @@ const NECK = {lucia: [[78, .42, .58, .8], [282, .42, .58, .8], [180, .4, .8, .85
 
 export class Ink {
   constructor(THREE, data, url) {
-    this.T = THREE; this.data = data; this.url = url; this.who = ''; this.list = []; this.pics = new Map(); this.places = new Map(); this.bases = new Map(); this.run = 0;
+    this.T = THREE; this.data = data; this.url = url; this.who = ''; this.list = []; this.pics = new Map(); this.places = new Map(); this.bases = new Map(); this.run = 0; this.trunk = TRUNK;   // trunk: another figure's own places (ui/stage3d-ink.js)
     this.tex = new THREE.DataArrayTexture(new Uint8Array(SIZE * SIZE * 4 * MOST).fill(255), SIZE, SIZE, MOST);
     Object.assign(this.tex, {format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true});
     const v4 = () => Array.from({length: MOST}, () => new THREE.Vector4());
@@ -118,7 +118,7 @@ vec3 inkOn(vec3 skin) {
     if (zone === 'larm' || zone === 'rarm') for (const a of ARM) limb(zone[0] === 'l' ? '_l' : '_r', a);
     else if (zone === 'lleg' || zone === 'rleg') for (const a of LEG[who]) limb(zone[0] === 'l' ? '_l' : '_r', a);
     else if (zone === 'legs') { for (const a of LEG[who].slice(0, 3)) { limb('_l', a); limb('_r', a); } }
-    else if (zone === 'torso' || zone === 'back') TRUNK[who][zone].forEach(trunk);
+    else if (zone === 'torso' || zone === 'back') this.trunk[who][zone].forEach(trunk);
     else if (zone === 'head') {
       const A = J('neck_01'), H = J('head'), up = unit(H.map((x, i) => x - A[i]));
       for (const [turn, t, w, h] of NECK[who]) {

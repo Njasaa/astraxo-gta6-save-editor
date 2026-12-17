@@ -12,7 +12,9 @@
 //
 // WHAT IS OFFERED is what this editor can show and write: Faces & heads and Bodies & monsters are Characters looks
 // (engine/characters.py), on the figure with their own head, body and hair (Stage3D's npc option); hair, beards, brows and
-// lashes from the barber (Hair editor) and from other characters (ui/look-parts.js); tattoos and skin of other characters;
+// lashes from the barber (Hair editor) and from other characters (ui/look-parts.js); the tattoos the parlours sell, by body part,
+// to put on and take off (the Tattoo editor's list, read through ui/body-tattoos.js, on the figure by ui/stage3d-ink.js); tattoos and
+// skin of other characters;
 // clothes from the Fitting room's catalogue (ui/outfit-catalog.js), costume pieces of other characters too. Nothing 18+.
 // The ready-made look numbers: ui/look-builder-data.js (tools/gen_look_builder_data.py).
 //
@@ -20,6 +22,7 @@
 // changes writes them with the existing, tested code:
 //   a face, an alien or a monster   Characters' own pick (as a click on its card), "with their clothes" as its own switch
 //   barber hair, beard, brows, lashes   the Hair editor's basket (basket.hair)
+//   tattoos                         the Tattoo editor's picks (basket.tatAdd, tatOff)
 //   other characters' parts         ui/look-parts.js (LookParts.set: the same rules as a click on its card)
 //   clothes                         ONE free outfit place: the Outfits page's free place (ten at most), the Outfit editor's
 //                                   own check (/api/outfit_editor_check), then the Outfits page's put (as Share codes)
@@ -43,7 +46,7 @@
     costume:'Costume pieces', costumeHelp:'Pieces only other characters wear. They go in the save, but the game may not show them on you.',
     sec_head:'Head', sec_headgear:'Masks & headgear', sec_tops:'Tops', sec_legs:'Bottoms & feet', sec_hands:'Hands & jewellery', sec_gear:'Armour & gear',
     sec_skin:'Skin & tattoos', sec_npc:'Other characters’ clothes', sec_bodies:'Bodies & monsters',
-    s_face:'Faces & heads', s_hair:'Hair', s_beard:'Beards', s_brows:'Brows', s_lashes:'Lashes', s_tattoos:'Tattoos', s_skin:'Skin details', s_monster:'Aliens & monsters',
+    s_face:'Faces & heads', s_hair:'Hair', s_beard:'Beards', s_brows:'Brows', s_lashes:'Lashes', s_tattoos:'Others’ tattoos', s_tat:'Tattoo: {place}', s_skin:'Skin details', s_monster:'Aliens & monsters',
     other:'Other', results:'Search results', styles:'{n} styles', worn:'Worn by {list}',
     cam_full:'Body', cam_face:'Head', cam_top:'Top', cam_legs:'Legs', cam_feet:'Feet', cam_back:'Back', cam_spin:'Spin',
     yours:'Your look', undo:'Undo', redo:'Redo', clear:'Clear', save:'Save this look', count:'{n} pieces on', countOne:'1 piece on', empty:'Pick parts on the left, or press Surprise me.',
@@ -60,7 +63,7 @@
     putHead:'Put this look in your save', putNote:'Then press {button} and upload, as always.', putIn:'Goes in your save', putWarn:'Good to know',
     w_face:'Faces can fall off on the first load: in the game, load the save twice before you save.', w_legs:'No trousers, shorts or skirt: the game may put the own ones on.',
     w_costume:'Costume pieces of other characters may not show in the game.', w_trial:'Nobody has tried this exact look in the game yet. Keep your original save.',
-    putGo:'Put it in', putting:'Checking the clothes…', putFace:'the look of {name}', putDress:'with their clothes', putHair:'the hair', putParts:'{n} part(s) of other characters', putOutfit:'the clothes (outfit place {k})',
+    putGo:'Put it in', putting:'Checking the clothes…', putFace:'the look of {name}', putDress:'with their clothes', putHair:'the hair', putTat:'{n} tattoo change(s)', putParts:'{n} part(s) of other characters', putOutfit:'the clothes (outfit place {k})',
     ok:'Done. In your changes now: {list}. Press {button}, then upload.', okWear:'In the game: open the wardrobe, Outfits, and wear “Outfit” (place {k}).',
     nothing:'Pick a piece first.', same:'Nothing new: this look is in your changes already.', full:'All outfit places of {who} are taken. Empty one in Outfits, then try again.',
     checkNo:'The clothes can’t be saved like this: {why}', wait:'Please wait until the save is ready.', faceNo:'This face can’t be put on now: it may be on already. See Characters.',
@@ -81,15 +84,16 @@
   const CAMS = ['full', 'face', 'top', 'legs', 'feet', 'back'];
   const HAIR_PARTS = [['hair', 'style', 'colour'], ['beard', 'beard', 'beardColour'], ['brows', 'brows', ''], ['lashes', 'lashes', '']];   // slot, barber kind, its colour kind
   const SET_KINDS = ['tattoos', 'skin'];
+  const TAT_VIEW = {head:'face', torso:'top', back:'back', larm:'top', rarm:'top', lleg:'legs', rleg:'legs', legs:'legs'};   // the body parts of a tattoo, each with its camera
   const VIEW = {face:'face', hair:'face', beard:'face', brows:'face', lashes:'face', tattoos:'top', skin:'face', monster:'full', hats:'face', masks:'face', glasses:'face',
     tops:'top', jackets:'top', full:'full', bottoms:'legs', shoes:'feet', gloves:'top', jewellery:'top', gear:'full'};
   const SEC_OF = {hats:'headgear', masks:'headgear', glasses:'headgear', tops:'tops', jackets:'tops', full:'tops', bottoms:'legs', shoes:'legs', gloves:'hands', jewellery:'hands', gear:'gear'};
   const SECTIONS = ['head', 'headgear', 'tops', 'legs', 'hands', 'gear', 'skin', 'npc', 'bodies'];
   const SEC_ICON = {head:'user', headgear:'cap', tops:'shirt', legs:'trousers', hands:'glove', gear:'shield', skin:'edit', npc:'users', bodies:'sparkle'};
-  const blank = () => ({face:'', dressed:false, hair:{}, parts:{}, sets:{tattoos:[], skin:[]}, wear:[]});
+  const blank = () => ({face:'', dressed:false, hair:{}, parts:{}, sets:{tattoos:[], skin:[]}, ink:{add:[], off:[]}, wear:[]});
   const S = {n:0, slot:'hair', q:'', filt:'all', more:0, look:[blank(), blank()], locks:[new Set(), new Set()], hist:[[], []], redo:[[], []], put:[{}, {}],
     wear:[null, null], lp:null, lpWait:null, msg:null, busy:false, pop:'', h:null, st:null, el3d:null, failed3d:false, key3d:'', spin:false, cam:'full', board:null, card:'',
-    npc:[null, null], npcAsk:[false, false], favs:null, mine:null, nonstop:0, thumbs:new Map(), t3busy:false, lookNo:'', miss3d:[], names:new Map(), costume:false};
+    npc:[null, null], npcAsk:[false, false], favs:null, mine:null, nonstop:0, thumbs:new Map(), t3busy:false, lookNo:'', miss3d:[], missInk:[], keyInk:'', names:new Map(), costume:false};
   function reset() {
     stopNonstop(); S.look = [blank(), blank()]; S.locks = [new Set(), new Set()]; S.hist = [[], []]; S.redo = [[], []]; S.put = [{}, {}];
     S.wear = [null, null]; S.lp = null; S.lpWait = null; S.msg = null; S.busy = false; S.pop = ''; S.q = ''; S.more = 0; S.lookNo = '';
@@ -122,6 +126,25 @@
     return me;
   }
   const C = (h, n) => wearData(h, n).C;
+  // the parlours' tattoos: the Body Editor's reading of them (ui/body-tattoos.js), with this draft in place of the basket's picks
+  const inkHost = (h, n) => ({...h, tatSnap:()=>S.look[n].ink});
+  function tatList(h, n) {   // what the parlours sell this character, and what they wear besides
+    const T = window.BodyTattoos; if (!T || !h.tats) return [];
+    if (!h.tats()) h.loadTats();
+    if (!T.ready(h)) return [];
+    const who = h.tats().data.characters[WHO_KEY[n]]; if (!who || who.problem) return [];
+    const worn = {...who.have, ...who.otherHave}, sold = h.tats().data.offer.filter(o=>o.who === WHO_KEY[n] && HEX8.test(o.id));
+    return [...sold, ...Object.entries(who.otherHave || {}).filter(([id, x])=>x.worn && HEX8.test(id) && !sold.some(o=>o.id === id)).map(([id, x])=>({id, name:x.name}))]
+      .map(o=>({o, zone:TAT_VIEW[o.zone] ? o.zone : '', worn:!!worn[o.id]?.worn, fig:!!(TAT_VIEW[o.zone] && o.pic && o.credit), name:T.name(h, n, o.id)}));
+  }
+  // the draft's tattoos that still change something: put on and not worn, taken off and worn
+  function tatPicks(h, n) {
+    const m = new Map(tatList(h, n).map(x=>[x.o.id, x])), L = S.look[n].ink;
+    return {add:L.add.filter(id=>m.has(id) && !m.get(id).worn), off:L.off.filter(id=>m.get(id)?.worn)};
+  }
+  const figInk = (h, n) => window.BodyTattoos?.ink(inkHost(h, n), n) || [];
+  const tatPic = (h, o) => o.pic && o.credit ? h.picBox('t', o) + `<span class="tt-credit">${h.esc(o.credit)}</span>` : '';
+  const tatLink = h => `<button type="button" class="tt-src" data-action="openCredit" data-kind="t" data-id="game8">${h.esc(h.t('ttG8Link'))}</button>`;
   const barber = h => { const b = h.barber?.(); if (!b && h.loadBarber) h.loadBarber(); return b; };
   const bbChar = (b, n) => (b?.data?.characters || []).find(c=>c.key === WHO_KEY[n]) || null;
   const bbOffer = (b, n, kind) => kind ? (b?.data?.offer?.[WHO_KEY[n]]?.[kind] || []).filter(o=>o && HEX8.test(o.id) && !ADULT.test(o.name || '')) : [];
@@ -191,6 +214,8 @@
       const cats = Object.keys(SEC_OF);
       out.push(...[...seen.values()].sort((a, c)=>SECTIONS.indexOf(a.sec) - SECTIONS.indexOf(c.sec) || cats.indexOf(a.cat) - cats.indexOf(c.cat) || a.label.localeCompare(c.label)));
     }
+    const ink = tatList(h, n);
+    for (const z of [...Object.keys(TAT_VIEW), '']) { const tats = ink.filter(x=>x.zone === z); if (tats.length) out.push({key:'tt:' + (z || 'none'), sec:'skin', label:h.t('ttZ' + (z || 'none')), kind:'tat', view:TAT_VIEW[z] || 'full', tats}); }
     for (const kind of SET_KINDS) if (lpOffer(h, n, kind).length) out.push({key:kind, sec:'skin', label:w('s_' + kind), kind:'set', view:VIEW[kind]});
     out.push({key:'monster', sec:'bodies', label:w('s_monster'), kind:'look', view:'full'});
     return out.filter(s=>s.kind !== 'look' || looks(h, n).some(l=>(s.key === 'monster') === isMonster(l))).map(s=>({...s, locked:face && (s.kind === 'hair' || s.kind === 'set')}));
@@ -208,6 +233,8 @@
         fav:'lp:' + x.id, noFig:true}));
       return [...bb, ...lp];
     }
+    if (s.kind === 'tat') return s.tats.map(x=>({key:'tt-' + x.o.id, name:x.name, find:`${x.name} ${s.label}`, on:x.worn ? !L0.ink.off.includes(x.o.id) : L0.ink.add.includes(x.o.id), act:'lkbTat', data:`data-id="${e(x.o.id)}"`,
+      fav:'tt:' + x.o.id, tat:x, now:x.worn}));
     if (s.kind === 'set') return lpOffer(h, n, s.key).map(x=>({key:'lp:' + x.id, name:lpName(x), find:x.names.join(' '), on:L0.sets[s.key].includes(x.id), act:'lkbSet', data:`data-slot="${s.key}" data-id="${e(x.id)}"`,
       fav:'lp:' + x.id, noFig:true}));
     return (s.tiles || []).map(t=>{ const on = wornOf(h, n, t), v = on ? t.v.find(x=>x.id === on[0]) : t.v.find(offerV), vs = t.v.filter(offerV);
@@ -218,7 +245,7 @@
   const hit = (text, q) => { const t = ' ' + norm(text); return norm(q).split(' ').filter(Boolean).every(x=>t.includes(x)); };
   function shelfList(h, n, s) {
     const q = S.q.trim(), all = q ? slots(h, n).flatMap(x=>cards(h, n, x).map(c=>({...c, slot:x}))) : s ? cards(h, n, s).map(c=>({...c, slot:s})) : [];
-    const figOk = c => c.look ? npcHas(n, c.look) : !c.noFig && (window.Stage3D?.hasModel?.(WHO_KEY[n], c.t3) ?? true);
+    const figOk = c => c.tat ? c.tat.fig : c.look ? npcHas(n, c.look) : !c.noFig && (window.Stage3D?.hasModel?.(WHO_KEY[n], c.t3) ?? true);
     const favOnly = S.filt === 'fav';
     return (favOnly && !q ? slots(h, n).flatMap(x=>cards(h, n, x).map(c=>({...c, slot:x}))) : all)
       .filter(c=>(!q || hit(c.find, q)) && (!favOnly || favs().has(WHO_KEY[n] + ':' + c.fav)) && (S.filt !== 'fig' || figOk(c)));
@@ -240,6 +267,7 @@
   function cardPic(h, n, c) {
     if (c.pic !== undefined) return c.pic;
     if (c.l) return facePic(h, n, c.l);
+    if (c.tat) return tatPic(h, c.tat.o);
     if (c.o) return h.hairPic && (c.o.pic || c.o.alike?.length) ? h.hairPic(c.o, c.kind) : '';
     if (c.t && c.v) return wearPic(h, n, c.t, c.v);
     return '';
@@ -314,7 +342,7 @@
   }
   function rail(h, n, all) {
     const e = h.esc, L0 = S.look[n], picked = s => s.kind === 'look' ? !!L0.face && (s.key === 'monster') === isMonster(lookOf(h, n, L0.face))
-      : s.kind === 'hair' ? !!L0.hair[s.key] : s.kind === 'set' ? L0.sets[s.key].length > 0 : (s.tiles || []).some(t=>wornOf(h, n, t));
+      : s.kind === 'hair' ? !!L0.hair[s.key] : s.kind === 'set' ? L0.sets[s.key].length > 0 : s.kind === 'tat' ? s.tats.some(x=>L0.ink.add.includes(x.o.id) || L0.ink.off.includes(x.o.id)) : (s.tiles || []).some(t=>wornOf(h, n, t));
     let sec = '', out = '';
     const favN = slots(h, n).flatMap(s=>cards(h, n, s)).filter(c=>favs().has(WHO_KEY[n] + ':' + c.fav)).length;
     if (favN) out += `<button type="button" class="lkb-slot special${S.filt === 'fav' && !S.q ? ' on' : ''}" id="lkb-s-favs" data-action="lkbFilt" data-filt="fav"><span class="lkb-ico">${star(true)}</span><span class="lkb-sl">${e(w('favs'))}</span><span class="lkb-n">${favN}</span></button>`;
@@ -340,11 +368,12 @@
     const list = shelfList(h, n, s), shown = list.slice(0, SHOW + S.more), left = list.length - shown.length;
     if (!list.length && !note) note = S.filt === 'fav' ? w('noneFav') : q ? w('noneQ', {q}) : w('nothingHere', {who:w(WHO_KEY[n])});
     if (left > 0) more = `<button type="button" class="lkb-btn lkb-more" id="lkb-more" data-action="lkbMore">${e(w('more', {n:left}))}</button>`;
+    const inkNote = shown.some(c=>c.tat) ? `<p class="lkb-note">${s?.kind === 'tat' && !q ? e(window.BodyPage?.words?.(h, 'btSpot') || '') + ' ' : ''}${tatLink(h)}</p>` : '';
     return `<input type="search" id="lkb-q" class="lkb-q" value="${e(S.q)}" placeholder="${e(w('search'))}" aria-label="${e(w('search'))}" autocomplete="off">`
       + `<div class="lkb-chips" role="group">${chip('all', w('all'))}${chip('fav', w('favs'))}${on3dNow() ? chip('fig', w('fig')) : ''}`
       + `<button type="button" class="lkb-chip lkb-cos${S.costume ? ' on' : ''}" id="lkb-f-cos" data-action="lkbCostume" aria-pressed="${S.costume}" title="${e(w('costumeHelp'))}">✦ ${e(w('costume'))}</button></div>`
       + (S.costume ? `<p class="lkb-note">${e(w('costumeHelp'))}</p>` : '')
-      + `<h3 class="lkb-shelf-h">${e(title)} <small>(${list.length})</small></h3>${note ? `<p class="lkb-note" role="status">${e(note)}</p>` : ''}`
+      + `<h3 class="lkb-shelf-h">${e(title)} <small>(${list.length})</small></h3>${note ? `<p class="lkb-note" role="status">${e(note)}</p>` : ''}${inkNote}`
       + `<div class="lkb-grid" id="lkb-grid">${shown.map(c=>tile(h, n, c, c.slot)).join('')}</div>${more}`;
   }
   function tile(h, n, c, s) {
@@ -365,6 +394,9 @@
       if (cur.src === 'bb') { const o = bbOffer(b, n, kind).find(x=>x.id === cur.id); out.push({lock:slot, slot:w('s_' + slot), name:o?.name || cur.id, pic:o && h.hairPic && (o.pic || o.alike?.length) ? h.hairPic(o, kind) : '', t3:o?.model || '', act:'lkbOffHair', data:`data-slot="${slot}"`, tag:w('tagSave'), fav:`bb:${kind}:${cur.id}`}); }
       else { const x = lpById(h, n, cur.id); out.push({lock:slot, slot:w('s_' + slot), name:lpName(x) || cur.id, act:'lkbOffHair', data:`data-slot="${slot}"`, tag:w('tagNoFig'), fav:'lp:' + cur.id}); }
     }
+    const tats = look.ink.add.length + look.ink.off.length ? new Map(tatList(h, n).map(x=>[x.o.id, x])) : null;
+    for (const way of ['add', 'off']) for (const id of look.ink[way]) { const x = tats.get(id);
+      out.push({lock:'tt:' + id, slot:w('s_tat', {place:h.t('ttZ' + (x?.zone || 'none'))}), name:x?.name || id, pic:x ? tatPic(h, x.o) : '', act:'lkbOffTat', data:`data-id="${h.esc(id)}"`, tag:way === 'off' ? h.t('ttGone') : w(x?.fig ? 'tagSave' : 'tagNoFig'), fav:'tt:' + id}); }
     for (const kind of SET_KINDS) for (const id of look.sets[kind]) { const x = lpById(h, n, id); out.push({lock:'set:' + id, slot:w('s_' + kind), name:lpName(x) || id, act:'lkbOffSet', data:`data-slot="${kind}" data-id="${h.esc(id)}"`, tag:w('tagNoFig'), fav:'lp:' + id}); }
     for (const [id] of look.wear) {
       const x = X?.map.get(id), vs = x ? x.t.v.filter(canV) : [], k = vs.findIndex(v=>v.id === id);
@@ -389,7 +421,7 @@
     const m = S.msg && S.msg.n === n && !S.pop ? `<p class="lkb-msg ${S.msg.kind}" id="lkb-msg" role="${S.msg.kind === 'bad' ? 'alert' : 'status'}">${e(S.msg.text)}</p>` : '';
     return `<div class="lkb-buildhead"><h3>${e(w('yours'))}</h3><div class="lkb-headacts"><button type="button" class="lkb-btn small" id="lkb-undo" data-action="lkbUndo"${off || !S.hist[n].length ? ' disabled' : ''}>${e(w('undo'))}</button>`
       + `<button type="button" class="lkb-btn small" id="lkb-redo" data-action="lkbRedo"${off || !S.redo[n].length ? ' disabled' : ''}>${e(w('redo'))}</button><button type="button" class="lkb-btn small" id="lkb-clear" data-action="lkbClear"${off || !R.length ? ' disabled' : ''}>${e(w('clear'))}</button></div></div>`
-      + `<p class="lkb-count">${e(R.length ? (R.length === 1 ? w('countOne') : w('count', {n:R.length})) : w('empty'))}</p>${m}${colours(h, n)}<ul class="lkb-picks" id="lkb-picks">${R.map(row).join('')}</ul>`
+      + `<p class="lkb-count">${e(R.length ? (R.length === 1 ? w('countOne') : w('count', {n:R.length})) : w('empty'))}</p>${m}${figInk(h, n).length || look.ink.off.length ? `<p class="lkb-note">${tatLink(h)}</p>` : ''}${colours(h, n)}<ul class="lkb-picks" id="lkb-picks">${R.map(row).join('')}</ul>`
       + `<button type="button" class="lkb-btn lkb-keep" id="lkb-save" data-action="lkbSave"${!R.length ? ' disabled' : ''}>${e(w('save'))}</button>`;
   }
   const swatch = v => String(OC()?.colour ? OC().colour(v) : '#888').replace(/[^#(),.%\w\s-]/g, '');
@@ -428,7 +460,8 @@
     const cams = CAMS.map(c=>`<button type="button" class="lkb-cam${S.cam === c ? ' on' : ''}" id="lkb-cam-${c}" data-action="lkbCam" data-cam="${c}" aria-pressed="${S.cam === c}"${on ? '' : ' disabled'}>${e(w('cam_' + c))}</button>`).join('')
       + `<button type="button" class="lkb-cam${S.spin ? ' on' : ''}" id="lkb-cam-spin" data-action="lkbSpin" aria-pressed="${S.spin}"${on ? '' : ' disabled'}>${e(w('cam_spin'))}</button>`;
     const chip = l ? `<div class="lkb-facechip">${facePic(h, n, l)}<span><strong>${e(l.name)}</strong>${on && npcMap(n) && !npcHas(n, l.id) ? `<small>${e(w('faceNo3d', {name:l.name}))}</small>` : ''}</span></div>` : '';
-    const miss = on && S.miss3d.length ? `<p class="lkb-miss" id="lkb-miss" role="status">${e(w('no3d', {list:S.miss3d.slice(0, 5).join(', ') + (S.miss3d.length > 5 ? ` +${S.miss3d.length - 5}` : '')}))}</p>` : '';
+    const gone = [...S.miss3d, ...S.missInk.map(id=>window.BodyTattoos?.name(h, n, id) || id)];
+    const miss = on && gone.length ? `<p class="lkb-miss" id="lkb-miss" role="status">${e(w('no3d', {list:gone.slice(0, 5).join(', ') + (gone.length > 5 ? ` +${gone.length - 5}` : '')}))}</p>` : '';
     if (on) return `<div class="lkb-stage d3"><div class="lkb-stage-host" id="lkb-stage-host" data-who="${WHO_KEY[n]}" title="${e(w('figHelp', {who:w(WHO_KEY[n])}))}"></div>${chip}${miss}<div class="lkb-views" role="group" aria-label="${e(w('cam_full'))}">${cams}</div></div>`;
     const W3 = window.Stage3D?.words?.() || {};
     const card = `<div class="lkb-3d-card"><span class="lkb-3d-face">${h.face(n)}</span><strong>${e(w(WHO_KEY[n]))}</strong>${has3d() ? `<small>${e(S.failed3d ? W3.failed || w('failed3d') : W3.askNote ? fill(W3.askNote, {who:w(WHO_KEY[n])}) : w('ask3d'))}</small><button type="button" class="btn primary" id="lkb-3d-go" data-action="lkb3d">${e(S.failed3d ? w('retry') : w('show3d', {who:w(WHO_KEY[n])}))}</button>` : ''}</div>`;
@@ -440,7 +473,7 @@
     }
     return `<div class="lkb-stage flat">${flat}${chip}<div class="lkb-views" role="group">${cams}</div></div>`;
   }
-  function drop3d() { stopSpin(); try { S.st?.dispose?.(); } catch { /* gone */ } S.st = null; S.el3d = null; S.key3d = ''; }
+  function drop3d() { stopSpin(); try { S.st?.dispose?.(); } catch { /* gone */ } S.st = null; S.el3d = null; S.key3d = S.keyInk = ''; S.missInk = []; }
   function after(root, h) {
     S.h = h;
     if (!root?.querySelector?.('#lkb-app')) { stopNonstop(); if (S.st) drop3d(); return; }   // another page: the figure and its WebGL context go
@@ -450,15 +483,19 @@
     try {
       if (!S.st) {
         if (window.Stage3D.choice?.() == null) window.Stage3D.setEnabled(true);   // on here as in the Fitting room: kept like a click
-        S.st = window.Stage3D.create({tier:'face', notes:false});
+        S.st = window.Stage3D.create({tier:'face', notes:false, ink:{load:()=>import('./stage3d-ink.js'), url:id=>(S.h || h).tatUrl(id)}});
         S.st.on?.('failed', ()=>{ S.failed3d = true; drop3d(); (S.h || h).render(); });
         S.st.on?.('ready', d=>{ const H = S.h || h; S.miss3d = (d?.missing || []).map(m=>S.names.get(m?.item || m) || String(m?.item || m)); if (onPage(H)) paint(H); });
+        // tattoos the figure has no room for (a body part holds a few); one without a picture says so in Your look
+        S.st.on?.('ink', d=>{ const H = S.h || h, more = d?.who === WHO_KEY[S.n] ? d.more || [] : []; if (more.join() === S.missInk.join()) return; S.missInk = more; if (onPage(H)) paint(H); });
         S.el3d = document.createElement('div'); S.el3d.className = 'lkb-3d'; S.st.mount(S.el3d);
       }
       if (S.el3d && S.el3d.parentNode !== host) host.appendChild(S.el3d);
       const n = S.n, list = pieces(h, n), face = S.look[n].face, npc = face && npcHas(n, face) ? face : '';
       const key = WHO_KEY[n] + '|' + npc + '|' + list.map(p=>p.item + ':' + p.state).join(',');
       if (key !== S.key3d) { S.key3d = key; S.names = new Map(list.map(p=>[p.item, p.name])); S.miss3d = []; void S.st.setLook(WHO_KEY[n], list.map(({place, name, pic, ...p})=>p), {npc}); }
+      const ink = figInk(h, n), inkKey = WHO_KEY[n] + '|' + ink.map(x=>x.id).join();
+      if (inkKey !== S.keyInk) { S.keyInk = inkKey; void S.st.setInk?.(WHO_KEY[n], ink); }
     } catch { S.failed3d = true; drop3d(); h.render(); return; }
     thumbs(root, h);
   }
@@ -513,7 +550,7 @@
     return IDEAS.map(([id, theme])=>({l:lookOf(h, n, id), theme})).filter(x=>x.l && (!x.theme || x.l.ownBody)).map(x=>({...x, name:x.theme ? `${x.l.name} ${THEME_WORD[x.theme]}` : x.l.name}));
   }
   function summary(look) {
-    const k = (look.face ? 1 : 0) + HAIR_PARTS.filter(([slot])=>look.hair?.[slot]).length + (look.sets?.tattoos?.length || 0) + (look.sets?.skin?.length || 0) + (look.wear?.length || 0);
+    const k = (look.face ? 1 : 0) + HAIR_PARTS.filter(([slot])=>look.hair?.[slot]).length + (look.sets?.tattoos?.length || 0) + (look.sets?.skin?.length || 0) + (look.ink?.add?.length || 0) + (look.ink?.off?.length || 0) + (look.wear?.length || 0);
     return k === 1 ? w('countOne') : w('count', {n:k});
   }
   // what "Put in my save" will hand on, in words, and what is good to know
@@ -525,12 +562,16 @@
       const parts = HAIR_PARTS.filter(([slot])=>look.hair[slot]?.src === 'lp').length + look.sets.tattoos.length + look.sets.skin.length;
       if (parts) out.push(w('putParts', {n:parts}));
     }
+    const ink = tatPicks(h, n), k = ink.add.length + ink.off.length;
+    if (k) out.push(w('putTat', {n:k}));
     if (look.wear.length) out.push(w('putOutfit', {k:S.put[n].k || '…'}));
     return out;
   }
   function warnings(h, n) {
     const look = S.look[n], X = C(h, n), out = [w('w_trial')];
     if (look.face) out.push(w('w_face'));
+    const most = Math.max(h.tats?.()?.data?.seenMost || 17, tatList(h, n).filter(x=>x.worn).length);
+    if (tatPicks(h, n).add.length && window.BodyTattoos.after(inkHost(h, n), n).length > most) out.push(h.tv('ttMany', {most}));
     if (look.wear.length) {
       const cats = look.wear.map(([id])=>X?.map.get(id)).filter(Boolean).map(x=>X.place(x.t).cat);
       if (!cats.some(c=>c === 'bottoms' || c === 'full')) out.push(w('w_legs'));
@@ -575,7 +616,7 @@
   }
   function fromNow(h) {
     const n = S.n, d = wearData(h, n).d;
-    step(l=>{ l.face = ''; l.dressed = false; l.hair = {}; l.parts = {}; l.sets = {tattoos:[], skin:[]}; l.wear = [];
+    step(l=>{ l.face = ''; l.dressed = false; l.hair = {}; l.parts = {}; l.sets = {tattoos:[], skin:[]}; l.ink = {add:[], off:[]}; l.wear = [];
       for (const [id, st] of d?.now?.kits || []) { const x = C(h, n)?.map.get(id); if (x && plainV(x.v) && !ADULT.test(x.t.name || '')) wearOn(h, n, l, id, st); } });
   }
 
@@ -654,6 +695,16 @@
         h.synced?.();
       }
     }
+    // 4. the tattoos, on the look worn after this: the Tattoo editor's own picks stay, only what this page set before goes
+    const ink = tatPicks(h, n);
+    if (window.BodyTattoos?.ready(h) && (ink.add.length || ink.off.length || P.ink)) {
+      const was = P.ink || {add:[], off:[]}, snap = h.tatSnap(n), other = {add:'off', off:'add'};
+      const next = way => [...new Set([...snap[way].filter(id=>!was[way].includes(id) && !ink[other[way]].includes(id)), ...ink[way]])];
+      const ours = way => ink[way].filter(id=>was[way].includes(id) || !snap[way].includes(id));
+      P.ink = {add:ours('add'), off:ours('off')};
+      h.tatAll(n, {add:next('add'), off:next('off')});
+      if (ink.add.length + ink.off.length) done.push(w('putTat', {n:ink.add.length + ink.off.length}));
+    }
     if (!done.length) return say(bad ? 'bad' : 'ok', bad || w('same'));
     say(bad ? 'bad' : 'ok', [bad, w('ok', {list:done.join(', '), button:h.t('generate')}), look.wear.length ? w('okWear', {k:P.k}) : ''].filter(Boolean).join(' '));
     h.render();
@@ -698,7 +749,8 @@
       case 'lkbUse': { const x = mine().find(y=>String(y.at) === String(d.at) && y.who === n);
         if (x) step(l=>{ const v = x.look, ok = k => Array.isArray(k) && HEX8.test(k[0]) && HEX8.test(k[1]);
           l.face = typeof v.face === 'string' ? v.face : ''; l.dressed = !!v.dressed; l.hair = v.hair && typeof v.hair === 'object' ? JSON.parse(JSON.stringify(v.hair)) : {}; l.parts = {};
-          l.sets = {tattoos:(v.sets?.tattoos || []).filter(x=>typeof x === 'string'), skin:(v.sets?.skin || []).filter(x=>typeof x === 'string')}; l.wear = (v.wear || []).filter(ok).slice(0, MAX_LOOK); });
+          l.sets = {tattoos:(v.sets?.tattoos || []).filter(x=>typeof x === 'string'), skin:(v.sets?.skin || []).filter(x=>typeof x === 'string')};
+          l.ink = {add:(v.ink?.add || []).filter(x=>HEX8.test(x)), off:(v.ink?.off || []).filter(x=>HEX8.test(x))}; l.wear = (v.wear || []).filter(ok).slice(0, MAX_LOOK); });
         S.pop = ''; redraw(); return true; }
       case 'lkbLook': { const id = String(d.id || ''), l = lookOf(h, n, id); if (!l) return true; step(x=>{ faceOn(x, x.face === id ? '' : id); x.dressed = false; }); redraw(); return true; }
       case 'lkbOffLook': step(x=>{ x.face = ''; x.dressed = false; }); redraw(); return true;
@@ -712,6 +764,11 @@
         step(l=>{ if (id && HEX8.test(id)) l.hair[kind] = id; else delete l.hair[kind]; }); redraw(); return true; }
       case 'lkbSet': { const kind = String(d.slot || ''), id = String(d.id || ''); if (!SET_KINDS.includes(kind) || S.look[n].face) return true;
         step(l=>{ const a = l.sets[kind]; l.sets[kind] = a.includes(id) ? a.filter(x=>x !== id) : [...a, id]; }); redraw(); return true; }
+      case 'lkbTat': { const id = String(d.id || ''), x = tatList(h, n).find(y=>y.o.id === id); if (!x) return true;
+        step(l=>{ const way = x.worn ? 'off' : 'add', a = l.ink[way]; l.ink[way] = a.includes(id) ? a.filter(y=>y !== id) : [...a, id]; });
+        if (S.q && TAT_VIEW[x.zone]) cam(TAT_VIEW[x.zone]);
+        redraw(); return true; }
+      case 'lkbOffTat': step(l=>{ l.ink = {add:l.ink.add.filter(x=>x !== d.id), off:l.ink.off.filter(x=>x !== d.id)}; }); redraw(); return true;
       case 'lkbOffSet': step(l=>{ if (SET_KINDS.includes(d.slot)) l.sets[d.slot] = l.sets[d.slot].filter(x=>x !== d.id); }); redraw(); return true;
       case 'lkbWear': { const id = String(d.id || ''), x = tileOf(h, n, id); if (!x) return true;
         const on = wornOf(h, n, x.t); step(l=>{ if (on) l.wear = l.wear.filter(k=>k[0] !== on[0]); else wearOn(h, n, l, id, x.v.state); });
@@ -730,6 +787,7 @@
         if (!lk.has('face')) { l.face = ''; l.dressed = false; }
         for (const [slot, , tone] of HAIR_PARTS) if (!lk.has(slot)) { delete l.hair[slot]; if (tone) delete l.hair[tone]; }
         for (const kind of SET_KINDS) l.sets[kind] = l.sets[kind].filter(id=>lk.has('set:' + id));
+        l.ink = {add:l.ink.add.filter(id=>lk.has('tt:' + id)), off:l.ink.off.filter(id=>lk.has('tt:' + id))};
         l.wear = l.wear.filter(([id])=>lk.has('w:' + (X?.map.get(id)?.t.k || id))); }); redraw(); return true; }
       case 'lkbPut': void put(h); return true;
     }
