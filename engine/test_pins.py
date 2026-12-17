@@ -140,7 +140,7 @@ NEW_MODULES = {
     'outfit_studio.py':'c46ab63354dd94992a50e17476639130630bebb1a667eeb4f1b137b76bd4ca34',
     # 2026-12-13 Car Studio 3D (Trial): cars and parts of the same site too (car/, part/, STAND); reviewed
     # 2026-12-14: a piece every option of a part's switch shows is always listed (1,700 parts were drawn without one); reviewed
-    'stage3d.py': '77f19e7803419411aa949e2029ccc2295d239e6608f4ea4c3ecf463fa43e0cda',   # cars join 2026-12-16: car fit, one editor, wraps, police kit fix (cars-join-127)
+    'stage3d.py': '9ae386afd9e261e6ad1b6ce7120629f35a67816ccd9bac5d2533e88edb723ed4',   # 2026-12-17 Look builder: other people's looks (npc index) and their faces, behind the same guard (f201-lookbuilder; engine/test_stage3d_npc.py)
     # 0.8.9 cars: which part fits which slot, its name and its shop item (data: neon/car_parts.json). Its own tests:
     # engine/test_car_parts.py
     # 2026-12-11: a car may name more than one shared list of parts, the game's names (parts, rims), one name once in a list

@@ -69,16 +69,21 @@
   function tab(host, n) {
     const a = host.tats?.(), who = host.who[n], dis = host.blocked();
     const head = `<p class="muted small bd-credit">${host.esc(host.t('ttCredit'))} <button type="button" class="tt-src" data-action="openCredit" data-kind="t" data-id="game8">${host.esc(host.t('ttG8Link'))}</button></p>`;
-    if (!a || (!a.data && !a.error)) { host.loadTats?.(); return head + `<p class="muted" role="status"><span class="bd-spin bt-spin" aria-hidden="true"></span> ${host.esc(host.t('ttLoading'))}</p>`; }
+    // 2.0.2 the tattoo set (Max everything's switch, the Tattoos page's card): app.js draws its card, its click is the app's own
+    const set = host.tatSet?.() || '', setBox = set ? `<section class="bd-sec bt-set" id="bt-set">${set}</section>` : '';
+    if (!a || (!a.data && !a.error)) { host.loadTats?.(); return head + `<p class="muted" role="status"><span class="bd-spin bt-spin" aria-hidden="true"></span> ${host.esc(host.t('ttLoading'))}</p>` + setBox; }
     const c = me(host, n);
-    if (a.error || !c) return head + `<p class="bd-why">${host.esc(a.error || host.t('ttCantRead'))}</p>`;
+    if (a.error || !c) return head + `<p class="bd-why">${host.esc(a.error || host.t('ttCantRead'))}</p>` + setBox;
     const p = host.tatSnap(n), add = new Set(p.add), off = new Set(p.off), has = worn(c), rest = idle(c).filter(id => !add.has(id)), own = new Set(each(c).map(([id]) => id));
     const notes = (host.tatNotes?.(n) || []).map(t => `<p class="bd-why small" role="note">${host.esc(t)}</p>`).join('');
     const on = has.map(id => row(host, n, id, off.has(id) ? 'off' : add.has(id) ? 'add' : '', dis)).concat([...add].filter(id => !has.includes(id)).map(id => row(host, n, id, 'add', dis))).join('');
     const wearing = `<section class="bd-sec" aria-labelledby="bt-w-h"><h3 id="bt-w-h">${host.esc(host.tv('ttWearing', {who}))} <small class="muted">${after(host, n).length}</small></h3>`
       + (on ? `<ul class="bt-rows">${on}</ul>` : `<p class="muted small">${host.esc(host.tv(rest.length ? 'ttNoneWorn' : 'ttNone', {who}))}</p>`)
       + (add.size + off.size > 1 ? `<button type="button" class="bd-link" id="bt-clear" data-action="bdTatClear" ${dis ? 'disabled' : ''}>${x(host, 'btUndoAll')}</button>` : '') + '</section>';
-    const idles = rest.length ? `<section class="bd-sec" aria-labelledby="bt-i-h"><h3 id="bt-i-h">${host.esc(host.tv('ttIdle', {who}))}</h3><p class="muted small">${host.esc(host.t('ttIdleHow'))}</p><ul class="bt-rows">${rest.map(id => row(host, n, id, off.has(id) ? 'off' : 'idle', dis)).join('')}</ul></section>` : '';
+    // 2.0.2 the Tattoos page's "Put all on" (each one in the save and not on the body, as one step of Undo)
+    const canOn = rest.filter(id => c.have?.[id] && !off.has(id)).length;
+    const idles = rest.length ? `<section class="bd-sec" aria-labelledby="bt-i-h"><h3 id="bt-i-h">${host.esc(host.tv('ttIdle', {who}))}</h3><p class="muted small">${host.esc(host.t('ttIdleHow'))}</p><ul class="bt-rows">${rest.map(id => row(host, n, id, off.has(id) ? 'off' : 'idle', dis)).join('')}</ul>`
+      + `<button type="button" class="ch-more bt-more" id="bt-on-all" data-action="bdTatOnAll" ${dis || !canOn ? 'disabled' : ''}>${host.esc(host.tv('ttPutAll', {n: canOn}))}</button></section>` : '';
     // the parlours' tattoos: by body part, by name; those with a picture first, then by name. A pick never moves a card
     const q = S.q.trim().toLowerCase(), all = [...offer(host, n).values()].filter(o => !own.has(o.id)), zones = ZONES.filter(z => all.some(o => zoneOf(o) === z));
     if (S.zone !== 'all' && !zones.includes(S.zone)) S.zone = 'all';
@@ -87,7 +92,7 @@
     const search = `<input type="search" class="ch-q bd-q" id="bd-tat-q" maxlength="40" autocomplete="off" spellcheck="false" value="${host.esc(S.q)}" placeholder="${host.esc(host.t('ttSearch'))}" aria-label="${host.esc(host.t('ttSearch'))}">`;
     const chips = `<div class="bd-filters bt-zones" role="group" aria-label="${x(host, 'btPlace')}">${chip('all', say(host, 'btAll'))}${zones.map(z => chip(z, host.t('ttZ' + (z || 'none')))).join('')}</div>`;
     const cards = list.length ? `<div class="bd-hgrid">${list.slice(0, S.show).map(o => card(host, o, add.has(o.id), dis)).join('')}</div>${list.length > S.show ? `<button type="button" class="ch-more bt-more" id="bt-more" data-action="bdTatMore">${x(host, 'btMore', {n: Math.min(STEP, list.length - S.show)})}</button>` : ''}` : `<p class="muted small">${host.esc(host.t('ttNoMatch'))}</p>`;
-    return head + `<p class="bd-note small">${x(host, 'btIntro')} ${x(host, 'btSpot')}</p>` + notes + wearing + idles
+    return head + `<p class="bd-note small">${x(host, 'btIntro')} ${x(host, 'btSpot')}</p>` + notes + wearing + idles + setBox
       + `<section class="bd-sec" aria-labelledby="bt-a-h"><h3 id="bt-a-h">${host.esc(host.tv('ttAdd', {who}))} <small class="muted">${list.length}</small></h3>${search}${chips}${cards}</section>`;
   }
 
@@ -123,6 +128,11 @@
       case 'bdTatOn':                                                                 // in the save, not on the body: put on
         if (c?.have?.[id] && change(host, n, page, (add, off) => { off.delete(id); add.add(id); })) { S.go = id; page.soft(host); }
         return true;
+      case 'bdTatOnAll': {                                                            // 2.0.2: every one in the save and not on the body: put on
+        const ids = c ? idle(c).filter(y => c.have?.[y]) : [];
+        if (change(host, n, page, (add, off) => { const go = ids.filter(y => !off.has(y) && !add.has(y)); if (!go.length) return false; for (const y of go) add.add(y); })) page.soft(host);
+        return true;
+      }
       case 'bdTatClear': if (change(host, n, page, (add, off) => { if (!add.size && !off.size) return false; add.clear(); off.clear(); })) page.soft(host); return true;
       case 'bdTatSee': page.stage()?.seeInk?.(id); return true;
       case 'bdTatZ': { const z = el.dataset.z; if (z !== 'all' && !ZONES.includes(z)) return true; S.zone = z; S.show = STEP; page.view(z === 'all' ? 'full' : CAMERA[z] || 'full'); page.redraw(host); return true; }

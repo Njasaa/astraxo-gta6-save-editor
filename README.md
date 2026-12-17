@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.0.1-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.1.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -31,6 +31,14 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 </div>
 
 ---
+
+## 🆕 New in 2.1.0
+
+- 🧩 **Look builder** *(Trial)*: build Lucia's or Jason's look piece by piece on the 3D figure, faces too, then put it in your save.
+- ✨ **New look**: framed menu tabs with a light intro, big Lucia and Jason cards, Hair and Tattoos inside the Body Editor, Create your outfit first.
+- 🔑 **Free key**: when GarlicSaves stops accepting its sign-in, a **Sign in again** button shows at once, with no long waits.
+- ❌ **The X button** closes the app again. During a PS5 transfer it asks first.
+- ⚡ **Small updates**: from now on, fixes download only the changed files, often under 1 MB.
 
 ## 🆕 New in 2.0.0
 
@@ -332,6 +340,10 @@ his release signature) and runs it in the background. It is not changed and not 
 people have, and how a piece of another character goes on, are from [VIce Studio](https://github.com/Loomirr/VIceStudio) by
 Loomirr (GPL-3.0); who wears what is also from Save Garage by NotHGM and [Kerosene](https://github.com/ACDevkit/Kerosene) by
 ACDevkit (MIT). See [NOTICE.md](NOTICE.md).
+
+**Look builder** *(Trial)*: the page's design and flow and its numbered ready-made looks are from XENO Custom Build by Xeno, used with
+his permission (2026-12-17), redone in our own code and theme. Its 3D models are Save Garage's by NotHGM, downloaded from savegarage.dev
+only after you turn 3D on.
 
 The **Outfit editor** uses Save Garage's own save editors, copied unchanged into `engine/sgx` (see `engine/sgx/SOURCE.txt`).
 We found them through **[Sidesave / GTA 6 Unlocks](https://github.com/Gabaniasty/sidesave)** by **JTA2K**. Thank you!

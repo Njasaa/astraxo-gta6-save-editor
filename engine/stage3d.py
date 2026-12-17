@@ -24,13 +24,22 @@ GET /api/stage3d/car/<id>        2026-12-13, Car Studio 3D (Trial): one car of o
                                  one car, only the checked fields that ui/sg3d/garage3d.js reads
 GET /api/stage3d/part/<part>     a part (8 hex digits) the car itself has no model of: the same manifest with another car that
                                  has one, cut down to its body and that part (a rim, a steering wheel, a plate frame)
+GET /api/stage3d/npc/<who>       2026-12-17, the Look builder (Trial): the looks of the game's other people Save Garage has
+                                 whole models of (npc/index.json, "save-garage-npc3d/1"; NPC_*): {format, who, source, looks:
+                                 {id: {hash, kind, base: {web, hd}, hair: {web} | null, layers, skin, own}}}. In the game such a
+                                 look replaces the face, the hair and the body together: the page draws that base and hair in
+                                 place of the player's. Their files come through file/, only those this index names, at its sizes
+GET /api/stage3d/face/<hash>     a face picture of one of those looks (thumbs/npc/<model hash>.webp), only when the assets'
+                                 list of faces names it (FACES): a checked WebP (RIFF....WEBP), at most FACE_MAX, image/webp.
+                                 Behind the same guard as the rest (no exception for an <img>): the page asks with the header
+                                 and shows the picture as a blob: URL (ui/stage3d.js faceUrl)
 
 The guard (answer): only a caller on this computer (127.0.0.1 or ::1, Host 127.0.0.1 or localhost, no Origin but a
 local one, no cross-site Sec-Fetch-Site) that sends the header X-Stage3D: 1 (a cross-site page can't send it without a
 preflight this server never grants). Only https://savegarage.dev/assets3d/ is ever fetched; only paths of the
-manifest's characters and garments; no redirect is followed (any 3xx is refused); a size limit while reading (and the
-manifest's own byte count, for a model); nothing about the user or the save goes with a request (a generic client
-name, no cookies, no referrer).
+manifest's characters and garments (and of npc/index.json's looks, and listed faces); no redirect is followed (any 3xx
+is refused); a size limit while reading (and the manifest's own byte count, for a model); nothing about the user or the
+save goes with a request (a generic client name, no cookies, no referrer).
 """
 import functools
 import http.client
@@ -101,6 +110,25 @@ GLB_TYPES = ('model/gltf-binary', 'application/octet-stream', 'binary/octet-stre
 JSON_TYPES = ('application/json', 'text/json', 'text/plain')
 SOURCE = {'name': 'Save Garage by NotHGM', 'url': 'https://github.com/NotHGM/save-garage', 'assets': ASSETS,
           'licence': 'GPL-3.0 with the additional terms in NOTICE-SaveGarage'}
+# 2026-12-17 the looks of the game's other people (the Look builder, Trial). Save Garage 1.61.0's own reader of the same file
+# is its ui/wardrobe/viewer-npc.js readIndex (GPL-3.0, NotHGM); build_npc keeps its rules and adds ours: every file lies in
+# the folder of its own character (as a car's file does), sizes as numbers, counts capped
+NPC_INDEX = ASSETS + 'npc/index.json'
+NPC_WIRE = 8 << 20                               # npc/index.json as sent (gzip): about 95 kB today
+NPC_MAX = 16 << 20                               # as JSON: about 1 MB today (1,304 looks)
+NPC_LOOKS = 4000                                 # looks of one character at most (Jason has 792 today)
+NPC_ID = re.compile(r'[a-z0-9_]{1,64}')          # a look id: the same ids as our Characters looks (engine/characters.py)
+NPC_FILE = re.compile(r'(?!.*\.\.)npc/(?:hd/)?(lucia|jason)/[A-Za-z0-9_][A-Za-z0-9_.-]{0,160}\.glb')
+WORD = re.compile(r'[a-z_]{1,24}')               # a look's kind ('people', 'cast') and the roles it lists
+SKIN = ('upper', 'lower')                        # the whole body skins a look's base may carry (viewer-npc.js SKIN_SLOTS)
+# the faces of those people (Save Garage 1.61.0's ui/npcfaces.js): thumbs/manifest.json lists them ("npc", or items.npc),
+# else the faces' own thumbs/npc/manifest.json ("items"); a picture is thumbs/npc/<model hash>.webp
+FACES = (ASSETS + 'thumbs/manifest.json', ASSETS + 'thumbs/npc/manifest.json')
+FACES_MAX = 8 << 20                              # one list as JSON (thumbs/manifest.json lists the garments' pictures too)
+FACES_MOST = 20000                               # hashes in a list at most (npcfaces.js MAX)
+FACE_MAX = 256 << 10                             # one face picture (256 x 256 pixels: about 4 kB today)
+FACE_KEEP = 16 << 20                             # face pictures kept in memory, newest last
+WEBP_TYPES = ('image/webp', 'application/octet-stream', 'binary/octet-stream')
 
 
 class Refused(Exception):
@@ -721,6 +749,8 @@ def model(path):
     if mine:
         x = _entry(_cars(), mine.group(1))
         files = _car_files(x) if x else {}
+    elif path.startswith('npc/'):                       # 2026-12-17: a file of another person's look: only npc/index.json
+        _, files = _NPC.get()                           # names one (build_npc: NPC_FILE, in its own character's folder)
     else:
         _, files = _manifest()
     if path not in files:
@@ -801,14 +831,228 @@ def _fetch_model(path, declared):
     return data
 
 
+# ---- 2026-12-17 the Look builder (Trial): the looks of the game's other people, whole (npc/index.json), and their faces.
+# Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage), GPL-3.0 with the additional terms in
+# NOTICE-SaveGarage: the index as its ui/wardrobe/viewer-npc.js readIndex reads it, the faces list as its ui/npcfaces.js
+# faces() does.
+class _Doc:
+    """One more JSON file of the assets, read as the manifest is (_manifest): at most once an hour, one read at a time and
+    outside _LOCK, the last good one meanwhile and while the site doesn't answer, a failure kept for a minute (no
+    hammering), nothing kept from a read that forget() came during. read(): the checked value, or Refused."""
+    def __init__(self, read):
+        self.read, self.flight, self.gen = read, None, 0
+        self.t, self.value, self.error, self.error_t = 0.0, None, None, 0.0
+
+    def drop(self):                                      # under _LOCK (forget)
+        self.t, self.value, self.error, self.error_t, self.gen = 0.0, None, None, 0.0, self.gen + 1
+
+    def get(self):
+        while True:
+            with _LOCK:
+                now = time.time()
+                if self.value is not None and now - self.t < MANIFEST_TTL:
+                    return self.value
+                if self.error and now - self.error_t < 60:
+                    raise Refused(self.error)
+                busy = self.flight
+                if busy is None:
+                    self.flight = mine = threading.Event()
+                    gen = self.gen
+                    break
+                if self.value is not None:               # the hourly re-read is under way: the last good one meanwhile
+                    return self.value
+            if not busy.wait(DEADLINE + TIMEOUT):
+                raise Refused('offline')
+        try:
+            try:
+                value = self.read()
+            except Refused as e:
+                with _LOCK:
+                    now = time.time()
+                    if gen != self.gen:                  # forget() came during the read: nothing is kept
+                        raise
+                    if self.value is not None:           # the last good one, asked again in a minute
+                        self.t = now - MANIFEST_TTL + 60
+                        return self.value
+                    self.error, self.error_t = e.code, now
+                raise
+            with _LOCK:
+                if gen == self.gen:
+                    self.t, self.value, self.error = time.time(), value, None
+            return value
+        finally:
+            with _LOCK:
+                self.flight = None
+            mine.set()
+
+
+def build_npc(j):
+    """({who: {id: look}}, files {path: bytes}) from npc/index.json's JSON: a look {hash, kind, base: {web, hd}, hair: {web} |
+    None, layers, skin, own}, only with a base file in its own character's folder (web; hd when it has one). ValueError for
+    a file of another format or one without a look."""
+    if not isinstance(j, dict) or j.get('format') != 'save-garage-npc3d/1':
+        raise ValueError('format')
+    looks = j.get('looks') if isinstance(j.get('looks'), dict) else {}
+    out, files = {}, {}
+
+    def one(f, w):
+        p = f.get('file') if isinstance(f, dict) else None
+        m = NPC_FILE.fullmatch(p) if isinstance(p, str) else None
+        b = f.get('bytes') if m else None
+        return {'file': p, 'bytes': b} if m and m.group(1) == w and type(b) is int and 0 < b <= FILE_MAX else None
+
+    def words(x, ok, most):
+        seen = []
+        for r in (x if isinstance(x, list) else [])[:most]:
+            if isinstance(r, str) and ok(r) and r not in seen:
+                seen.append(r)
+        return seen
+    for w in WHO:
+        mine = {}
+        for k, x in _items(looks.get(w), NPC_LOOKS):
+            b = x.get('base') if NPC_ID.fullmatch(k) and isinstance(x, dict) else None
+            web = one(b, w)
+            if not web:
+                continue
+            hd, hair = one(b.get('hd'), w), one(x.get('hair'), w)
+            ml = b.get('mesh_layers')
+            h, kind = x.get('hash'), x.get('kind')
+            mine[k] = {'hash': h if isinstance(h, str) and HEX8.fullmatch(h) else '',
+                       'kind': kind if isinstance(kind, str) and WORD.fullmatch(kind) else '',
+                       'base': {'web': web, 'hd': hd}, 'hair': {'web': hair} if hair else None,
+                       'layers': {g: l for g, l in _items(ml, 64) if HEX16.fullmatch(g) and isinstance(l, str) and HEX8.fullmatch(l)},
+                       'skin': words(x.get('skin'), lambda r: r in SKIN, 8),
+                       'own': words(x.get('own'), lambda r: WORD.fullmatch(r) is not None, 16)}
+            for t in (web, hd, hair):
+                if t:
+                    files[t['file']] = max(files.get(t['file'], 0), t['bytes'])
+        if mine:
+            out[w] = mine
+    if not out:
+        raise ValueError('no looks')
+    return out, files
+
+
+def _read_npc():
+    raw = _get(NPC_INDEX, NPC_MAX, JSON_TYPES, wire=NPC_WIRE)
+    try:
+        return build_npc(json.loads(raw.decode('utf-8')))
+    except Exception:                                    # any hostile JSON (deep nesting, odd types): not the index
+        raise Refused('format')
+
+
+def face_list(j):
+    """The model hashes (8 hex digits) a faces list names, as npcfaces.js faces() reads it: "save-garage-thumbs/..." with
+    items.npc (or npc), or "save-garage-npc-thumbs/..." with items. An empty set for anything else."""
+    f = j.get('format') if isinstance(j, dict) else None
+    if not isinstance(f, str):
+        return frozenset()
+    if f.startswith('save-garage-npc-thumbs/'):
+        lst = j.get('items')
+    elif f.startswith('save-garage-thumbs/'):
+        it = j.get('items')
+        lst = it['npc'] if isinstance(it, dict) and isinstance(it.get('npc'), list) else j.get('npc')
+    else:
+        lst = None
+    out = set()
+    for x in (lst if isinstance(lst, list) else [])[:FACES_MOST]:
+        h = x.strip().lower() if isinstance(x, str) else ''
+        h = h[2:] if h.startswith('0x') else h
+        if HEX8.fullmatch(h):
+            out.add(h)
+    return frozenset(out)
+
+
+def _read_faces():
+    """The faces list: thumbs/manifest.json's, else thumbs/npc/manifest.json's; an empty set when neither has one (kept an
+    hour, as a list would be). Any other trouble (offline) is Refused and kept a minute."""
+    for url in FACES:
+        try:
+            raw = _get(url, FACES_MAX, JSON_TYPES)
+        except Refused as e:
+            if e.code == 'missing':
+                continue
+            raise
+        try:
+            got = face_list(json.loads(raw.decode('utf-8')))
+        except Exception:                                # not JSON, or hostile: no faces from this one
+            got = frozenset()
+        if got:
+            return got
+    return frozenset()
+
+
+_NPC = _Doc(_read_npc)
+_FACE_LIST = _Doc(_read_faces)
+_FACED = {}                                       # hash -> a checked face picture, newest last
+_FACED_N = [0]
+
+
+def npc(who):
+    """GET /api/stage3d/npc/<who>: the looks of other people npc/index.json has for one character, by look id."""
+    if who not in WHO:
+        raise Refused('who', 404)
+    looks, _ = _NPC.get()
+    if who not in looks:
+        raise Refused('missing', 404)
+    return {'format': 'astra-npc3d/1', 'who': who, 'source': SOURCE, 'looks': looks[who]}
+
+
+def is_webp(b):
+    """A whole WebP file: RIFF, its size field the file's own, WEBP, then a VP8, VP8L or VP8X chunk; at most FACE_MAX."""
+    return (isinstance(b, bytes) and 20 <= len(b) <= FACE_MAX and b[:4] == b'RIFF' and b[8:12] == b'WEBP'
+            and int.from_bytes(b[4:8], 'little') == len(b) - 8 and b[12:16] in (b'VP8 ', b'VP8L', b'VP8X'))
+
+
+def face(h):
+    """GET /api/stage3d/face/<hash>: the checked face picture of a model the faces list names (kept in memory)."""
+    if not isinstance(h, str) or not HEX8.fullmatch(h):
+        raise Refused('path', 400)
+    if h not in _FACE_LIST.get():
+        raise Refused('missing', 404)
+    key = 'face/' + h                                    # never a model's path (those end in .glb)
+    while True:
+        with _LOCK:
+            hit = _FACED.pop(h, None)
+            if hit is not None:
+                _FACED[h] = hit
+                return hit
+            busy = _FLIGHT.get(key)
+            if busy is None:
+                _FLIGHT[key] = mine = threading.Event()
+                break
+        if not busy.wait(DEADLINE + TIMEOUT):             # the same picture asked twice: one download
+            raise Refused('offline')
+    try:
+        data = _get(ASSETS + 'thumbs/npc/%s.webp' % h, FACE_MAX, WEBP_TYPES)
+        if not is_webp(data):
+            raise Refused('bad')
+        with _LOCK:
+            if h not in _FACED:
+                _FACED[h] = data
+                _FACED_N[0] += len(data)
+                while _FACED_N[0] > FACE_KEEP and _FACED:
+                    _FACED_N[0] -= len(_FACED.pop(next(iter(_FACED))))
+        return data
+    finally:
+        with _LOCK:
+            _FLIGHT.pop(key, None)
+        mine.set()
+
+
 def forget():
     """Drop the manifest and every kept model (tests; a new manifest next time). A manifest read under way keeps
-    nothing (2026-12-11: it no longer holds _LOCK, so gen tells it that forget() came)."""
+    nothing (2026-12-11: it no longer holds _LOCK, so gen tells it that forget() came). 2026-12-17: the looks of other
+    people and the faces too."""
     with _LOCK:
         _STATE.update(t=0.0, index=None, files=None, cars=None, error=None, error_t=0.0, gen=_STATE['gen'] + 1)
         _CACHE.clear()
         _SHAPED.clear()
         _CACHED[0] = 0
+        _NPC.drop()
+        _FACE_LIST.drop()
+        _FACED.clear()
+        _FACED_N[0] = 0
 
 
 # ---- the guard and the answer app.py sends
@@ -833,7 +1077,7 @@ def local_caller(client_ip, headers):
     return (get('X-Stage3D') or '').strip() == '1'
 
 
-ROUTE = re.compile(r'/api/stage3d/(index|file|shape|car|part)/(.{1,240})')
+ROUTE = re.compile(r'/api/stage3d/(index|file|shape|car|part|npc|face)/(.{1,240})')
 
 
 def answer(path, client_ip, headers):
@@ -854,6 +1098,10 @@ def answer(path, client_ip, headers):
             return js(200, car(m.group(2)))
         if m.group(1) == 'part':
             return js(200, part(m.group(2)))
+        if m.group(1) == 'npc':                          # 2026-12-17 the Look builder (Trial)
+            return js(200, npc(m.group(2)))
+        if m.group(1) == 'face':
+            return 200, face(m.group(2)), 'image/webp'
         return 200, model(m.group(2)), 'model/gltf-binary'
     except Refused as e:
         return js(e.status, {'error': 'stage3d_' + e.code})

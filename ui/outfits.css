@@ -394,6 +394,8 @@ html.pop-on{overflow:hidden}   /* ui/popcard.js sets it: the page behind stands 
 }
 @container oz (max-width:560px){
   .oz-tab{flex:1 1 0;flex-direction:column;gap:4px;padding:0 4px;font-size:13px}
+  .oz-bar .oz-tabs{height:auto;min-height:var(--h)}                                              /* 2.0.2 "Create your outfit" on two lines under its icon: the row grows, nothing is cut */
+  .oz-bar .oz-tab{height:auto;min-height:calc(var(--h) - 12px);padding:5px 4px}
   .oz-bar .oz-tab>small{display:none}
   .oz-tab>em{position:absolute;top:3px;right:6px;min-width:22px;height:18px;padding:0 5px;font-size:11px}
   .oz-people{flex:1 1 100%}

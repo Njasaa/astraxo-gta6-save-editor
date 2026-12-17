@@ -2579,6 +2579,8 @@
     {id:'characters', icon:'users', trial:true, get name() { return CH?.name() || ''; }, get hint() { return CH?.hint() || ''; }},
     // 2026-12-16 Body Editor (Trial, 1.2.7): the body on a live 3D figure, hair and beard too (ui/body-page.js); the same picks as Characters and Styles
     {id:'bodyed', icon:'user', trial:true, get name() { return bdWord('bdName'); }, get hint() { return bdWord('bdHint'); }},
+    // 2.0.1 Look builder (Trial): a look piece by piece on the 3D figure (ui/look-builder.js); it hands the picks to Characters, the Hair editor and the Outfit editor
+    {id:'lookbuilder', icon:'sparkle', trial:true, get name() { return lbWord('name'); }, get hint() { return lbWord('hint'); }},
     {id:'vehicles', icon:'car', get name() { return t('cat_vehicles'); }, get hint() { return t('catHint_vehicles'); }, tabs:['vehicles'], feats:['properties','upgrades','tracker']},
     // 2026-12-14 Car Editor (Trial; the owner: "same a section only for car editor like a tab category"): ui/careditor.js
     {id:'careditor', icon:'car', trial:true, get name() { return window.CarEditor?.words(carEditorHost()).name || ''; }, get hint() { return window.CarEditor?.words(carEditorHost()).hint || ''; }},
@@ -2655,15 +2657,29 @@
   // the hair the Hair editor's (basket.hair); nothing is copied. Its stage (ui/body3d/stage.js) stays in #bd-stage-host (morphKids)
   const bdWord = key => String(window.UI_COPY?.[lang]?.[key] ?? window.UI_COPY?.en?.[key] ?? '');
   const bdOn = () => !!window.BodyPage && !!CH?.body && !!(rowOf('characters', 0) || rowOf('characters', 1));
-  const bdCount = () => bdOn() && selected !== LIB ? window.BodyPage.count(bodyHost()) : 0;
+  const bdCount = () => bdOn() && selected !== LIB ? window.BodyPage.count(bodyHost()) + (window.LookParts?.count() || 0) : 0;   // 2.0.2: the parts from other characters are in its Hair tab
+  // 2.0.2 (the owner, 2026-12-17: "why we need hair and tattoos tab if we already have them in the slider"): where the Body Editor
+  // opens, its Hair, Beard and Tattoos tabs hold all of the Hair and Tattoos pages (also the tattoo set, "Put all on" and the parts
+  // from other characters), so those two have no sub tab and no page there (catParts); a save it cannot open (a library copy, a save
+  // without the looks) keeps them as before. A way to one of them opens the Body Editor on that tab: the category to open instead, or ''
+  const BODY_TAB = {styles:'hair', tattoos:'tattoos'};
+  const bodyHas = (id, slot) => !!BODY_TAB[id] && !!slot && slot.file !== LIB && bdOn() && typeof window.BodyPage?.open === 'function' && (id !== 'tattoos' || !!window.BodyTattoos);
+  function bodyFor(id) {
+    if (!bodyHas(id, currentSlot())) return '';
+    window.BodyPage.open(BODY_TAB[id]);
+    return 'bodyed';
+  }
   function bodyHost() {
     return {esc, icon, face, who:WHO, lang:()=>lang, t, tv, blocked, render, trial:()=>t('trialTag'), trialTag:()=>t('reviewTrial'), ch:()=>CH, base:()=>{ try { return new URL('.', location.href); } catch { return null; } },
       picBox:(kind, o)=>picBox(kind, o), barber:()=>aux.barber?.for === selected ? aux.barber : null, loadBarber:()=>{ if (!aux.barber?.loading) void loadBarber().then(()=>{ if (edCat === 'bodyed') render(); }); },
       hair:n=>basket.hair[n], hairAll:(n, list)=>{ basket.hair[n] = new Map(list); syncPicks(); },
       hairSet:(n, kind, id)=>{ if (id) basket.hair[n].set(kind, id); else basket.hair[n].delete(kind); syncPicks(); if (bdPaint()) window.BodyPage.later(render); },   // its own part now, the whole page a moment later
       // why the hair of n cannot change here (the Hair editor's words), or ''
-      hairWhy:n=>{ const c = bbChar(aux.barber?.data, n); return !c ? '' : CH?.pick(n) ? tv('bbLookWait',{who:WHO[n]}) : c.problem ? (c.problem === 'barber_no_hair' ? tv('bbNoHair',{who:WHO[n]}) : t('bbCantRead')) : ''; },
+      hairWhy:n=>{ const c = bbChar(aux.barber?.data, n); return !c ? '' : CH?.pick(n) ? tv('bbLookWait',{who:WHO[n]}) : c.problem ? (c.problem === 'barber_no_hair' ? tv('bbNoHair',{who:WHO[n]}) : c.problem === 'barber_look_face' ? tv('bbLookFace',{who:WHO[n]}) : t('bbCantRead')) + (c.detail ? ` (${c.detail})` : '') : ''; },
       lookOn:n=>!!bbChar(aux.barber?.data, n)?.otherLook || lookFor(n),
+      // 2.0.2 what the Hair and Tattoos pages had besides (bodyFor): the tattoo set's card (Max everything's switch) and the parts from other characters (ui/look-parts.js)
+      tatSet:()=>{ const f = FEATURES.find(x=>x.id === 'tattoos'); return f && featureItems(f).length ? featureCard(f) : ''; },
+      parts:n=>window.LookParts && selected && selected !== LIB ? window.LookParts.html(n, lpHost(n)) : '', partsCount:n=>window.LookParts?.countOf?.(n) || 0,
       // 2026-12-16 its Tattoos tab (ui/body-tattoos.js): the Tattoo editor's data and picks (basket.tatAdd, tatOff), nothing copied
       tats:()=>aux.tattoos?.for === selected ? aux.tattoos : null, loadTats:()=>{ if (selected && selected !== LIB) void loadTattoos(); }, tatNotes:n=>ttNotes(n),
       tatSnap:n=>({add:[...ttSel(n)], off:[...basket.tatOff[n]]}),
@@ -2674,6 +2690,25 @@
       // figure has settled: a full draw takes about 35 ms, which a moving figure would show (the owner: "buttery smooth")
       soft:()=>{ syncPicks(); if (bdPaint()) window.BodyPage.later(render); },   // the whole page when the figure has settled (body-page.js keeps that timer)
       paint:()=>{ bdPaint(); }};   // its own part only: a tab, a camera, a switch (nothing that Prepare sends)
+  }
+  // ---- 2.0.1 Look builder (Trial, ui/look-builder.js): a draft of its own; "Put this look in my save" hands each part to the page's
+  // own writers: Characters' pick (CH), the Hair editor's basket (basket.hair) and one outfit through the Outfits page's rules (as Share codes)
+  const lbWord = k => String(window.LookBuilder?.words?.()[k] || '');
+  function lbHost() {
+    return {MOCK, esc, icon, face, who:WHO, lang:()=>lang, t, tv, blocked, render, toast, request, selected:()=>selected, trial:()=>t('trialTag'), owner:()=>pol()?.owner === true,
+      find:sel=>root.querySelector(sel), picBox, sgPic, demo:n=>window.SaveDemoOutfitStudio(n),
+      barber:()=>aux.barber?.for === selected ? aux.barber : null, loadBarber:()=>{ if (!aux.barber?.loading) void loadBarber().then(()=>{ if (edCat === 'lookbuilder' && !lbPaint()) render(); }); },
+      hairPic:(o, kind)=>bbPic(aux.barber?.data || {}, o, kind), hair:n=>basket.hair[n], hairSet:(n, kind, id)=>{ if (id) basket.hair[n].set(kind, id); else basket.hair[n].delete(kind); syncPicks(); },
+      ch:()=>CH, chLooks:()=>chLooks(), oedit:basket.oedit, oeState:()=>aux.oedit, oeLoad:loadOedit,
+      lp:()=>window.LookParts || null, lpHost:()=>lpHost(), synced:()=>syncPicks(),   // parts of other characters (ui/look-parts.js: ensure, set)
+      freePlace:async n=>{ if (!hasOutfits()) return undefined; await loadCatalog('outfits', n); return window.OutfitsPage.freeSpot(outfitsHost(), n); },
+      putOutfit:(n, s, next)=>{ if (hasOutfits()) return window.OutfitsPage.put(outfitsHost(), n, s, next); oeSet(n, s, next); return ''; },
+      paint:()=>lbPaint()};
+  }
+  function lbPaint() {            // false: not on the page (the caller draws the whole page)
+    const el = document.getElementById('ecat-pane-lookbuilder');
+    if (!el || el.hidden || !window.LookBuilder || edCat !== 'lookbuilder') return false;
+    paintPart('ecat-pane-lookbuilder', window.LookBuilder.pane(lbHost())); window.LookBuilder.after(root, lbHost()); return true;
   }
   function bdPaint() {            // false: the whole page was drawn instead
     const el = document.getElementById('ecat-pane-bodyed');
@@ -2695,6 +2730,8 @@
     if (c.id === 'share') return {rows, tabs, feats, xfeats:[], any:!!window.ShareCodes && (tabsHere.has('vehicles') || tabsHere.has('presets'))};   // 2026-12-11 Share codes: there when cars or outfits can go in
     if (c.id === 'careditor') return {rows, tabs, feats, xfeats:[], any:!!window.CarEditor && tabsHere.has('vehicles') && slot.file !== LIB};
     if (c.id === 'bodyed') return {rows, tabs, feats, xfeats:[], any:bdOn() && slot.file !== LIB};   // 2026-12-16 Body Editor: with Characters
+    if (bodyHas(c.id, slot)) return {rows, tabs:[], feats:[], xfeats:[], any:false};   // 2.0.2: in the Body Editor (bodyFor)
+    if (c.id === 'lookbuilder') return {rows, tabs, feats, xfeats:[], any:!!window.LookBuilder && tabsHere.has('presets') && slot.file !== LIB};   // 2.0.1 Look builder
     const xfeats = catFeats({feats:c.pack?.feats});   // 2026-12-10: the category's own Trial group (Exploration pack)
     return {rows, tabs, feats, xfeats, any:(c.id === 'completion' && !!CX && slot.file !== LIB) || (c.id === 'radio' && !!RD && slot.file !== LIB) || (c.id === 'player' && !!PW && slot.file !== LIB) || (c.id === 'characters' && !!CH && slot.file !== LIB && !!(rowOf('characters', 0) || rowOf('characters', 1))) || rows.length > 0 || tabs.length > 0 || feats.length > 0 || xfeats.length > 0};
   }
@@ -2716,20 +2753,22 @@
   // click it and then it will release another like tabs"): six main tabs in place of the sixteen category tiles, each with its own
   // row of sub tabs. A sub tab is the category's own button (data-action="edCat" data-cat, id cat-<id>), so every other part of
   // the page opens a category as before. Garage has one sub tab for each side of Vehicles (data-veh; ids veh-side-<side>, the
-  // ids of the Vehicles page's own tabs, which the menu replaces), Wardrobe the Outfits page's Create (data-oz="make": Fitting
-  // room, the Outfit studio), Progress the Testing page (Mission replay, a view of its own: the menu stands above it too).
-  // Every row is in the page (a category's button is always there to click), only the open main tab's row shows. Share codes
-  // went to the left menu (Community). Words: mn* in ui/locales.js. Looks: styles.css, "The menu"
+  // ids of the Vehicles page's own tabs, which the menu replaces), Wardrobe the Outfits page's Create your outfit (data-oz="make":
+  // the Outfit studio; 2.0.2 its name there and here, ozMake), Progress the Testing page (Mission replay, a view of its own: the
+  // menu stands above it too). Looks: Body and Characters (2.0.2: Hair and Tattoos are the Body Editor's tabs, bodyFor; they stay
+  // only where it cannot open). Every row is in the page (a category's button is always there to click), only the open main
+  // tab's row shows. Share codes went to the left menu (Community). Words: mn* in ui/locales.js. Looks: styles.css, "The menu"
   const MENU = [
     {id:'player', photo:'character', word:'mnPlayer', subs:[{cat:'money', icon:'money'}, {cat:'character', icon:'heart'}, {cat:'player', icon:'map'}, {cat:'playtime', icon:'clock'}]},
-    {id:'looks', photo:'styles', word:'mnLooks', subs:[{cat:'bodyed', icon:'user', word:'mnBody'}, {cat:'styles', icon:'sparkle'}, {cat:'tattoos', icon:'edit'}, {cat:'characters', icon:'users'}]},
-    {id:'wardrobe', photo:'clothing', word:'mnWardrobe', subs:[{cat:'clothing', icon:'shirt'}, {cat:'outfits', oz:'looks', icon:'hanger'}, {cat:'outfits', oz:'make', icon:'jacket', word:'mnFitting'}]},
+    {id:'looks', photo:'styles', word:'mnLooks', subs:[{cat:'bodyed', icon:'user', word:'mnBody'}, {cat:'styles', icon:'sparkle'}, {cat:'tattoos', icon:'edit'}, {cat:'lookbuilder', icon:'sparkle'}, {cat:'characters', icon:'users'}]},
+    {id:'wardrobe', photo:'clothing', word:'mnWardrobe', subs:[{cat:'outfits', oz:'make', icon:'jacket', word:'ozMake'}, {cat:'clothing', icon:'shirt'}, {cat:'outfits', oz:'looks', icon:'hanger'}]},
     {id:'garage', photo:'vehicles', word:'mnGarage', subs:[{cat:'vehicles', veh:'garage', icon:'car', word:'mnMyCars'}, {cat:'vehicles', veh:'app', icon:'phone', word:'mnAddCars'}, {cat:'careditor', icon:'edit'},
       {cat:'vehicles', veh:'ups', icon:'bolt'}, {cat:'vehicles', veh:'props', icon:'key'}, {cat:'vehicles', veh:'comm', icon:'sparkle'}]},
     {id:'weapons', photo:'weapons', word:'cat_weapons', subs:[{cat:'weapons', icon:'weapon'}]},
     {id:'progress', photo:'trophies', word:'mnProgress', subs:[{cat:'completion', icon:'check'}, {cat:'trophies', icon:'star'}, {view:'testing', icon:'refresh', word:'mnReplay'}, {cat:'radio', icon:'radio'}]},
   ];
   const menuLast = {};                     // the sub tab each main tab had open last: a main tab opens there again
+  let mnRun = null;                       // 2.0.2 the intro playing: {id: its main tab, d, e} (menuIntro)
   const ozMake = () => window.OutfitsPage?._state?.tab === 'make';
   const subKey = s => s.view || (s.veh ? 'vehicles-' + s.veh : s.oz === 'make' ? 'outfits-make' : s.cat);
   const subId = s => s.view === 'testing' ? 'nav-testing' : s.veh ? 'veh-side-' + s.veh : s.oz === 'make' ? 'cat-outfits-make' : 'cat-' + s.cat;
@@ -2769,14 +2808,16 @@
   function menuHtml(M) {
     const groups = MENU.map(g=>({g, subs:menuSubs(g, M.cats)})).filter(x=>x.subs.length), open = groups.find(x=>x.subs.some(subOn))?.g.id || '';
     const off = exited || quitting, vn = M.cats.some(c=>c.id === 'vehicles') && phoneOpen() ? vehSideCounts() : {};
+    if (mnRun && mnRun.id !== open) mnRun = null;   // 2.0.2 the intro belongs to the row that is open: another one never plays it later
     const rows = groups.map(({g, subs})=>{
-      const on = g.id === open, list = subs.map(s=>({s, on:on && subOn(s), n:subCount(s, M, vn)}));
+      const on = g.id === open, run = on ? mnRun : null, list = subs.map(s=>({s, on:on && subOn(s), n:subCount(s, M, vn)}));
       const stab = ({s, on:sel, n}, i) => { const c = CATS.find(x=>x.id === s.cat);
         const act = s.view ? `data-action="openView" data-view="${s.view}"${off ? ' disabled' : ''}` : `data-action="edCat" data-cat="${s.cat}"${s.veh ? ` data-veh="${s.veh}"` : ''}${s.oz ? ` data-oz="${s.oz}"` : ''} aria-controls="${s.veh ? 'veh-pane-' + s.veh : 'ecat-pane-' + s.cat}"`;
         return `<button type="button" role="tab" class="mn-stab${sel ? ' on' : ''}" id="${subId(s)}" ${act} aria-selected="${sel}" tabindex="${sel || (i === 0 && !list.some(x=>x.on)) ? 0 : -1}"${c?.hint && !s.veh && s.oz !== 'make' ? ` title="${esc(c.hint)}"` : ''}>${icon(s.icon)}<span class="mn-sname">${esc(subName(s))}</span>${c?.trial && !s.veh ? `<em class="trial-chip mn-trial">${esc(t('trialTag'))}</em>` : ''}${n.html}</button>`; };
-      return {g, on, k:list.reduce((a, x)=>a + x.n.k, 0), row:`<div class="mn-sub mn-${g.id}" id="mn-sub-${g.id}" role="tablist" aria-labelledby="mn-${g.id}"${on ? '' : ' hidden'}>${list.map(stab).join('')}</div>`, list};
+      return {g, on, run, k:list.reduce((a, x)=>a + x.n.k, 0), list, row:`<div class="mn-sub mn-${g.id}${run ? ' mn-intro' : ''}" id="mn-sub-${g.id}" role="tablist" aria-labelledby="mn-${g.id}"${on ? '' : ' hidden'}${run ? ` style="--mn-d:${run.d};--mn-e:${run.e}"` : ''}>`
+        + `${list.map(stab).join('')}${run ? '<svg class="mn-run" aria-hidden="true" focusable="false"><rect pathLength="100"></rect></svg><svg class="mn-run mn-run-b" aria-hidden="true" focusable="false"><rect pathLength="100"></rect></svg>' : ''}</div>`};
     });
-    const mtab = ({g, on, k}, i) => `<button type="button" role="tab" class="mn-tab mn-${g.id}${on ? ' on' : ''}" id="mn-${g.id}" data-action="edMain" data-main="${g.id}" aria-selected="${on}" aria-controls="mn-sub-${g.id}" tabindex="${on || (i === 0 && !open) ? 0 : -1}"><span class="mn-pic" aria-hidden="true">${catPic(g.photo, [0])}</span><span class="mn-name">${esc(t(g.word))}</span>${k ? pickedBadge(k) : ''}</button>`;
+    const mtab = ({g, on, run, k}, i) => `<button type="button" role="tab" class="mn-tab mn-${g.id}${on ? ' on' : ''}${run ? ' mn-drop' : ''}" id="mn-${g.id}" data-action="edMain" data-main="${g.id}" aria-selected="${on}" aria-controls="mn-sub-${g.id}" tabindex="${on || (i === 0 && !open) ? 0 : -1}"><span class="mn-pic" aria-hidden="true">${catPic(g.photo, [0])}</span><span class="mn-name">${esc(t(g.word))}</span>${k ? pickedBadge(k) : ''}</button>`;
     const now = rows.find(x=>x.on);
     // 2026-12-11 The rail: the menu in one slim row at the top of the page once the menu has scrolled away (spyChapter): the main
     // tabs (the open one with its name), then the open one's sub tabs
@@ -2784,6 +2825,26 @@
     const rail = `<nav class="cat-rail" id="cat-rail" aria-label="${esc(t('mnLabel'))}"><div class="cat-rail-in" id="cat-rail-in">${rows.map(({g, on})=>`<button type="button" class="rail-btn rail-main mn-${g.id}${on ? ' on' : ''}" id="rail-m-${g.id}" data-action="edMain" data-main="${g.id}" data-jump="1"${on ? ' aria-current="true"' : ''} title="${esc(t(g.word))}"><span class="rail-pic" aria-hidden="true">${catPic(g.photo, [0])}</span><span class="rail-name">${esc(t(g.word))}</span></button>`).join('')}${now ? `<span class="rail-sep" aria-hidden="true"></span>${now.list.map(rbtn).join('')}` : ''}</div></nav>`;
     return {menu:`<div class="mn" id="ed-menu"><div class="mn-main" role="tablist" aria-label="${esc(t('mnLabel'))}">${rows.map(mtab).join('')}</div><div class="mn-subs">${rows.map(x=>x.row).join('')}</div></div>`, rail};
   }
+  // 2.0.2 The intro (the owner, 2026-12-17: "when we click a category I see a nice arrow, can we make this arrow go down and surround
+  // the tabs under it, animated, goes around the tabs and then vanish, like people see the tabs"): after a click on a main tab its
+  // arrow drops onto the frame of its row, and from there a line of light runs both ways once around the row (about a second), then
+  // fades. All of it is CSS (styles.css, "The menu": .mn-drop, .mn-intro, .mn-run: two lines, one of them mirrored, so each runs
+  // half the frame from the arrow); here only where the arrow meets the frame (--mn-d, and --mn-e in the mirrored one: that point's
+  // share of the frame from where its line's path starts, which the SVG's pathLength makes 100) and the class: put on by that click,
+  // kept by menuHtml over any redraw, taken off at animationend. Never on the page's start or a redraw, never with reduced motion. No timer of its own
+  function menuIntro(id) {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
+    const row = document.getElementById('mn-sub-' + id), tab = document.getElementById('mn-' + id);
+    if (!row || !tab || row.hidden) return;
+    let d = 0, e = 0;
+    try { const a = row.getBoundingClientRect(), b = tab.getBoundingClientRect(), r = Math.max(0, (parseFloat(getComputedStyle(row).borderTopLeftRadius) || 0) - 1), w = a.width - 2, h = a.height - 2;
+      const x = Math.min(Math.max(b.left + b.width / 2 - a.left, 1 + r), a.width - 1 - r), P = 2 * (w + h) - (8 - 2 * Math.PI) * r, at = v => Math.round(10000 * (v - 1 - r) / P) / 100;
+      if (w > 2 * r && h >= 2 * r) { d = at(x); e = at(a.width - x); } }
+    catch { d = e = 0; }                   // no layout (the self-test's page): they start at the top corners
+    mnRun = {id, d, e};
+    menuPaint();
+  }
+  function menuIntroEnd() { if (mnRun) { mnRun = null; menuPaint(); } }
   // after a pick that drew only its own card, and after the Outfits page's own tabs: the menu and the rail follow
   function menuPaint() {
     const M = document.getElementById('ed-menu') && menuModel();
@@ -2796,7 +2857,7 @@
   // replay, the left menu's Share codes) the edit page comes back, also after Prepare (as its step does); the library editor stays
   function menuGo(d) {
     if (d.view === 'testing') { menuLast.progress = 'testing'; view = 'testing'; openDd = ''; render(); window.TestingPage?.open(testingHost()); return; }
-    const c = CATS.find(x=>x.id === d.cat); if (!c) return;
+    const c = CATS.find(x=>x.id === (bodyFor(d.cat) || d.cat)); if (!c) return;   // 2.0.2: Hair and Tattoos open in the Body Editor
     if (view && !libMode()) { if (view === 'restore') restoreEnd(); view = ''; histConfirm = false; }   // the library editor is a view of its own: it stays
     if (state?.readyToUpload) editAgain = true;
     if (d.veh) vehUi.side = d.veh;
@@ -3195,7 +3256,7 @@
     aux.oedit = null; aux.pocket = null; aux.tattoos = null; tatUi.q = ''; aux.barber = null; bbUi.q = ''; window.LookParts?.reset(); basket.trophies.clear(); aux.trophies = null;
     wardUi.code = {key:'',hex:'',n:0,res:null,loading:false,err:'',slot:''}; wardUi.f = ''; wardUi.pop = null;
     gunUi.kit = null;
-    CX?.clear(); CH?.clear(); RD?.clear(); TK?.clear(); PW?.clear(); MW?.clear(); window.BodyPage?.reset();   // 2026-12-10 Completion, 2026-12-11 Characters, 1.2.7 Radio, the clothes taken out, Player & World and 2026-12-16 Mask wheel: their picks go with the others
+    CX?.clear(); CH?.clear(); RD?.clear(); TK?.clear(); PW?.clear(); MW?.clear(); window.BodyPage?.reset(); window.LookBuilder?.reset();   // 2026-12-10 Completion, 2026-12-11 Characters, 1.2.7 Radio, the clothes taken out, Player & World and 2026-12-16 Mask wheel: their picks go with the others
     NW?.reset();   // 2026-12-16 Clothes of characters: its picks go too, and what it read of the save is read again
     window.OutfitStudio?.forget?.();   // Create's Undo steps too: they would bring back what was taken away here (third review, N3)
     picksGoneSet();   // wave 3a: picks emptied while the engine holds this save prepared
@@ -5202,7 +5263,7 @@
   }
   // from another page or card into a category (its first tab), with its list read
   function openCategory(id) {
-    const c = CATS.find(x=>x.id === id); if (!c) return;
+    const c = CATS.find(x=>x.id === (bodyFor(id) || id)); if (!c) return;   // 2.0.2: Hair and Tattoos open in the Body Editor
     edCat = c.id; if (c.tabs?.length && !c.tabs.includes(unlockTab)) unlockTab = c.tabs[0];
     render(); if (c.id === 'careditor') void loadCatalog('vehicles'); else if (unlockTab === 'wardrobe') void loadWardrobe(wardUi.who); else loadOpenTab();
   }
@@ -5686,7 +5747,8 @@
   const bbPicks = n => CH?.pick(n) ? new Map() : basket.hair[n];
   const bbCount = () => bbPicks(0).size + bbPicks(1).size + (window.LookParts?.count() || 0);   // 1.2.7: with the parts from other characters (ui/look-parts.js)
   // 1.2.7 Parts from other characters (Trial, ui/look-parts.js): its area in the Hair editor, its window into this page
-  const lpHost = () => ({t, tv, esc, icon, blocked, slot:selected && selected !== LIB ? selected : null, request, render, who:outfitUi.who});
+  // who: the Hair page's character, or the Body Editor's (2.0.2: the area is in its Hair tab, its search draws that character's list)
+  const lpHost = (n = edCat === 'bodyed' && window.BodyPage?.who ? window.BodyPage.who() : outfitUi.who) => ({t, tv, esc, icon, blocked, slot:selected && selected !== LIB ? selected : null, request, render, who:n});
   const lpArea = () => selected && selected !== LIB && edCat === 'styles' && window.LookParts ? window.LookParts.html(outfitUi.who, lpHost()) : '';
   function bbBody() {
     const out = {}; [0, 1].forEach(n=>{ if (bbPicks(n).size) out[BB_WHO[n]] = Object.fromEntries(bbPicks(n)); });
@@ -6071,7 +6133,7 @@
     const U = unlockInfo(slot), tabsHere = new Set(U.tabs.map(x=>x[0]));
     const rowsOf = g => common.filter(i=>groupOf(i) === g), partsOf = c => catParts(c, slot, rowsOf, tabsHere);
     const cats = CATS.filter(c=>partsOf(c).any);
-    if (!cats.some(c=>c.id === edCat)) edCat = cats[0]?.id || 'money';
+    if (!cats.some(c=>c.id === edCat)) edCat = (cats.some(c=>c.id === 'bodyed') && bodyFor(edCat)) || cats[0]?.id || 'money';   // 2.0.2: Hair or Tattoos: the Body Editor's tab
     const cur = cats.find(c=>c.id === edCat), P = cur ? partsOf(cur) : {rows:[], tabs:[], feats:[]};
     if (P.tabs.length && !P.tabs.includes(unlockTab)) unlockTab = P.tabs[0];
     // every category is in the page (its rows and inputs too); only the open one shows
@@ -6080,6 +6142,7 @@
       // 2.0.0: opened from the left menu (Community), so its title is its label; share.js looks for #cat-share (Share codes here)
       if (c.id === 'share') return `<section class="ecat-pane ecat-share" id="ecat-pane-share" role="region" aria-labelledby="cat-share" ${on ? '' : 'hidden'}><div class="ecat-pane-head"><span class="ecat-ic" aria-hidden="true">${icon(c.icon)}</span><div><h2 id="cat-share">${esc(c.name)}</h2><p class="muted small">${esc(t('shcIntro'))}</p></div></div>${on ? window.ShareCodes.page(shareHost()) : ''}</section>`;
       // 2026-12-14 Car Editor (Trial): its own front page; the editor itself lies over the page (ui/careditor.js)
+      if (c.id === 'lookbuilder') return `<section class="ecat-pane ecat-lookbuilder" id="ecat-pane-lookbuilder" role="tabpanel" aria-labelledby="cat-lookbuilder" ${on ? '' : 'hidden'}>${on ? window.LookBuilder.pane(lbHost()) : ''}</section>`;   // 2.0.1 Look builder
       if (c.id === 'bodyed') return `<section class="ecat-pane ecat-bodyed" id="ecat-pane-bodyed" role="tabpanel" aria-labelledby="cat-bodyed" ${on ? '' : 'hidden'}>${on ? window.BodyPage.pane(bodyHost()) : ''}</section>`;   // 2026-12-16 Body Editor (ui/body-page.js)
       if (c.id === 'careditor') return `<section class="ecat-pane ecat-careditor" id="ecat-pane-careditor" role="tabpanel" aria-labelledby="cat-careditor" ${on ? '' : 'hidden'}>${!on ? '' : vehCat() ? window.CarEditor.tile(carEditorHost()) : listGate('vehicles', 0, '') || skeleton(4)}</section>`;
       const subTabs = Q.tabs.length > 1 ? `<div class="ecat-sub" role="tablist">${U.tabs.filter(x=>Q.tabs.includes(x[0])).map(([id,ic,label,total])=>`<button type="button" role="tab" class="unlock-tab ecat-subtab ${tabNow === id ? 'on' : ''}" id="tab-${id}" data-action="unlockTab" data-tab="${id}" aria-selected="${tabNow === id}" aria-controls="pane-${id}">${icon(ic)}<span>${esc(label)}</span><small>${U.picked[id] ? th('tabPicked',{n:`<b>${U.picked[id]}</b>`}) : money(total)}</small></button>`).join('')}</div>` : '';
@@ -6562,6 +6625,7 @@
     animateMeters();
     window.OutfitStudio?.after?.(root, studioHost());   // 2026-12-10 Outfit studio: a 3D stage keeps its own element
     window.Car3D?.after(root, car3dHost());             // 2026-12-13 Car Studio 3D: the same
+    window.LookBuilder?.after(root, lbHost());   // 2.0.1 Look builder: its 3D stage (Save Garage's models, after the user turns 3D on)
     if (window.BodyPage && CH?.body) window.BodyPage.after(root, bodyHost());   // 2026-12-16 Body Editor: its 3D stage stays and is fed (also away: it rests)
     vfPlace();   // 2026-12-11: an open car drop-down keeps its place
     window.PopCard?.after(); if (edCat === 'outfits') window.OutfitsPage?.after(outfitsHost()); if (edCat === 'vehicles') window.GaragePage?.measure(); if (edCat === 'money') window.MoneyPage.after(moneyHost()); if (view === 'testing') window.TestingPage?.after(testingHost());   // 2026-12-16 Testing
@@ -6840,6 +6904,8 @@
   // a card's picture has loaded (PIC_SEEN): show it. load does not bubble, so this listens on the way down
   root.addEventListener('load', event => { const im = event.target, box = im?.closest?.('.feature-pic'); if (!box || String(im.tagName).toLowerCase() !== 'image') return;
     PIC_SEEN.add(im.getAttribute('href')); box.classList?.add('pic-ok'); }, true);
+  // 2.0.2 the menu's intro has run (or was cut off): its class goes (menuIntro)
+  for (const type of ['animationend', 'animationcancel']) root.addEventListener(type, event => { if (event.animationName === 'mnRun' && mnRun && event.target?.closest?.('.mn-sub')?.id === 'mn-sub-' + mnRun.id) menuIntroEnd(); });
   root.addEventListener('click',event=>{
     const el = event.target.closest('[data-action]');
     if (PART === 'side' && el && PARTS) { event.preventDefault(); PARTS.postMessage({click: {...el.dataset}}); return; }
@@ -6858,6 +6924,7 @@
     if (action === 'preloadUse') { preloadUi.del = ''; void usePreload(el.dataset.id); return; }
     if (action === 'preloadDel') { const id = el.dataset.id; if (preloadUi.del !== id) { preloadUi.del = id; render(); return; } const p = preloads.find(x=>x.id === id); preloads = preloads.filter(x=>x.id !== id); keepPreloads(); preloadUi.del = ''; if (pack.tier === 'pre:' + id) pack.tier = ''; render(); toast(`Preload “${p?.name || ''}” deleted`); return; }
     if (['ptSplit','ptUse','ptReset'].includes(action)) return playEdit(action);
+    if (/^lkb[A-Z0-9]/.test(action) && window.LookBuilder && window.LookBuilder.action(action, el, lbHost())) return;   // 2.0.1 Look builder
     if (/^bd[A-Z]/.test(action) && window.BodyPage && CH?.body && window.BodyPage.action(action, el, bodyHost())) return;   // 2026-12-16 Body Editor
     if (CX?.click(action, el) || CH?.click(action, el) || RD?.click(action, el) || TK?.click(action, el) || PW?.click(action, el) || MW?.click(action, el)) return;   // 2026-12-10 Completion tab, 2026-12-11 Characters, 1.2.7 Radio, Take out, Player & World
     if (NW?.click(action, el)) return;   // 2026-12-16 Clothes of characters (Trial): nwPick, nwOutfit
@@ -7083,7 +7150,7 @@
       document.getElementById('ost-save')?.scrollIntoView?.({block:'center'}); return;
     }
     if (action === 'edCat') { const c = CATS.find(x=>x.id === el.dataset.cat); if (!c) return; menuGo(el.dataset); if (el.dataset.jump) toPane(c.id); return; }   // 2.0.0 a sub tab of the menu
-    if (action === 'edMain') { const id = menuMain(el.dataset.main); if (id && el.dataset.jump) toPane(id); return; }   // 2.0.0 a main tab: where it was left
+    if (action === 'edMain') { const id = menuMain(el.dataset.main); if (el.id === 'mn-' + el.dataset.main) menuIntro(el.dataset.main); if (id && el.dataset.jump) toPane(id); return; }   // 2.0.0 a main tab: where it was left; 2.0.2 its intro (the menu's own tab, not the rail's)
     if (action === 'unlockTab') { unlockTab = el.dataset.tab; edCat = CATS.find(c=>(c.tabs || []).includes(unlockTab))?.id || edCat; render(); if (unlockTab === 'wardrobe') void loadWardrobe(wardUi.who); else loadOpenTab(); return; }
     if (action === 'wardWho') { wardUi.who = Number(el.dataset.who); wardUi.page = 1; wardUi.pop = null; wardUi.error = ''; paintClothes(true); void loadWardrobe(wardUi.who); return; }
     if (action === 'wardMore') { wardUi.page++; paintClothes(); return; }
@@ -7330,6 +7397,7 @@
   });
   root.addEventListener('input',event=>{
     const el = event.target;
+    if (/^lkb-/.test(el?.id || '') && window.LookBuilder && window.LookBuilder.input(el, lbHost())) return;   // 2.0.1 Look builder: its search and its Look # box
     if (/^bd-/.test(el?.id || '') && window.BodyPage && CH?.body && window.BodyPage.input(el, bodyHost())) return;   // 2026-12-16 Body Editor: a slider moving (no draw), its boxes
     if (CX?.input(el) || CH?.input(el) || PW?.input(el)) return;   // 2026-12-10 Completion tab: its two searches, 2026-12-14 Characters: its two
     if (el.id === 'garlic-key') { keyUi.value = el.value; return; }
@@ -7462,7 +7530,10 @@
     if (event.shiftKey && (document.activeElement === first || document.activeElement.id === 'power-dialog')) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   });
-  window.addEventListener('beforeunload',event=>{ if (!exited && !offline && (protectedTransfer() || (!!state && changeCount() > 0)) && !MOCK) { event.preventDefault(); event.returnValue = ''; } });   // 2026-12-16: changes not prepared yet too (live audit B8)
+  window.addEventListener('beforeunload',event=>{ if (!exited && !offline && (protectedTransfer() || (!!state && state.host !== 'astraxo' && changeCount() > 0)) && !MOCK) { event.preventDefault(); event.returnValue = ''; } });   // 2026-12-16: changes not prepared yet too (live audit B8)
+  // 2.0.2 (the owner: "When I press X, nothing"): inside Astra XO (state.host 'astraxo') changes not prepared yet no longer block
+  // closing: Electron cancels a blocked close without asking, so X, Alt+F4 and the taskbar did nothing, and an update's restart could
+  // stall too. A PS5 transfer that moves data still blocks (protectedTransfer); in a browser tab the changes still ask first.
   window.addEventListener('scroll',spyChapter,{passive:true});
   // 2026-12-11 (the owner saw a cyan ring around what he clicked with the mouse): focus rings show after a key moved the focus
   // (Tab, arrows), not after a click. The one rule is in styles.css, section 2

@@ -27,7 +27,9 @@
   const session = s => sg(s)?.session === true;
   const setup = s => sg(s)?.setup || null;
   const settingUp = s => SETTING_UP.includes(setup(s)?.step);
-  const ready = s => on(s) && sg(s)?.ok === true && !sg(s)?.broken && !setup(s);
+  const ready = s => on(s) && sg(s)?.ok === true && !sg(s)?.broken && !setup(s) && !sg(s)?.again;
+  // 2.0.2: GarlicSaves turned down the sign-in Save Garage holds (HTTP 401; state.sg.again): one line and "Sign in again"
+  const again = h => h.button(word(h, 'sgkAgainBtn'),'sg_again','small-btn',h.off,'id="sgk-again-btn"');
   // Save Garage does the task that runs: pairing and downloads while the switch is on; everything of a download it made
   // (also with the switch off), except "Send without Save Garage"
   const runs = s => ['pair','download'].includes(s?.job?.kind) ? on(s) : session(s) && s?.job?.kind !== 'sg_own';
@@ -52,11 +54,12 @@
     }
     if (u?.step === 'error') {
       const code = String(u.error?.code || 'sg_failed'), text = word(h, 'sgkE_' + code) || word(h, 'sgkE_sg_failed');
-      return `<p class="sgk-err" role="alert" id="sgk-err">${esc(text)}${u.error?.detail ? `<small class="mono">${esc(String(u.error.detail).slice(0, 160))}</small>` : ''}</p>`;
+      return `<p class="sgk-err" role="alert" id="sgk-err">${esc(text)}${u.error?.detail ? `<small class="mono">${esc(String(u.error.detail).slice(0, 160))}</small>` : ''}</p>${on(s) && g.again ? again(h) : ''}`;
     }
     if (on(s) && g.broken) return `<p class="sgk-err" id="sgk-fix">${t('sgkE_sg_install')}</p>${h.button(word(h, 'sgkFix'),'sg_fix','small-btn',h.off)}`;   // 2.0.0: a failed install's copy
     if (on(s) && !g.installed) return `<p class="sgk-err" id="sgk-fix">${t('sgkGone')}</p>${h.button(word(h, 'sgkFix'),'sg_fix','small-btn',h.off)}`;
     if (on(s) && !g.ok) return `<p class="sgk-err" id="sgk-fix">${esc(h.tv('sgkOld', {v:g.version || '?'}))}</p>${h.button(word(h, 'sgkFix'),'sg_fix','small-btn',h.off)}`;
+    if (on(s) && g.again) return `<p class="sgk-err" role="alert" id="sgk-again">${t('sgkAgain')}</p>${again(h)}`;
     if (ready(s)) return `<span class="chip ok" id="sgk-ready">${h.icon('check')}${t('sgkReady')}</span><small class="muted">${t('sgkReadyLine')}</small>`;
     return `<small class="muted">${t('sgkOffLine')}</small>`;
   }
@@ -123,6 +126,7 @@
 
   // ---- errors of its tasks: the way on (their words are UI_COPY[lang].errors.sg_*) ----------------------------------------
   function errorAction(code, s) {
+    if (code === 'sg_signin_again') return ['sg_again','sgkAgainBtn'];   // 2.0.2: GarlicSaves turned down Save Garage's sign-in
     if (code === 'sg_not_ready' || code === 'sg_check') return ['sg_ready','retry'];
     if (['sg_autosave_big','sg_not_here','sg_broken'].includes(code) || s?.job?.kind === 'sg_slot') return ['dismiss','returnEdit'];
     return null;
@@ -139,6 +143,7 @@
     if (act === 'sg_fix') { h.perform('sg_bridge', {on:true}); return true; }     // switch on, Save Garage gone or old: get it again
     if (act === 'sg_slot') { h.perform('sg_slot', {file:el?.dataset?.file || ''}); return true; }
     if (act === 'sg_signin_open') { h.perform(act, {}); return true; }
+    if (act === 'sg_again') { h.perform(act, {}); return true; }      // 2.0.2: Save Garage's GarlicSaves sign-in, made anew
     return false;
   }
 

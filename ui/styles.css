@@ -3887,13 +3887,14 @@ html.phone .swx-cur-text span{max-width:180px}
 /* ---- 2.0.0 The menu (the owner, 2026-12-17: "smaller, more organized, more professional, very easy to navigate", "you click it
    and then it will release another like tabs"): six main tabs (.mn-tab: a photo, the name, how many picks), and under them the open
    one's row of sub tabs (.mn-sub: .mn-stab, the categories' own buttons). The rail (cats.css) shows the same, slim, once the menu
-   has scrolled away. --c1 / --c2: a main tab's two colours, for its tab, its row and its rail buttons. Markup: app.js menuHtml */
-.mn-tab.mn-player,.mn-sub.mn-player,.rail-btn.mn-player{--c1:#2EE59D;--c2:#0FB8A0}
-.mn-tab.mn-looks,.mn-sub.mn-looks,.rail-btn.mn-looks{--c1:#FF4FC3;--c2:#8B5CFF}
-.mn-tab.mn-wardrobe,.mn-sub.mn-wardrobe,.rail-btn.mn-wardrobe{--c1:#B66BFF;--c2:#7A5CFF}
-.mn-tab.mn-garage,.mn-sub.mn-garage,.rail-btn.mn-garage{--c1:#FF8A1F;--c2:#FFC23D}
-.mn-tab.mn-weapons,.mn-sub.mn-weapons,.rail-btn.mn-weapons{--c1:#FF3D5A;--c2:#C4246B}
-.mn-tab.mn-progress,.mn-sub.mn-progress,.rail-btn.mn-progress{--c1:#FFD447;--c2:#FF9F1C}
+   has scrolled away. --c1 / --c2: a main tab's two colours, for its tab, its row and its rail buttons; --f1 / --f2 / --fi (2.0.2):
+   the fill and the ink of its open sub tab, a little deeper where white ink sits on it. Markup: app.js menuHtml */
+.mn-tab.mn-player,.mn-sub.mn-player,.rail-btn.mn-player{--c1:#2EE59D;--c2:#0FB8A0;--fi:#032a1f}
+.mn-tab.mn-looks,.mn-sub.mn-looks,.rail-btn.mn-looks{--c1:#FF4FC3;--c2:#8B5CFF;--f1:#E83AAE;--f2:#7448EE}
+.mn-tab.mn-wardrobe,.mn-sub.mn-wardrobe,.rail-btn.mn-wardrobe{--c1:#B66BFF;--c2:#7A5CFF;--f1:#A04DF2;--f2:#6447EC}
+.mn-tab.mn-garage,.mn-sub.mn-garage,.rail-btn.mn-garage{--c1:#FF8A1F;--c2:#FFC23D;--fi:#2a1300}
+.mn-tab.mn-weapons,.mn-sub.mn-weapons,.rail-btn.mn-weapons{--c1:#FF3D5A;--c2:#C4246B;--f1:#EE2F4D;--f2:#B01F60}
+.mn-tab.mn-progress,.mn-sub.mn-progress,.rail-btn.mn-progress{--c1:#FFD447;--c2:#FF9F1C;--fi:#2a1a00}
 .mn-main{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
 .mn-tab{all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:10px;min-width:0;min-height:60px;padding:8px 10px 8px 8px;border-radius:16px;cursor:pointer;-webkit-user-select:none;user-select:none;
   background:linear-gradient(180deg,#1f1340,#140b2c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 28%,rgba(255,255,255,.08)),0 10px 20px -16px #000;transition:background-color .16s,box-shadow .16s,transform .3s cubic-bezier(.2,1.6,.4,1)}
@@ -3907,22 +3908,46 @@ html.phone .swx-cur-text span{max-width:180px}
 .mn-tab.on{background:linear-gradient(135deg,color-mix(in srgb,var(--c1) 34%,#1f123e),color-mix(in srgb,var(--c2) 20%,#160c30));box-shadow:inset 0 0 0 2px var(--c1),0 12px 30px -12px var(--c1)}
 .mn-tab.on .mn-name{color:#fff;text-shadow:0 0 14px color-mix(in srgb,var(--c1) 70%,transparent)}
 .mn-tab.on::after{content:"";position:absolute;left:50%;bottom:-8px;width:14px;height:14px;border-radius:3px;background:var(--c1);box-shadow:0 0 12px var(--c1);transform:translateX(-50%) rotate(45deg);clip-path:polygon(100% 0,100% 100%,0 100%)}   /* points at its row */
-.mn-sub{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding:6px;border-radius:16px;background:linear-gradient(180deg,rgba(6,3,18,.72),rgba(15,8,36,.62));
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 38%,rgba(255,255,255,.08)),inset 0 3px 10px rgba(0,0,0,.45);animation:mnIn .22s ease}
+.mn-sub{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding:8px;border-radius:18px;background:linear-gradient(180deg,rgba(9,4,24,.62),rgba(16,8,38,.5));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c1) 26%,rgba(255,255,255,.07)),inset 0 2px 12px rgba(0,0,0,.42);animation:mnIn .22s ease}
 @keyframes mnIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
-.mn-stab{all:unset;box-sizing:border-box;position:relative;display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border-radius:12px;cursor:pointer;-webkit-user-select:none;user-select:none;white-space:nowrap;
-  color:var(--ink-2);font:700 14px/1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.05em;text-transform:uppercase;transition:background-color .16s,color .16s,transform .3s cubic-bezier(.2,1.6,.4,1)}
+/* 2.0.2 framed sub tabs (the owner, 2026-12-17: "the tabs under the category I want them to be framed nice like you click them, very
+   clean and premium look, for all categories"): each one a framed button of dark glass in its group's colour, lifted and lit on
+   hover; the open one filled with the group's gradient and a soft glow. Its count and its Trial chip sit inside it */
+.mn-stab{all:unset;box-sizing:border-box;position:relative;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 15px;border-radius:13px;cursor:pointer;-webkit-user-select:none;user-select:none;white-space:nowrap;
+  color:var(--ink-2);font:700 14px/1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.05em;text-transform:uppercase;
+  background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.015)),color-mix(in srgb,var(--c1) 8%,rgba(14,7,32,.9));border:1px solid color-mix(in srgb,var(--c1) 34%,rgba(255,255,255,.1));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 6px 14px -10px rgba(0,0,0,.9);transition:transform .26s cubic-bezier(.2,1.3,.4,1),box-shadow .2s,border-color .2s,color .16s}
 .mn-stab>.ico{width:18px;height:18px;color:var(--c1)}
-.mn-stab:hover{color:#fff;background:rgba(255,255,255,.07)}
-.mn-stab:active{transform:scale(.95);transition-duration:.07s}
-.mn-stab:disabled{opacity:.45;cursor:default}
-.mn-stab.on{background:var(--pearl);color:var(--dark);box-shadow:0 8px 22px -12px var(--c1),inset 0 0 0 1px rgba(255,255,255,.6)}
-.mn-stab.on>.ico{color:color-mix(in srgb,var(--c1) 50%,#1b0714)}
-.mn-stab .mn-trial{margin:0;padding:2px 5px;font-size:8.5px;vertical-align:0}
-.mn-stab .mn-n{min-width:20px;height:20px;font-size:11px}
-.mn-stab .mn-info{padding:3px 6px;border-radius:7px;background:rgba(255,255,255,.07);color:var(--faint);font:700 12px/1 var(--font-display);letter-spacing:.02em}
-.mn-stab.on .mn-info{background:rgba(27,7,20,.08);color:var(--pearl-sub)}
-.mn-stab .ts-badge{display:grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#ffc86b;color:#1a0f00;font:800 11px/1 var(--font-display);box-sizing:border-box}
+.mn-stab:hover{color:#fff;border-color:color-mix(in srgb,var(--c1) 72%,transparent);transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px color-mix(in srgb,var(--c1) 22%,transparent),0 12px 24px -12px var(--c1)}
+.mn-stab:active{transform:scale(.96);transition-duration:.07s}
+.mn-stab:disabled{opacity:.45;cursor:default;transform:none}
+.mn-stab.on{color:var(--fi,#fff);border-color:color-mix(in srgb,var(--f1,var(--c1)) 55%,#fff);background:linear-gradient(135deg,var(--f1,var(--c1)),var(--f2,var(--c2)));text-shadow:0 1px 1px rgba(0,0,0,.22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 -2px 0 rgba(0,0,0,.16),0 10px 26px -10px var(--c1),0 0 22px -8px var(--c1)}
+.mn-stab.on>.ico{color:currentColor}
+.mn-stab .mn-trial{margin:0;padding:2px 5px;font-size:8.5px;vertical-align:0;text-shadow:none}
+.mn-stab.on .mn-trial{animation:none;background:rgba(20,6,31,.5);color:#fff;-webkit-text-fill-color:#fff}
+.mn-stab .mn-n{min-width:20px;height:20px;font-size:11px;text-shadow:none}
+.mn-stab.on .mn-n{background:#fff;color:#14061f}
+.mn-stab .mn-info{padding:3px 6px;border-radius:7px;background:rgba(255,255,255,.08);color:var(--faint);font:700 12px/1 var(--font-display);letter-spacing:.02em;text-shadow:none}
+.mn-stab.on .mn-info{background:rgba(0,0,0,.2);color:inherit}
+.mn-stab .ts-badge{display:grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#ffc86b;color:#1a0f00;font:800 11px/1 var(--font-display);box-sizing:border-box;text-shadow:none}
+/* 2.0.2 the intro (app.js menuIntro, after a click on a main tab): its arrow drops onto the frame of its row (.mn-drop), and from
+   there two lines of light run around the row, one each way (.mn-run-b is mirrored), meet under it and fade (an SVG rect's dash
+   growing from where the arrow meets the frame: --mn-d, --mn-e, a share of the frame's length of 100). About a second; none with reduced motion */
+.mn-run{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2;filter:drop-shadow(0 0 3px var(--c1)) drop-shadow(0 0 8px var(--c1))}
+.mn-run-b{transform:scaleX(-1)}
+.mn-run rect{x:1px;y:1px;width:calc(100% - 2px);height:calc(100% - 2px);rx:17px;ry:17px;fill:none;stroke:color-mix(in srgb,var(--c1) 60%,#fff);stroke-width:2px;stroke-linecap:round;
+  stroke-dasharray:0 100;stroke-dashoffset:calc(0 - var(--mn-d,0));animation:mnRun 1.05s cubic-bezier(.45,.1,.25,1) .2s both}
+.mn-run-b rect{stroke-dashoffset:calc(0 - var(--mn-e,0))}
+@keyframes mnRun{0%{stroke-dasharray:0 100;opacity:0}5%{opacity:1}66%{stroke-dasharray:50.5 49.5;opacity:1}100%{stroke-dasharray:50.5 49.5;opacity:0}}
+.mn-tab.mn-drop::after{animation:mnDrop 1.2s cubic-bezier(.3,.7,.3,1) both}
+@keyframes mnDrop{
+  0%{transform:translateX(-50%) translateY(0) rotate(45deg);opacity:1}
+  18%{transform:translateX(-50%) translateY(12px) rotate(45deg);opacity:1}
+  26%{transform:translateX(-50%) translateY(14px) rotate(45deg) scale(.2);opacity:0}
+  80%{transform:translateX(-50%) translateY(-5px) rotate(45deg);opacity:0}
+  100%{transform:translateX(-50%) translateY(0) rotate(45deg);opacity:1}}
 .cats.mn-above{margin:0 0 16px;padding:12px}                                                     /* above Mission replay (the Testing page) */
 /* the rail: the main tabs (only the open one says its name), a line, then the open one's sub tabs */
 .rail-main:not(.on){flex:0 0 auto;padding:0 5px}
@@ -3938,17 +3963,17 @@ html.phone .swx-cur-text span{max-width:180px}
   .mn-tab.on::after{display:none}
   .mn-pic{width:38px;height:38px;border-radius:10px}
   .mn-name{font-size:15px}
-  .mn-stab{min-height:40px;padding:0 11px}
+  .mn-stab{min-height:42px;padding:0 12px}
 }
 @container content (max-width:420px){                                                          /* a phone: two even columns, a long name on two lines */
   .mn-main{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .mn-sub{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
-  .mn-stab{justify-content:center;gap:6px;min-height:46px;padding:5px 8px;white-space:normal;text-align:center;line-height:1.1;font-size:13px}
+  .mn-sub{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:6px}
+  .mn-stab{justify-content:center;gap:6px;min-height:48px;padding:5px 8px;white-space:normal;text-align:center;line-height:1.1;font-size:13px}
   .mn-stab>.ico{width:16px;height:16px}
-  .mn-stab .mn-trial{position:absolute;top:-6px;right:-2px;transform:scale(.86);transform-origin:100% 0}   /* on its corner: the name keeps the room */
+  .mn-stab .mn-trial{position:absolute;top:-7px;right:-3px;transform:scale(.86);transform-origin:100% 0}   /* on its corner: the name keeps the room */
 }
-@media (prefers-reduced-motion:reduce){.mn-tab,.mn-stab{transition:none}.mn-tab:hover,.mn-tab:active,.mn-stab:active{transform:none}.mn-sub{animation:none}}
-@media (forced-colors:active){.mn-tab,.mn-stab{border:1px solid ButtonText}.mn-tab.on,.mn-stab.on{outline:3px solid Highlight}}
+@media (prefers-reduced-motion:reduce){.mn-tab,.mn-stab{transition:none}.mn-tab:hover,.mn-tab:active,.mn-stab:hover,.mn-stab:active{transform:none}.mn-sub{animation:none}.mn-run{display:none}.mn-tab.mn-drop::after{animation:none}}
+@media (forced-colors:active){.mn-tab,.mn-stab{border:1px solid ButtonText}.mn-tab.on,.mn-stab.on{outline:3px solid Highlight}.mn-run{filter:none}.mn-run rect{stroke:Highlight}}
 
 /* ---- 2.0.0 The left menu's groups (Community, Fix and restore, More): every page one row of the same size. Save Doctor,
    Community saves and Share with Friends keep their own small moving logos and their counts (app.js sideNav) */

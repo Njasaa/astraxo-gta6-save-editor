@@ -6,28 +6,32 @@
 //
 // 1.2.7 Parts from other characters (Trial; engine/look_parts.py): one hair, beard, brows or lashes, or a character's
 // tattoo set, on Lucia or Jason, while face and body stay their own. A closed area "From other characters" in the Hair
-// editor (hairTab in app.js), and the same area for any page that calls it:
+// editor (hairTab in app.js; 2.0.2 and the Body Editor's Hair tab), and the same area for any page that calls it:
 //   window.LookParts.html(n, host)        the area for character n (0 Lucia, 1 Jason) as HTML
 //   window.LookParts.click(el, host)      a click on an element with data-action="lp..." (true: handled)
 //   window.LookParts.input(el, host)      typing in its search (true: handled)
 //   window.LookParts.body()               /api/patch's 'parts', or null
-//   window.LookParts.count(), review(host), reset()
+//   window.LookParts.count(), countOf(n) (2.0.2: of one character), review(host), reset()
 // host: {t, tv, esc, icon, blocked, slot, request, render}. All state is here; text from the engine goes through esc().
 (() => {
   const WHO = ['lucia', 'jason'], NAMES = ['Lucia', 'Jason'], SHOW = 24;
   const S = {for:null, data:null, loading:false, error:'', q:'', kind:['hair', 'hair'], open:false, more:0,
     on:[new Map(), new Map()], off:[new Set(), new Set()]};
-  function reset() { S.for = null; S.data = null; S.loading = false; S.error = ''; S.q = ''; S.more = 0; S.on.forEach(m=>m.clear()); S.off.forEach(s=>s.clear()); }
+  function reset() { S.for = null; S.data = null; S.loading = false; S.error = ''; S.q = ''; S.more = 0; S.wait = null; S.on.forEach(m=>m.clear()); S.off.forEach(s=>s.clear()); }
 
-  async function load(h) {
-    if (S.loading || (S.for === h.slot && (S.data || S.error))) return;
+  // 2.0.1: the read in progress is kept (S.wait), so the Look builder can wait for the same one (ensure)
+  function load(h) {
+    if (S.loading) return S.wait || Promise.resolve();
+    if (S.for === h.slot && (S.data || S.error)) return Promise.resolve();
     if (S.for !== h.slot) { reset(); }
     S.for = h.slot; S.loading = true;
-    const ask = h.slot;
+    return S.wait = read(h, h.slot);
+  }
+  async function read(h, ask) {
     let data = null, error = '';
     try { data = await h.request('look_parts', {slot:ask}); } catch (e) { error = e.detail || e.code || String(e); }
     if (S.for !== ask) return;                     // another save was opened meanwhile
-    S.loading = false; S.data = data; S.error = error; h.render();
+    S.loading = false; S.wait = null; S.data = data; S.error = error; h.render();
   }
   const entries = n => S.data?.offer?.[WHO[n]] || [];
   const byId = (n, id) => entries(n).find(e=>e.id === id);
@@ -131,5 +135,17 @@
   }
   // the area opens and closes by itself (details); remember it, so a new drawing keeps it as it was
   document.addEventListener('toggle', ev=>{ if (ev.target?.id === 'look-parts') S.open = ev.target.open; }, true);
-  window.LookParts = {html, click, input, body, count, review, reset, kinds:n=>[...S.on[n].keys()].map(id=>byId(n, id)?.kind).filter(Boolean)};
+  // 2.0.1 Look builder (ui/look-builder.js): the offer and what each character wears, read once for this save (the same read
+  // as this area's), and a pick by the same rules as a click on a card: one hair, beard, brows or lashes; a set may be one of more
+  async function ensure(h) { await load(h); return S.for === h.slot ? {data:S.data, error:S.error} : {data:null, error:'stale'}; }
+  function set(n, id, on, colour) {
+    const e = byId(n, id);
+    if (!e) return false;
+    if (!on) { S.on[n].delete(id); return true; }
+    if (['hair', 'beard', 'brows', 'lashes'].includes(e.kind)) for (const k of [...S.on[n].keys()]) if (byId(n, k)?.kind === e.kind) S.on[n].delete(k);
+    S.on[n].set(id, e.kind === 'hair' ? (colour === 'own' ? 'own' : 'its') : null);
+    return true;
+  }
+  const picked = n => new Map(S.on[n]);
+  window.LookParts = {html, click, input, body, count, review, reset, ensure, set, picked, kinds:n=>[...S.on[n].keys()].map(id=>byId(n, id)?.kind).filter(Boolean), countOf:n=>S.on[n].size + S.off[n].size};
 })();

@@ -128,5 +128,18 @@
       bsS_size: 'Полнота', bsS_muscle: 'Мышцы', bsS_chest: 'Грудь', bsS_waist: 'Талия', bsS_hips: 'Бёдра', bsS_butt: 'Ягодицы', bsS_legs: 'Ноги', bsS_arms: 'Руки', bsS_belly: 'Живот', bsS_shoulders: 'Плечи', bsS_back: 'Спина',
       bsOrig: 'Прежние волосы Lucia', bsOrigNote: 'Её хвост до стрижки по сюжету, с её родным цветом.', bsOrigOn: 'Надеть'}
   };
-  for (const [lang, words] of Object.entries(COPY)) if (window.UI_COPY?.[lang]) Object.assign(window.UI_COPY[lang], words);
+  // 2.0.2 the Hair page's Clear, in the Hair and Beard tabs (the Hair and Tattoos pages are the Body Editor's tabs now)
+  const MORE = {
+    en: {bdHairUndoAll: 'Undo all hair changes', bdBeardUndoAll: 'Undo all beard changes'},
+    zh: {bdHairUndoAll: '撤销所有发型更改', bdBeardUndoAll: '撤销所有胡子更改'},
+    'zh-TW': {bdHairUndoAll: '復原所有髮型變更', bdBeardUndoAll: '復原所有鬍子變更'},
+    ja: {bdHairUndoAll: '髪の変更をすべて元に戻す', bdBeardUndoAll: 'ひげの変更をすべて元に戻す'},
+    ko: {bdHairUndoAll: '헤어 변경 모두 되돌리기', bdBeardUndoAll: '수염 변경 모두 되돌리기'},
+    es: {bdHairUndoAll: 'Deshacer todos los cambios de pelo', bdBeardUndoAll: 'Deshacer todos los cambios de barba'},
+    'pt-BR': {bdHairUndoAll: 'Desfazer todas as mudanças de cabelo', bdBeardUndoAll: 'Desfazer todas as mudanças de barba'},
+    de: {bdHairUndoAll: 'Alle Haar-Änderungen rückgängig', bdBeardUndoAll: 'Alle Bart-Änderungen rückgängig'},
+    fr: {bdHairUndoAll: 'Annuler tous les changements de cheveux', bdBeardUndoAll: 'Annuler tous les changements de barbe'},
+    ru: {bdHairUndoAll: 'Отменить все изменения волос', bdBeardUndoAll: 'Отменить все изменения бороды'}
+  };
+  for (const [lang, words] of [...Object.entries(COPY), ...Object.entries(MORE)]) if (window.UI_COPY?.[lang]) Object.assign(window.UI_COPY[lang], words);
 })();

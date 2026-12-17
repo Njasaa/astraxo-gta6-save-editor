@@ -267,11 +267,12 @@
   }
 
   // ---- the page ------------------------------------------------------------------------------------------------------------
+  // its tabs: Create your outfit first (2.0.2, the owner: "it have to be Create your outfit and make it first"), Outfits, My wardrobe
   function bar(h, n) {
     const M = model(h, n), c = M?.N ? count(h, n) : null, plus = c ? c.coming - c.going : 0, all = M ? M.looks.length : 0;
     const tab = (id, ic, word, k) => `<button type="button" role="tab" class="oz-tab${S.tab === id ? ' on' : ''}" id="oz-tab-${id}" data-action="ozTab" data-tab="${id}" aria-selected="${S.tab === id}" aria-controls="oz-pane">${h.icon(ic)}<span>${h.esc(word)}</span>${k}</button>`;
     const people = h.chars().map(w=>`<button type="button" class="oz-who${w === n ? ' on' : ''} ${w ? 'who-j' : 'who-l'}" data-action="ozWho" data-who="${w}" aria-pressed="${w === n}">${h.face(w)}<span>${h.esc(h.who[w])}</span></button>`).join('');
-    return `<div class="oz-bar" id="oz-bar"><div class="oz-people" role="group" aria-label="${h.esc(h.t('whoLabel'))}">${people}</div><div class="oz-tabs" role="tablist" aria-label="${h.esc(h.t('ozName'))}">${tab('looks', 'hanger', h.t('ozName'), all ? `<small>${h.money(all)}</small>` : '')}${tab('mine', 'grid', h.t('ozMine'), c ? `<small>${c.used}/${c.limit}</small>${plus ? `<em>${plus > 0 ? '+' + plus : '−' + -plus}</em>` : ''}` : '')}${tab('make', 'edit', h.t('ozMake'), '')}</div><button type="button" class="oz-paste" id="oz-paste" data-action="ccPaste">${h.icon('plus')}<span>${h.esc(h.t('ozPaste'))}</span></button></div>`;
+    return `<div class="oz-bar" id="oz-bar"><div class="oz-people" role="group" aria-label="${h.esc(h.t('whoLabel'))}">${people}</div><div class="oz-tabs" role="tablist" aria-label="${h.esc(h.t('ozName'))}">${tab('make', 'edit', h.t('ozMake'), '')}${tab('looks', 'hanger', h.t('ozName'), all ? `<small>${h.money(all)}</small>` : '')}${tab('mine', 'grid', h.t('ozMine'), c ? `<small>${c.used}/${c.limit}</small>${plus ? `<em>${plus > 0 ? '+' + plus : '−' + -plus}</em>` : ''}` : '')}</div><button type="button" class="oz-paste" id="oz-paste" data-action="ccPaste">${h.icon('plus')}<span>${h.esc(h.t('ozPaste'))}</span></button></div>`;
   }
   function inner(h) {
     const n = who(h);

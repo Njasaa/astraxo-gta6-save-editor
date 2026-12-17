@@ -70,14 +70,51 @@ html.bd-big-on{overflow:hidden}
 html.bd-big-on .bd-left{z-index:900}
 
 /* ---- the right side */
-.bd-who{align-self:stretch;display:grid;grid-template-columns:1fr 1fr}
-.bd-who .seg{justify-content:center;min-height:40px;font-weight:800}
-.bd-tabs{display:flex;gap:4px;padding:4px;border-radius:16px;background:rgba(8,4,20,.55);border:1px solid var(--line-2)}
-.bd-tab{all:unset;box-sizing:border-box;flex:1 1 0;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 10px;border-radius:12px;cursor:pointer;
-  font:800 13.5px/1 var(--font-ui);color:var(--muted);text-align:center;transition:background .15s,color .15s}
-.bd-tab:hover{color:var(--ink);background:rgba(255,255,255,.05)}
-.bd-tab.on{color:#fff;background:linear-gradient(100deg,rgba(255,46,136,.22),rgba(180,107,255,.22));box-shadow:inset 0 0 0 1px rgba(255,120,181,.45)}
-.bd-tab small{min-width:18px;height:18px;padding:0 5px;border-radius:9px;font:800 11px/18px var(--font-num);color:#1a0b14;background:var(--pink-hi)}
+/* 2.0.2 Lucia | Jason: two character cards (the owner, 2026-12-17: "jason and lucia their photos are so small make the tabs
+   premium"): a big photo in a ring of the character's colour (--wc: Lucia pink, Jason blue), the name, what is picked; the open one glows */
+.bd-who{align-self:stretch;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bd-wcard{--wc:#FF4FA6;--wc2:#B46BFF;all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:14px;min-width:0;min-height:92px;padding:10px 14px 10px 10px;border-radius:20px;cursor:pointer;overflow:hidden;isolation:isolate;
+  background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.015)),rgba(14,7,32,.9);border:1px solid color-mix(in srgb,var(--wc) 30%,rgba(255,255,255,.1));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 8px 18px -14px rgba(0,0,0,.9);transition:transform .26s cubic-bezier(.2,1.3,.4,1),border-color .2s,box-shadow .2s}
+.bd-wcard.bd-w1{--wc:#38C8FF;--wc2:#5B7CFF}
+.bd-wcard::before{content:"";position:absolute;inset:0;z-index:-1;opacity:0;transition:opacity .25s;
+  background:radial-gradient(110% 150% at 0% 50%,color-mix(in srgb,var(--wc) 40%,transparent),transparent 64%),linear-gradient(120deg,color-mix(in srgb,var(--wc) 20%,transparent),color-mix(in srgb,var(--wc2) 14%,transparent))}
+.bd-wpic{flex:none;display:grid;place-items:center;width:72px;height:72px;padding:3px;box-sizing:border-box;border-radius:50%;background:conic-gradient(from 210deg,var(--wc),var(--wc2),var(--wc));box-shadow:0 0 0 1px rgba(255,255,255,.12);transition:box-shadow .25s}
+.bd-wpic .who-face{display:block;width:100%;height:100%;margin:0;border-radius:50%;box-shadow:0 0 0 2px #140a2c;filter:grayscale(.4) brightness(.82);transition:filter .25s}
+.bd-wt{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0}
+.bd-wt b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 21px/1.1 var(--font-display);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2)}
+.bd-wt small{padding:3px 8px;border-radius:8px;font:700 12px/1.2 var(--font-ui);color:#14061f;background:color-mix(in srgb,var(--wc) 80%,#fff)}
+.bd-wcard:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--wc) 65%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 14px 28px -16px var(--wc)}
+.bd-wcard:hover .who-face,.bd-wcard.on .who-face{filter:none}
+.bd-wcard:active{transform:scale(.98);transition-duration:.07s}
+.bd-wcard.on{border-color:color-mix(in srgb,var(--wc) 80%,#fff);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 0 1px color-mix(in srgb,var(--wc) 40%,transparent),0 16px 34px -14px var(--wc),0 0 30px -10px var(--wc)}
+.bd-wcard.on::before{opacity:1}
+.bd-wcard.on .bd-wpic{box-shadow:0 0 0 1px rgba(255,255,255,.35),0 0 24px -2px var(--wc)}
+.bd-wcard.on .bd-wt b{color:#fff;text-shadow:0 0 16px color-mix(in srgb,var(--wc) 70%,transparent)}
+/* its tabs: framed as the menu's sub tabs (styles.css .mn-stab), in the page's pink to violet */
+.bd-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:6px;border-radius:18px;background:linear-gradient(180deg,rgba(9,4,24,.62),rgba(16,8,38,.5));box-shadow:inset 0 0 0 1px rgba(255,120,181,.22),inset 0 2px 12px rgba(0,0,0,.42)}
+.bd-tab{all:unset;box-sizing:border-box;flex:1 1 auto;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:4px 10px;border-radius:13px;cursor:pointer;text-align:center;
+  font:700 13.5px/1.1 var(--font-display);font-stretch:semi-condensed;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2);
+  background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.015)),rgba(20,9,40,.9);border:1px solid rgba(255,120,181,.3);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 6px 14px -10px rgba(0,0,0,.9);transition:transform .26s cubic-bezier(.2,1.3,.4,1),box-shadow .2s,border-color .2s,color .16s}
+.bd-tab>span{white-space:nowrap}
+.bd-tab:hover{color:#fff;border-color:rgba(255,120,181,.72);transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1px rgba(255,46,136,.2),0 12px 24px -12px var(--bd-a)}
+.bd-tab:active{transform:scale(.96);transition-duration:.07s}
+.bd-tab.on{color:#fff;border-color:rgba(255,196,226,.72);background:linear-gradient(135deg,#E8338F,#8E4FF0);text-shadow:0 1px 1px rgba(0,0,0,.22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),inset 0 -2px 0 rgba(0,0,0,.16),0 10px 26px -10px var(--bd-a),0 0 22px -8px var(--bd-a)}
+.bd-tab small{flex:none;min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;font:800 11px/18px var(--font-num);color:#1a0b14;background:var(--pink-hi);text-shadow:none}
+.bd-tab.on small{color:#14061f;background:#fff}
+.bd-undoall{display:block}
+/* the parts from other characters (ui/look-parts.js, 2.0.2 in the Hair tab): its closed area as one of the page's sections, with an arrow */
+.bd-parts>details{margin:0;padding:0;background:none;border:0;box-shadow:none}
+.bd-parts>details>summary{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;cursor:pointer;list-style:none}
+.bd-parts>details[open]>summary{margin-bottom:10px}
+.bd-parts>details>summary small{order:5}
+.bd-parts>details>summary::-webkit-details-marker{display:none}
+.bd-parts>details>summary h3{margin:0}
+.bd-parts>details>summary::after{content:"";flex:none;width:8px;height:8px;order:4;margin:0 4px 0 auto;border-right:2px solid var(--ink-2);border-bottom:2px solid var(--ink-2);transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+.bd-parts>details[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
+@media (forced-colors:active){.bd-wcard,.bd-tab{border:1px solid ButtonText}.bd-wcard.on,.bd-tab.on{outline:3px solid Highlight}}
 .bd-panel{display:flex;flex-direction:column;gap:12px}
 .bd-sec{padding:14px;border-radius:18px;background:var(--panel);border:1px solid var(--line)}
 .bd-sec h3{display:flex;align-items:baseline;gap:8px;margin:0 0 10px;font:800 15px/1.2 var(--font-display);letter-spacing:.03em;color:var(--ink)}
@@ -240,8 +277,8 @@ html.keys .bd-range:focus-visible::-webkit-slider-thumb,.bd-range:focus-visible:
   .bd-bottom{bottom:24px}
   .bd-quick{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
-@container bd (max-width:560px){.bd-quick{grid-template-columns:repeat(3,minmax(0,1fr))}.bd-cmp .bd-chip,.bd-sws .bd-chip{padding:0 8px}.bd-acts{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (prefers-reduced-motion:reduce){.bd-page *,.bd-page *::before,.bd-page *::after{transition:none!important;animation:none!important}}
+@container bd (max-width:560px){.bd-wcard{flex-direction:column;justify-content:center;gap:8px;min-height:0;padding:12px 8px 10px;border-radius:18px}.bd-wpic{width:64px;height:64px}.bd-wt{align-items:center;max-width:100%}.bd-wt b{font-size:18px}.bd-tabs{gap:4px;padding:5px}.bd-tab{min-height:40px;padding:4px 6px;font-size:12px;letter-spacing:.03em}.bd-quick{grid-template-columns:repeat(3,minmax(0,1fr))}.bd-cmp .bd-chip,.bd-sws .bd-chip{padding:0 8px}.bd-acts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){.bd-page *,.bd-page *::before,.bd-page *::after{transition:none!important;animation:none!important}.bd-wcard:hover,.bd-wcard:active,.bd-tab:hover,.bd-tab:active{transform:none}}
 
 /* ---- the simple view (the owner, 2026-12-16: "like in advanced, they can press advanced editing ... clear, somewhere they can see it"):
    the easy sliders, then one big button; the same button ("Simple view") stands at the top of Advanced editing */

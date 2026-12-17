@@ -30,6 +30,26 @@ EXTRA_ENV = {}                  # tests: other ports, another data folder
 AUTOSAVE, AUTOSAVE_MAX = 'sdimg_sce_sdmemory', 2080000     # its limit (its engine/savedit.py): a bigger edited Autosave is refused there
 NAME = re.compile(r'sdimg_(SAVEDATASARC\d{4}|sce_sdmemory)')
 SIGNIN_PAGE = 'https://garlicsaves.com/'    # the only place its GarlicSaves sign-in may send the user (app.py's own sign-in too)
+# 2.0.2 (two users, 2026-12-17: the free key's unlock waited 20 minutes on Save Garage's busy backup service, "Save Garage works
+# fine on its own"): GarlicSaves answers HTTP 401 to a key it no longer takes (that sign-in was turned off on the GarlicSaves
+# account, which lists its "authorized installations", or it expired). Save Garage keeps such a key stored, and its
+# state.garlic.signedIn means only "a key is stored", so it stays true. Its own page counts the Sign in step only while the key
+# is not refused, and has a "Sign in again" button; this bridge took signedIn alone and never signed in again. Save Garage says
+# it in its own words (never a key): its account check at its start (state.garlic.accountCheck, 1.60.0: "GarlicSaves account
+# check: HTTP 401; GarlicSaves refused the key; Priority not known") and a save job's log ("GarlicSaves couldn't decrypt this
+# save (it turned the request down for this sign-in (HTTP 401)), so Save Garage's backup service is doing it"). Only 401: a 403
+# can be a Cloudflare page or an account with no free requests left, where a new sign-in does not help.
+STALE = re.compile(r'GarlicSaves account check: HTTP 401\b|\bsign-in\b[^\n]{0,80}\(HTTP 401\b')
+CHECK_WAIT = 12                 # seconds a task (and the setup) waits at most, at its start, for that account check's answer
+
+
+def signin_stale(st, lines=()):
+    """2.0.2: GarlicSaves turned down the sign-in Save Garage holds (HTTP 401), as its state `st` (its account check) or one of
+    the job log lines `lines` says. Never with no stored sign-in or a development key (that one is no sign-in of the user's)."""
+    g = st.get('garlic') if isinstance(st, dict) and isinstance(st.get('garlic'), dict) else {}
+    if g.get('signedIn') is not True or g.get('devKey') is True:
+        return False
+    return any(STALE.search(str(x or '')) for x in [g.get('accountCheck')] + list(lines))
 
 
 class SGError(Exception):
@@ -320,23 +340,46 @@ class Garage:
             return None
         return k if re.fullmatch(r'\d{8}-\d{6}/[0-9a-f]{24}', k) else None
 
-    def sign_in(self, on_code=lambda code, left: None):
+    def account_checked(self, st=None, wait=CHECK_WAIT):
+        """2.0.2: its state once the account check it makes at its start (GET /api/v1/account at GarlicSaves, with its stored
+        key) has answered, or after `wait` seconds (GarlicSaves slow: the task goes on, the job log tells later). At once with
+        no stored sign-in, a development key, or a Save Garage before 1.60.0 (no accountCheck in its state)."""
+        st, end = st or self.state(), time.monotonic() + wait
+        while True:
+            g = st.get('garlic') if isinstance(st.get('garlic'), dict) else {}
+            if g.get('signedIn') is not True or g.get('devKey') is True or 'accountCheck' not in g or g.get('accountCheck'):
+                return st
+            if self.stop():
+                raise SGError('cancelled')
+            if time.monotonic() > end:
+                return st
+            time.sleep(0.3)
+            st = self.state()
+
+    def sign_in(self, on_code=lambda code, left: None, again=False):
         """2026-12-17, the free key: Save Garage's own GarlicSaves sign-in (its POST /api/signin, a device code), when it has
         none. on_code(code, seconds left) while the user approves the code on GarlicSaves' page (open_signin opens it). Of its
-        state only garlic.signedIn and garlic.signin's status, code, link and expiresIn are read: never a key, never its
-        config.json. Raises with 'signin_<its error>' when it stops, 'cancelled' when stop() asks."""
+        state only garlic.signedIn, garlic.accountCheck and garlic.signin's status, code, link and expiresIn are read: never a
+        key, never its config.json. Raises with 'signin_<its error>' when it stops, 'cancelled' when stop() asks.
+        2.0.2: also when the sign-in it holds is one GarlicSaves turned down (signin_stale), and always with again (the free key
+        card's "Sign in again", as Save Garage's own button: a new key replaces the stored one there). True: a new sign-in was
+        made; False: the stored one is kept."""
         st = self.state()
-        if (st.get('garlic') or {}).get('signedIn') is True:
-            return
+        had = (st.get('garlic') or {}).get('signedIn') is True     # a key is stored there: only its sign-in's end counts
+        if had and not again:
+            st = self.account_checked(st)
+            if not signin_stale(st):
+                return False
+            self.log('Save Garage: GarlicSaves turned down the sign-in it has (HTTP 401), so it asks for a new one')
         self.call('/api/signin', {})
         self.link, asked = None, time.monotonic()
         try:
             while True:
                 g = self.state().get('garlic') or {}
                 s = g.get('signin') if isinstance(g.get('signin'), dict) else {}
-                if g.get('signedIn') is True:
-                    return
                 status = str(s.get('status') or '')
+                if status == 'done' or (not had and g.get('signedIn') is True):
+                    return True
                 if status == 'error':
                     raise SGError('signin_' + re.sub(r'[^a-z_]', '', str(s.get('error') or 'internal'))[:40], s.get('detail'))
                 if status == 'waiting' and isinstance(s.get('code'), str):
@@ -345,7 +388,7 @@ class Garage:
                         raise SGError('signin_bad_link', 'not a GarlicSaves address')
                     self.link = link
                     on_code(s['code'][:32], s.get('expiresIn') if type(s.get('expiresIn')) is int else None)
-                elif status in ('idle', 'done') and time.monotonic() - asked > 15:
+                elif status == 'idle' and time.monotonic() - asked > 15:
                     raise SGError('signin_internal', 'it stopped without a sign-in')
                 if self.stop():
                     raise SGError('cancelled')

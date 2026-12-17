@@ -79,7 +79,8 @@
 
   // ---- this page's own state (the picks themselves are Characters' and the Hair editor's)
   const ui = {who: 0, tab: 'body', open: new Set(), view: 'full', bodyView: 'full', pose: 'relaxed', compare: 'off', dots: true, tape: false, sculpt: false, big: false, presetsAll: false, presetQ: '',
-    hairQ: '', hairF: 'all', hairPic: false, beardQ: '', code: '', codeBad: false, codeOk: '', mineName: '', mineGone: null, saySaved: '', peek: false};
+    hairQ: '', hairF: 'all', hairPic: false, beardQ: '', more: {hair: 0, beard: 0}, code: '', codeBad: false, codeOk: '', mineName: '', mineGone: null, saySaved: '', peek: false};
+  const TABS = ['body', 'hair', 'beard', 'tattoos', 'saved'], MORE = 48;   // MORE: the cards "Show more" adds (2.0.2: every style and beard can be reached without a search)
   try { ui.adv = localStorage.getItem(ADV_KEY) === '1'; } catch { ui.adv = false; }   // the simple view first; the choice is kept on this PC
   const hist = [[], []], fut = [[], []];
   let stage = null, stageErr = '', stageLoading = false, stageSent = {}, styles = null, stylesAsked = false, hooked = false, hostNow = null;
@@ -257,9 +258,13 @@
     if (n === 0 && ui.tab === 'beard') ui.tab = 'body';
     // 2.0.0: the Body tab (the sliders) is no Trial any more (the owner tried them on his PS5); hair, beard, tattoos and saved bodies are
     const head = `<div class="bd-head"><div><h2>${x(host, 'bdName')}${trialTab() ? ` <em class="trial-chip">${host.esc(host.trial())}</em>` : ''}</h2><p class="muted small">${x(host, 'bdIntro')}</p></div></div>`;
-    const who = `<div class="segmented bd-who" role="group" aria-label="${x(host, 'bdWho')}">${[0, 1].map(w => `<button type="button" class="seg ${w === n ? 'on' : ''}" id="bd-who-${w}" data-action="bdWho" data-who="${w}" aria-pressed="${w === n}">${host.face(w)}${host.esc(host.who[w])}</button>`).join('')}</div>`;
-    const tabs = ['body', 'hair', ...(n === 1 ? ['beard'] : []), ...(TAT() ? ['tattoos'] : []), 'saved'];
-    const tabBar = `<div class="bd-tabs" role="tablist" aria-label="${x(host, 'bdTabs')}">${tabs.map(k => `<button type="button" role="tab" class="bd-tab${ui.tab === k ? ' on' : ''}" id="bd-tab-${k}" data-action="bdTab" data-tab="${k}" aria-selected="${ui.tab === k}" aria-controls="bd-panel">${x(host, 'bdTab_' + k)}${k === 'body' && B.changes(n).length ? `<small>${B.changes(n).length}</small>` : k === 'tattoos' ? (TAT().count(host, n) ? `<small>${TAT().count(host, n)}</small>` : '') : k !== 'body' && k !== 'saved' && hairCount(host, n, k) ? `<small>${hairCount(host, n, k)}</small>` : ''}</button>`).join('')}</div>`;
+    // 2.0.2 (the owner, 2026-12-17: "jason and lucia their photos are so small make the tabs premium"): two character cards, a big
+    // photo in a ring, the name and what is picked for that one; the open one glows in its colour (Lucia pink, Jason blue)
+    const who = `<div class="bd-who" role="group" aria-label="${x(host, 'bdWho')}">${[0, 1].map(w => { const k = whoCount(host, w);
+      return `<button type="button" class="bd-wcard bd-w${w}${w === n ? ' on' : ''}" id="bd-who-${w}" data-action="bdWho" data-who="${w}" aria-pressed="${w === n}"><span class="bd-wpic">${host.face(w)}</span>`
+        + `<span class="bd-wt"><b>${host.esc(host.who[w])}</b>${k ? `<small>${host.esc(host.tv('tabPicked', {n: k}))}</small>` : ''}</span></button>`; }).join('')}</div>`;
+    const tabs = TABS.filter(k => k !== 'beard' || n === 1).filter(k => k !== 'tattoos' || TAT());
+    const tabBar = `<div class="bd-tabs" role="tablist" aria-label="${x(host, 'bdTabs')}">${tabs.map(k => `<button type="button" role="tab" class="bd-tab${ui.tab === k ? ' on' : ''}" id="bd-tab-${k}" data-action="bdTab" data-tab="${k}" aria-selected="${ui.tab === k}" aria-controls="bd-panel"><span>${x(host, 'bdTab_' + k)}</span>${k === 'body' && B.changes(n).length ? `<small>${B.changes(n).length}</small>` : k === 'tattoos' ? (TAT().count(host, n) ? `<small>${TAT().count(host, n)}</small>` : '') : k !== 'body' && k !== 'saved' && hairCount(host, n, k) ? `<small>${hairCount(host, n, k)}</small>` : ''}</button>`).join('')}</div>`;
     const body = ui.tab === 'hair' ? hairTab(host, n, 'hair') : ui.tab === 'beard' ? hairTab(host, n, 'beard') : ui.tab === 'tattoos' && TAT() ? TAT().tab(host, n, PAGE) : ui.tab === 'saved' ? savedTab(host, n) : bodyTab(host, n, T);
     return `<div class="bd-page${ui.big ? ' is-big' : ''}" id="bd-page"><div class="bd-grid"><div class="bd-left">${stageBox(host, n)}</div>`
       + `<div class="bd-right">${head}${who}${tabBar}<div class="bd-panel" id="bd-panel" role="tabpanel" aria-labelledby="bd-tab-${ui.tab}">${body}</div>${footer(host, n)}</div></div></div>`;
@@ -353,10 +358,15 @@
   const KINDS = {hair: [['style', 'colour'], ['style', 'colour']], beard: [[], ['beard', 'beardColour']]};
   const charOf = (d, n) => Array.isArray(d?.characters) ? d.characters.find(c => c.key === ['lucia', 'jason'][n]) || null : null;
   const offer = (d, n, kind) => Array.isArray(d?.offer?.[['lucia', 'jason'][n]]?.[kind]) ? d.offer[['lucia', 'jason'][n]][kind] : [];
-  function hairCount(host, n, tab) {
+  const KIND_OF = {hair: ['style', 'colour', 'brows', 'lashes'], beard: ['beard', 'beardColour']};
+  function hairCount(host, n, tab) {                                                  // the Hair tab: with the parts from other characters (2.0.2)
     const m = host.hair(n); if (!m) return 0;
-    const kinds = tab === 'beard' ? ['beard', 'beardColour'] : ['style', 'colour', 'brows', 'lashes'];
-    return kinds.filter(k => m.has(k)).length;
+    return KIND_OF[tab === 'beard' ? 'beard' : 'hair'].filter(k => m.has(k)).length + (tab === 'beard' ? 0 : host.partsCount?.(n) || 0);
+  }
+  // what is picked for one character on this page: the body, hair and beard, tattoos, parts from other characters (its card says it)
+  function whoCount(host, n) {
+    const s = api(host)?.sent(n);
+    return (s === 'reset' ? 1 : s ? Object.keys(s).length : 0) + (host.hair(n)?.size || 0) + (TAT()?.count(host, n) || 0) + (host.partsCount?.(n) || 0);
   }
   function kindOfStyle(o) {
     const st = styles?.[o.id], set = new Set();
@@ -375,12 +385,14 @@
   function hairTab(host, n, tab) {
     if (!stylesAsked && host.base()) { stylesAsked = true; try { import(new URL('body3d/hair-styles.js', host.base()).href).then(m => { styles = m.STYLES || null; redraw(hostNow); }, () => {}); } catch { /* no modules here: names decide the filters */ } }
     const a = host.barber(), who = host.who[n];
-    const head = `<p class="muted small bd-credit">${x(host, 'bdHairCredit')}</p>`;
-    if (!a || a.loading || (!a.data && !a.error)) { host.loadBarber(); return head + `<p class="muted">${x(host, 'bdHairLoading')}</p>`; }
+    // 2.0.2 what the Hair page had: the link to Game8's list (its terms) and, in the Hair tab, the parts from other characters (ui/look-parts.js)
+    const head = `<p class="muted small bd-credit">${x(host, 'bdHairCredit')} <button type="button" class="tt-src" data-action="openCredit" data-kind="h" data-id="game8">${host.esc(host.t('bbG8Link'))}</button></p>`;
+    const lp = tab === 'hair' ? host.parts?.(n) || '' : '', parts = lp ? `<section class="bd-sec bd-parts">${lp}</section>` : '';
+    if (!a || a.loading || (!a.data && !a.error)) { host.loadBarber(); return head + `<p class="muted">${x(host, 'bdHairLoading')}</p>` + parts; }
     const d = a.data, c = charOf(d, n);
-    if (a.error || !c || !d?.offer) return head + `<p class="bd-why">${host.esc(a.error || say(host, 'bdHairCant'))}</p>`;
+    if (a.error || !c || !d?.offer) return head + `<p class="bd-why">${host.esc(a.error || say(host, 'bdHairCant'))}</p>` + parts;
     const stop = host.hairWhy(n);
-    if (stop) return head + `<p class="bd-why" role="status">${host.esc(stop)}</p>`;
+    if (stop) return head + `<p class="bd-why" role="status">${host.esc(stop)}</p>` + parts;
     const dis = host.blocked(), pick = host.hair(n) || new Map(), sketch = `<p class="bd-note small">${x(host, 'bdSketch')}</p>`;
     const other = host.lookOn(n) ? `<p class="bd-note small">${host.esc(host.t('bbOtherLook') ? host.tv('bbOtherLook', {who}) : '')}</p>` : '';
     const [kStyle, kColour] = tab === 'beard' ? ['beard', 'beardColour'] : ['style', 'colour'];
@@ -404,12 +416,14 @@
     const small = kind => { const L = offer(d, n, kind).filter(o => o && typeof o.id === 'string'); if (!L.length || !c.current?.[kind]) return '';
       return `<section class="bd-sec" aria-labelledby="bd-k-${kind}"><h3 id="bd-k-${kind}">${host.esc(host.t('bbK' + kind) || kind)}</h3><div class="bd-presets">${L.map(o => { const on = now(kind) === o.id, worn = c.current?.[kind]?.id === o.id;
         return `<button type="button" class="bd-pre${on ? ' on' : ''}" id="bd-k-${kind}-${host.esc(o.id)}" data-action="bdHair" data-kind="${kind}" data-id="${host.esc(o.id)}" aria-pressed="${on}" ${dis || worn && pick.get(kind) !== o.id ? 'disabled' : ''}><b>${host.esc(o.name)}</b></button>`; }).join('')}</div></section>`; };
-    const many = ui.adv ? 60 : 24;
+    const many = (ui.adv ? 60 : 24) + ui.more[tab];
     const isOrig = Object.entries(ORIG).every(([k, id]) => now(k) === id), hasOrig = tab === 'hair' && n === 0 && Object.entries(ORIG).every(([k, id]) => offer(d, n, k).some(o => o.id === id));
     const orig = hasOrig ? `<section class="bd-sec bs-orig" id="bd-orig-box"><span><b>${x(host, 'bsOrig')}</b><small>${x(host, 'bsOrigNote')}</small></span><button type="button" class="btn small-btn" id="bd-orig" data-action="bdOrig" ${dis || isOrig ? 'disabled' : ''}>${x(host, isOrig ? 'bdWearing' : 'bsOrigOn')}</button></section>` : '';
+    // 2.0.2 the Hair page's "Clear": every hair (or beard) pick of this character back, one step of Undo
+    const undoAll = KIND_OF[tab].some(k => pick.has(k)) ? `<button type="button" class="bd-link bd-undoall" id="bd-${tab}-undo" data-action="bdHairClear" data-tab="${tab}" ${dis ? 'disabled' : ''}>${x(host, tab === 'beard' ? 'bdBeardUndoAll' : 'bdHairUndoAll')}</button>` : '';
     return (ui.adv ? advButton(host, tab) : '') + head + sketch + other + orig + `<section class="bd-sec" aria-labelledby="bd-s-h"><h3 id="bd-s-h">${x(host, tab === 'beard' ? 'bdBeards' : 'bdStyles')} <small class="muted">${list.length}</small></h3>${search}${filt}`
-      + (list.length ? `<div class="bd-hgrid">${list.slice(0, many).map(card).join('')}</div>${list.length > many ? `<p class="muted small">${x(host, 'bdMoreSearch', {n: list.length - many})}</p>` : ''}` : `<p class="muted small">${x(host, 'bdNoMatch')}</p>`) + `</section>`
-      + dots + (tab === 'hair' && n === 0 && ui.adv ? small('brows') + small('lashes') : '') + (ui.adv ? '' : advButton(host, tab));
+      + (list.length ? `<div class="bd-hgrid">${list.slice(0, many).map(card).join('')}</div>${list.length > many ? `<button type="button" class="ch-more bt-more" id="bd-${tab}-more" data-action="bdHairMore" data-tab="${tab}">${x(host, 'btMore', {n: Math.min(MORE, list.length - many)})}</button>` : ''}` : `<p class="muted small">${x(host, 'bdNoMatch')}</p>`) + undoAll + `</section>`
+      + dots + (tab === 'hair' && n === 0 && ui.adv ? small('brows') + small('lashes') : '') + parts + (ui.adv ? '' : advButton(host, tab));
   }
 
   // ---- Saved: My bodies (this PC), the body code, a picture
@@ -561,8 +575,19 @@
     root.addEventListener('keydown', e => { if (e.target.closest?.('#bd-before') && (e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); peek(true); } });
   }
 
+  function goTab(t) {                                                                  // a tab, with the camera where it works
+    if (!TABS.includes(t) || t === ui.tab) return;
+    TAT()?.leave(); SHARE()?.leave();
+    if (t === 'hair' || t === 'beard') { if (!['hair', 'beard'].includes(ui.tab)) ui.bodyView = ui.view; ui.view = t === 'beard' ? 'face' : 'upper'; }
+    else if ((ui.tab === 'hair' || ui.tab === 'beard') && ui.bodyView) ui.view = ui.bodyView;
+    ui.tab = t;
+  }
+
   let lateT = 0, pressing = false;
   window.BodyPage = {
+    // 2.0.2 the Hair and Tattoos pages are its tabs (app.js bodyFor): a way there opens that tab; who: the character shown (its parts area)
+    open(tab) { goTab(tab === 'beard' && ui.who !== 1 ? 'hair' : tab); },
+    who: () => ui.who,
     // the app's whole draw, once the figure has settled (null: drop it); never while a slider is held: that draw would put its thumb back
     later(fn) { if (lateT && typeof clearTimeout === "function") clearTimeout(lateT); const go = () => { if (live || pressing) { lateT = setTimeout(go, 250); return; } lateT = 0; fn(); }; lateT = fn ? setTimeout(go, 450) : 0; },
     words: (host, key, vars) => say(host, key, vars),
@@ -593,13 +618,12 @@
       switch (action) {
         case 'bdOrig': { const d = host.barber()?.data, c = charOf(d, 0); if (n !== 0 || !c || host.blocked() || host.hairWhy(0) || !Object.entries(ORIG).every(([k, id]) => offer(d, 0, k).some(o => o.id === id))) return true;
           step(host, 0, () => { const m = new Map(host.hair(0) || []); for (const [k, id] of Object.entries(ORIG)) if (c.current?.[k]?.id === id) m.delete(k); else m.set(k, id); host.hairAll(0, [...m]); return true; }); PAGE.soft(host); return true; }
-        case 'bdWho': { const w = Number(el.dataset.who); if (w === 0 || w === 1) { ui.who = w; ui.code = ''; ui.codeBad = false; ui.codeOk = ''; ui.saySaved = ''; } break; }
-        case 'bdTab': {                                                             // the camera goes where that tab works: hair, beard, the body
-          const t = el.dataset.tab; if (!['body', 'hair', 'beard', 'tattoos', 'saved'].includes(t) || t === ui.tab) break;
-          TAT()?.leave(); SHARE()?.leave();
-          if (t === 'hair' || t === 'beard') { if (!['hair', 'beard'].includes(ui.tab)) ui.bodyView = ui.view; ui.view = t === 'beard' ? 'face' : 'upper'; }
-          else if ((ui.tab === 'hair' || ui.tab === 'beard') && ui.bodyView) ui.view = ui.bodyView;
-          ui.tab = t; break;
+        case 'bdWho': { const w = Number(el.dataset.who); if (w === 0 || w === 1) { ui.who = w; ui.code = ''; ui.codeBad = false; ui.codeOk = ''; ui.saySaved = ''; ui.more = {hair: 0, beard: 0}; } break; }
+        case 'bdTab': goTab(el.dataset.tab); break;                                 // the camera goes where that tab works: hair, beard, the body
+        case 'bdHairMore': if (KIND_OF[el.dataset.tab]) ui.more[el.dataset.tab] += MORE; break;
+        case 'bdHairClear': {                                                       // 2.0.2 the Hair page's Clear: this tab's picks of this character
+          const kinds = KIND_OF[el.dataset.tab]; if (!kinds || host.blocked()) return true;
+          step(host, n, () => { const m = new Map(host.hair(n) || []), had = m.size; for (const k of kinds) m.delete(k); if (m.size === had) return false; host.hairAll(n, [...m]); return true; }); PAGE.soft(host); return true;
         }
         case 'bdView': if (VIEWS.includes(el.dataset.view)) ui.view = el.dataset.view; stageSent.view = null; break;
         case 'bdTurnL': stage?.turn(-45); return true;

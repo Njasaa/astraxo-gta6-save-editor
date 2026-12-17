@@ -46,7 +46,7 @@ def sha(b):
 
 # ---------------------------------------------------------------- a stand-in Save Garage engine (only what the setup asks)
 STUB = r'''
-import json, os, sys, threading
+import json, os, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 E = os.environ
@@ -63,9 +63,14 @@ def signed():
 
 
 def state():
-    if not signed() and (DATA / 'approve').exists():
-        (DATA / 'signed-in').touch(); S['signin'] = {'status': 'done'}
-    return {'titles': ['PPSA01547'], 'version': 'stub', 'job': {'status': 'idle'}, 'garlic': {'signedIn': signed(), 'signin': S['signin']}}
+    if (DATA / 'approve').exists() and (not signed() or S['signin'].get('status') == 'waiting'):
+        (DATA / 'signed-in').touch(); S['signin'] = {'status': 'done'}; (DATA / 'renewed').touch()
+    g = {'signedIn': signed(), 'signin': S['signin']}
+    if mode() in ('stale', 'fine') and signed():    # 2.0.2: its account check at its start (state.garlic.accountCheck, 1.60.0+)
+        no = mode() == 'stale' and not (DATA / 'renewed').exists()
+        g.update(stored=True, accountCheck='GarlicSaves account check: HTTP 401; GarlicSaves refused the key; Priority not known' if no else
+                 'GarlicSaves account check: HTTP 200; fields: username, supporter false; no Priority')
+    return {'titles': ['PPSA01547'], 'version': 'stub', 'job': {'status': 'idle'}, 'garlic': g}
 
 
 class H(BaseHTTPRequestHandler):
@@ -542,6 +547,44 @@ def part_a(tmp):
     app.sg_switch(True)
     v, seen = follow(lambda v: v['setup'] is None)
     check(v['on'] and not GH.hits and len(ran(tmp)) == 1, 'A: a copy that is fine and signed in: used as it is, GitHub not asked', GH.hits)
+
+    # 2.0.2 (two users, 2026-12-17: the free key's unlock waited 20 minutes on the busy backup service, "Save Garage works fine on
+    # its own"): the sign-in Save Garage holds was turned down by GarlicSaves (its account check at its start: HTTP 401), and its
+    # signedIn still says true. Turning the switch on never takes such a sign-in as it is: Save Garage's own sign-in runs again
+    app.sg_switch(False)
+    closed()
+    mode('stale')
+    n0 = calls().count('/api/signin')
+    app.sg_switch(True)
+    v, seen = follow(lambda v: (v['setup'] or {}).get('step') == 'signin')
+    check((v['setup'] or {}).get('step') == 'signin' and calls().count('/api/signin') == n0 + 1 and not v['on'],
+          'A: Save Garage\'s sign-in turned down by GarlicSaves (401): on asks for a new sign-in there, the old one is not used', (v['setup'], seen))
+    (stub / 'approve').touch()
+    v, _ = follow(lambda v: v['setup'] is None)
+    check(v['on'] and not v.get('again') and app.BRIDGE.get('again') == 'done' and closed(), 'A: ... approved there: on, with the new sign-in', (v, app.BRIDGE.get('again')))
+    mode('fine')                                            # the card's "Sign in again" (POST /api/sg_again), also with a sign-in that works
+    (stub / 'approve').unlink()
+    n0, n1 = calls().count('/api/signin'), len(opened)
+    try:
+        app.sg_again()
+        e = None
+    except Exception as x:
+        e = repr(x)
+    v, seen = follow(lambda v: (v['setup'] or {}).get('step') == 'signin')
+    check(e is None and (v['setup'] or {}).get('step') == 'signin' and calls().count('/api/signin') == n0 + 1
+          and opened[n1:] == ['https://garlicsaves.com/activate?code=WXYZ-1234'], 'A: Sign in again: Save Garage signs in anew, its GarlicSaves page opens', (e, v['setup'], seen))
+    (stub / 'approve').touch()
+    v, _ = follow(lambda v: v['setup'] is None)
+    check(v['on'] and app.BRIDGE.get('again') == 'done' and '/api/sg_again' in app.PHONE_ONLY_PC and closed(),
+          'A: ... approved: on (Sign in again works on the PC only, where its page opens)', (v, app.BRIDGE.get('again')))
+    app.BRIDGE['again'] = 'ask'                             # a task found GarlicSaves turning the sign-in down
+    v = view()
+    check(v.get('again') is True and v['on'], 'A: the card asks for Sign in again while GarlicSaves turns the sign-in down', v)
+    app.sg_switch(False)
+    check(view().get('again') is False and not view()['on'], 'A: off: nothing is asked any more', view())
+    for f in ('approve', 'renewed'):
+        (stub / f).unlink(missing_ok=True)
+    mode()
 
     app.sg_switch(False)
     (stub / 'signed-in').unlink()

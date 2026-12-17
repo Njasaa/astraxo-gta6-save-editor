@@ -56,6 +56,20 @@ meta = json.loads((SRC / 'meta.json').read_text('utf-8'))
 JOB = {'id': 0, 'status': 'idle', 'stage': None, 'needPower': False, 'progress': None, 'error': None, 'hint': None, 'accounts': None, 'log': [], 'crypto': {}}
 ST = {'sel': 's0', 'dir': None, 'slots': [], 'ready': False, 'console': False}
 CANCEL, CHOSEN = threading.Event(), threading.Event()
+START = time.time()
+# 2.0.2: its account check at its start, as Save Garage 1.60+ words it (state.garlic.accountCheck): GarlicSaves turned the stored
+# sign-in down (stale), answered a moment later (stale-late), gave no answer (stale-job: the 401 comes in the unlock), took it (fine)
+CHECKS = {'stale': 'GarlicSaves account check: HTTP 401; GarlicSaves refused the key; Priority not known',
+          'stale-job': 'GarlicSaves account check: no answer (curl 28); Priority not known',
+          'fine': 'GarlicSaves account check: HTTP 200; fields: username, supporter false; no Priority'}
+
+
+def garlic():
+    g = {'signedIn': MODE() != 'signedout'}
+    m = MODE()
+    if m in CHECKS or m == 'stale-late':
+        g.update(stored=True, accountCheck=None if m == 'stale-late' and time.time() - START < 1.5 else CHECKS.get(m, CHECKS['stale']))
+    return g
 
 
 class Stop(Exception):
@@ -121,6 +135,11 @@ def download():
     for x in ('lib', 'orig'):
         shutil.copytree(SRC / x, d / x)
     JOB['crypto'] = {meta['first']: {'op': 'decrypt', 'service': 'backup', 'position': 3}}
+    if MODE() == 'stale-job':       # 2.0.2: GarlicSaves says 401 to its sign-in, its backup service is busy (two users' logs)
+        for line in ("GarlicSaves couldn't decrypt this save (it turned the request down for this sign-in (HTTP 401)), so Save Garage's backup service is doing it",
+                     "decrypt sdimg_sce_sdmemory: Save Garage's backup service is busy, checking again in 38 s"):
+            JOB['log'].append({'t': time.time(), 'm': line})
+        at('decrypting', 8)
     at('decrypting', 0.8)
     shutil.copytree(SRC / 'dec' / meta['first'], d / 'dec' / meta['first'])
     ST.update(dir=d, sel=secrets.token_hex(4), ready=False)
@@ -160,7 +179,7 @@ def restore():
 def state():
     s = {'titles': ['PPSA01547'], 'version': '1.61.0', 'dataFolder': str(DATA), 'selectionId': ST['sel'], 'job': JOB,
          'console': {'hostId': HID, 'host': '127.0.0.1'} if ST['console'] else None, 'paired': PAIR.exists(),
-         'garlic': {'signedIn': MODE() != 'signedout'}, 'ownPs5': {'alone': False}, 'hasSession': bool(ST['dir']), 'slots': [],
+         'garlic': garlic(), 'ownPs5': {'alone': False}, 'hasSession': bool(ST['dir']), 'slots': [],
          'keyService': {'ready': True, 'why': None}, 'readyToUpload': ST['ready'], 'fileCount': 6}
     if ST['dir']:
         s.update(slots=slots(ST['dir']), user={'id': meta['owner'], 'name': meta['name']}, entryId=meta['entryId'], title=meta['title'],
@@ -375,13 +394,55 @@ def part_s(tmp, src, m):
     e, st, _ = run('download', app.job_download, lambda j: j['stage'] == 'need_power' and (app.BRIDGE.update(stop=True) or True))
     check(e and e['detail'] == 'process ended' and app.STATE['session'] is None and gone(), 'S: Cancel during the download', (e, st))
     for code, ours in (('power_timeout', 'power_timeout'), ('no_gta_save', 'no_gta_save'), ('garlic_queue_cap', 'sg_busy'),
-                       ('backup_unreachable', 'sg_busy'), ('something_new', 'sg_failed')):
+                       ('backup_unreachable', 'sg_busy'), ('something_new', 'sg_failed'),
+                       ('garlic_key_disabled', 'sg_signin_again'), ('key_disabled', 'sg_signin_again')):     # 2.0.2: not "busy"
         mode('fail:' + code)
         e, st, _ = run('download', app.job_download)
         check(e and e['code'] == ours and gone(), 'S: its error %s is %s here' % (code, ours), e)
     mode('die')
     e, st, _ = run('download', app.job_download)
     check(e and e['code'] == 'sg_gone' and app.STATE['session'] is None, 'S: its engine ends in the middle: sg_gone, no half download', (e, st))
+
+    # 2.0.2 (two users, 2026-12-17: the unlock waited 20 minutes on Save Garage's busy backup service; "Save Garage works fine on
+    # its own"): GarlicSaves turned down the sign-in Save Garage holds (HTTP 401). Its own page then says "GarlicSaves sign-in
+    # refused" and has Sign in again. Here an unlock never waits on the backup service for that: it stops at once, the error and
+    # the free key card ask for a new sign-in, and the log says so in plain words. Pairing (keys only) goes on.
+    again = lambda: (app.public_state()['sg'] or {}).get('again')
+    said = lambda words: any(words in x['m'] for x in app.JOB['log'])
+    n = calls().count('/api/download')
+    pick = lambda j: j['choice'] and (app.answer_account(m['owner']) or True)     # (the old code went on to the PS5 user's choice)
+    mode('stale')
+    e, st, _ = run('download', app.job_download, pick)
+    check(e and e['code'] == 'sg_signin_again' and 'HTTP 401' in (e.get('detail') or '') and calls().count('/api/download') == n and again() is True
+          and gone(), 'S: GarlicSaves turned down Save Garage\'s sign-in (its account check: 401): the download stops before anything, "Sign in again" is asked',
+          (e, again(), calls().count('/api/download') - n))
+    check(said('press "Sign in again" on the Free key card'), 'S: ... and the log says what to do', [x['m'] for x in app.JOB['log']][-4:])
+    mode('stale-late')
+    e, st, _ = run('download', app.job_download, pick)
+    check(e and e['code'] == 'sg_signin_again' and calls().count('/api/download') == n and gone(), 'S: ... also when its account check answers a moment after its start', e)
+    mode('stale-job')
+    t0 = time.time()
+    e, st, _ = run('download', app.job_download, pick)
+    took = time.time() - t0
+    check(e and e['code'] == 'sg_signin_again' and took < 7 and app.STATE['session'] is None and gone(),
+          'S: GarlicSaves says 401 in the middle of the unlock: stopped at once (%.1f s), no wait on the busy backup service' % took, (e, st))
+    mode('stale')
+    app.BRIDGE['again'] = None
+    e, st, _ = run('pair', app.job_pair)
+    check(e is None and st[-1] == 'paired' and again() is True and said('This step goes on'), 'S: pairing (keys only) goes on, and the card asks for "Sign in again"', (e, st, again()))
+    app.BRIDGE['again'] = 'done'                            # a new sign-in was made, and GarlicSaves still says 401: its account
+    try:
+        r = app._with_sg(lambda g, st: 'went on', unlock=True)
+    except Exception as x:
+        r = x
+    check(r == 'went on' and app.BRIDGE['again'] == 'done' and not again() and said('even the new sign-in') and gone(),
+          'S: after a new sign-in GarlicSaves still says 401 (it refuses the account): said once, the unlock goes on there, no loop of sign-ins', r)
+    mode('fine')
+    try:
+        r = app._with_sg(lambda g, st: 'went on', unlock=True)
+    except Exception as x:
+        r = x
+    check(r == 'went on' and app.BRIDGE.get('again') is None and again() is False and gone(), 'S: GarlicSaves takes its sign-in (its account check: 200): nothing is asked', (r, app.BRIDGE.get('again')))
     mode()
     check(not list((app.DATA / 'consoles' / HID / 'sessions').glob('*')) if (app.DATA / 'consoles' / HID / 'sessions').exists() else True,
           'S: no session folder after the failed downloads')
@@ -552,6 +613,13 @@ class Garlic(BaseHTTPRequestHandler):
     game file it was given."""
     src = None
     jobs, took, device = {}, [], []
+    refused = set()             # 2.0.2: worker keys it turns down with HTTP 401 (a sign-in turned off on the account, or expired)
+
+    def refuses(self):
+        if self.headers.get('X-Worker-Key') in Garlic.refused:
+            self.out(401, {'error': 'invalid worker key'})
+            return True
+        return False
 
     def log_message(self, *a):
         pass
@@ -580,11 +648,15 @@ class Garlic(BaseHTTPRequestHandler):
                                   'expires_in': 600, 'interval': 1})
         if self.path == '/api/v1/device/token':
             Garlic.device.append('token')
-            if Garlic.device.count('token') < 2:            # the user has not approved it yet
+            last = len(Garlic.device) - 1 - Garlic.device[::-1].index('code')
+            if Garlic.device[last:].count('token') < 2:     # the user has not approved it yet (each sign-in once)
                 return self.out(202, {'status': 'authorization_pending'})
-            return self.out(200, {'status': 'authorized', 'worker_key': 'made-up-worker-key-0001', 'installation_id': 'made-up-install'})
+            n = Garlic.device.count('code')                 # 2.0.2: each sign-in gets a key of its own
+            return self.out(200, {'status': 'authorized', 'worker_key': 'made-up-worker-key-%04d' % n, 'installation_id': 'made-up-install-%d' % n})
         if not self.path.startswith('/api/v1/jobs'):
             return self.out(404, {'error': 'not here'})
+        if self.refuses():
+            return
         mark = b'--' + re.search(r'boundary=(\S+)', self.headers['Content-Type'])[1].encode()
         parts = {}
         for p in raw.split(mark)[1:-1]:
@@ -610,6 +682,10 @@ class Garlic(BaseHTTPRequestHandler):
         self.out(200, {'job_id': jid, 'job_token': '', 'status': 'queued'})
 
     def do_GET(self):
+        if self.path.split('?')[0] == '/api/v1/account':    # 2.0.2: the account check Save Garage makes at its start
+            return self.refuses() or self.out(200, {'username': 'made-up', 'supporter': False})
+        if self.refuses():
+            return
         p = self.path.split('?')[0].split('/')
         if p[-1] == 'result' and p[-2] in Garlic.jobs:
             return self.out(200, Garlic.jobs[p[-2]], 'application/zip')
@@ -670,6 +746,39 @@ def part_r(tmp, src, m, source):
         signed = e.code
     check(signed is True and codes and codes[0][0] == 'MADE-UP1' and Garlic.device[:2] == ['code', 'token'] and gone(),
           'R: the free key\'s sign-in through its own /api/signin: its code shown here, approved, signed in', (signed, codes[:1], Garlic.device))
+    # 2.0.2 (two users, 2026-12-17): GarlicSaves turns down the key it gave (HTTP 401). The real Save Garage still says signedIn
+    # (a key is stored); its account check at its start says the 401. An unlock stops at once and asks for Sign in again, and the
+    # free key's sign-in makes a new one there (a new key) instead of taking the old one as it is
+    Garlic.refused.add('made-up-worker-key-0001')
+    fresh_app(tmp, 'app-r0')
+    app.bridge_set(True)
+    try:
+        app._with_sg(lambda g, st: 'went on', unlock=True)
+        e = None
+    except app.Fail as x:
+        e = (x.code, str(x.detail))
+    except Exception as x:
+        e = (repr(x), '')
+    check(e and e[0] == 'sg_signin_again' and 'HTTP 401' in e[1] and app.public_state()['sg'].get('again') is True and gone(),
+          'R: GarlicSaves turns down its key (401): Save Garage\'s own account check says so, an unlock stops at once, Sign in again is asked', e)
+    codes2 = []
+    try:
+        with sgbridge.Garage() as g:
+            fresh = g.sign_in(lambda c, left: codes2.append(c))
+            st = g.account_checked()
+            ok = not sgbridge.signin_stale(st) and str(st['garlic'].get('accountCheck')).startswith('GarlicSaves account check: HTTP 200')
+    except (sgbridge.SGError, AttributeError, TypeError) as x:
+        fresh, ok = repr(x), False
+    check(fresh is True and ok and codes2 and Garlic.device.count('code') == 2 and gone(),
+          'R: ... the free key\'s sign-in then makes a new one there (a new key), and GarlicSaves takes it', (fresh, ok, codes2[:1], Garlic.device))
+    try:
+        with sgbridge.Garage() as g:
+            st = g.account_checked()
+            again = (sgbridge.signin_stale(st), str(st['garlic'].get('accountCheck')))
+    except (sgbridge.SGError, AttributeError, TypeError) as x:
+        again = (repr(x), '')
+    check(again[0] is False and again[1].startswith('GarlicSaves account check: HTTP 200') and gone(),
+          'R: ... and its next start reads the new key from its own data folder: GarlicSaves takes it', again)
     sgbridge.EXTRA_ENV = dict(DT, SAVEGARAGE_DATA=str(data), SAVEGARAGE_DEV_WORKER_KEY='a-made-up-key-for-this-test-0001', NO_PROXY='*', no_proxy='*')
     fresh_app(tmp, 'app-r')
     app.bridge_set(True)

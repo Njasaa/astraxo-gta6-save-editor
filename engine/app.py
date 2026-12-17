@@ -88,7 +88,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.0.1'
+VERSION = '2.1.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -6717,7 +6717,10 @@ def set_upload_only(on):
 # Turning it on (sg_switch) first sets Save Garage up when needed: the official installer from NotHGM's GitHub releases
 # (engine/sginstall.py) and Save Garage's own GarlicSaves sign-in, both shown on this page only.
 BRIDGE_OK = os.name == 'nt'      # Save Garage's desktop app is for Windows (the Mac and Linux builds have no switch)
-BRIDGE = {'stop': False, 'choice': None, 'g': None}
+# again (2.0.2): 'ask' = GarlicSaves turned down the sign-in Save Garage holds (HTTP 401): the card asks for "Sign in again";
+# 'done' = a new sign-in was made in this run of the editor (a 401 after it is GarlicSaves turning the account down: no loop of
+# sign-ins); None = nothing known or it works. told: this task said it once already (_sg_signin)
+BRIDGE = {'stop': False, 'choice': None, 'g': None, 'again': None, 'told': False}
 BRIDGE_FILE = DATA / 'sg_bridge.json'
 SG_PASS = {'not_paired', 'console_rejected', 'power_timeout', 'no_gta_save', 'pair_failed', 'port_in_use', 'console_not_found',
            'no_story_slot', 'sg_missing', 'sg_old', 'sg_open', 'sg_start', 'sg_gone', 'sg_layout', 'sg_check'}
@@ -6814,7 +6817,8 @@ def bridge_view():
     n = bridge_note(STATE.get('session')) or {}
     have = {s['file'] for s in STATE.get('slots') or []}
     return dict(v, on=bridge_on(), session=bool(n), ready=isinstance(n.get('ready'), dict), broken=_sg_broken(v['version']),
-                waiting=[w for w in n.get('waiting') or [] if w.get('file') not in have], setup=sg_setup_view())
+                waiting=[w for w in n.get('waiting') or [] if w.get('file') not in have], setup=sg_setup_view(),
+                again=BRIDGE['again'] == 'ask')     # 2.0.2: the card's "Sign in again" (GarlicSaves turned its sign-in down)
 
 
 SG_FAILED = 'sg-setup-failed.txt'       # in DATA: the version an install that ended badly left (that copy is never used)
@@ -6867,9 +6871,10 @@ def sg_setup_view():
     return v
 
 
-def sg_switch(on):
+def sg_switch(on, again=False):
     """POST /api/sg_bridge {on}, the Free key switch. Off: at once (refused while a task runs: 'busy'). On: the setup starts in
-    the background (nothing more to do when it runs already) and turns the bridge on at its end."""
+    the background (nothing more to do when it runs already) and turns the bridge on at its end. again (2.0.2, sg_again): its
+    GarlicSaves sign-in is made anew, also when Save Garage holds one."""
     if not BRIDGE_OK:
         raise Fail('bad_request', 'not on this PC')
     if not on:
@@ -6879,6 +6884,7 @@ def sg_switch(on):
                 raise Fail('busy')              # a task of the bridge may run: the switch waits (only a setup stops any time)
             SG_SETUP['run'] += 1
             SG_SETUP.update(step=None, code=None, until=None, error=None, link=None)
+            BRIDGE['again'] = None
         if was:
             bridge_set(False)
         log('free key: off')
@@ -6889,10 +6895,18 @@ def sg_switch(on):
         SG_SETUP['run'] += 1
         run = SG_SETUP['run']
         SG_SETUP.update(step='check', got=None, total=None, code=None, until=None, error=None, link=None)
-    threading.Thread(target=_sg_setup, args=(run,), daemon=True).start()
+    threading.Thread(target=_sg_setup, args=(run, again), daemon=True).start()
 
 
-def _sg_setup(run):
+def sg_again():
+    """POST /api/sg_again (2.0.2): the free key card's and the error's "Sign in again": GarlicSaves turned down the sign-in Save
+    Garage holds (HTTP 401), so its own GarlicSaves sign-in runs again (the code on the card, GarlicSaves' page in the browser),
+    as Save Garage's own "Sign in again" button does. The switch is on at its end."""
+    log('free key: Sign in again pressed: Save Garage asks GarlicSaves for a new sign-in')
+    sg_switch(True, again=True)
+
+
+def _sg_setup(run, again=False):
     stale = lambda: SG_SETUP['run'] != run
 
     def at(step, **kw):
@@ -6942,7 +6956,12 @@ def _sg_setup(run):
                     if first:
                         log('free key: Save Garage asks for a GarlicSaves sign-in; its page opens in the browser')
                         _open_unelevated(g.link)
-                g.sign_in(code)
+                fresh = g.sign_in(code, again=again)    # 2.0.2: a sign-in GarlicSaves turned down (401) is made anew there
+            with LOCK:
+                if not stale():
+                    BRIDGE['again'] = 'done' if fresh else None
+            if fresh:
+                log('free key: signed in to GarlicSaves (Save Garage has a new sign-in)')
             at('wait', code=None, until=None, link=None)
             while not stale():
                 try:
@@ -6997,13 +7016,62 @@ def _sg_fail(e):
     both = ('%s: %s' % (e.code, e.detail)) if e.detail else e.code
     if e.code in ('not_signed_in', 'signin_refused', 'key_rejected'):
         return Fail('sg_signin', e.detail)
+    # 2.0.2: GarlicSaves turned down the sign-in Save Garage holds (signin_stale, this bridge; garlic_key_disabled and
+    # key_disabled, Save Garage's own end of a job when its backup service could not do it either): not "busy", a new sign-in
+    if e.code in ('signin_stale', 'garlic_key_disabled', 'key_disabled'):
+        with LOCK:
+            if BRIDGE['again'] != 'done':
+                BRIDGE['again'] = 'ask'
+        return Fail('sg_signin_again', e.detail or both)
     if e.code.startswith(('garlic_', 'backup_', 'key_', 'send_keys', 'pool_')):
         return Fail('sg_busy', both)
     return Fail('sg_failed', both)
 
 
-def _sg_follow(total=None):
-    """on_state for sgbridge: Save Garage's job shown as this editor's own (stage, power button, progress, who works on it)."""
+def _sg_lines(st):
+    """The messages of Save Garage's job log in its state `st` (its background unlocks log there too)."""
+    return [str(x.get('m') if isinstance(x, dict) else x) for x in (st.get('job') or {}).get('log') or []]
+
+
+def _sg_signin(st, lines=(), unlock=False):
+    """2.0.2: GarlicSaves turned down the sign-in Save Garage holds (HTTP 401, sgbridge.signin_stale), as its account check or
+    the job log `lines` say. Then the free key card asks for "Sign in again" (BRIDGE again 'ask'), and a task that unlocks or
+    locks a save (unlock) stops at once (signin_stale) instead of waiting on Save Garage's backup service, which can be busy
+    for a long time (two users, 2026-12-17: 20 minutes, then nothing). Pairing and the upload go on: their keys need no
+    GarlicSaves sign-in. After a new sign-in in this run of the editor ('done'), a 401 is GarlicSaves turning the account down:
+    said once, the task goes on (the backup service), so the user is never asked to sign in again and again. An account
+    check that says GarlicSaves takes the sign-in (HTTP 200) ends what was asked."""
+    check = str((st.get('garlic') or {}).get('accountCheck') or '') if isinstance(st.get('garlic'), dict) else ''
+    if not sgbridge.signin_stale(st, lines):
+        if re.match(r'GarlicSaves account check: HTTP 200\b', check):
+            with LOCK:
+                BRIDGE['again'] = None
+        return
+    said = next((x for x in [check] + list(lines) if sgbridge.STALE.search(x)), '')[:200]
+    with LOCK:
+        renewed, told = BRIDGE['again'] == 'done', BRIDGE['told']
+        BRIDGE['told'] = True
+        if not renewed:
+            BRIDGE['again'] = 'ask'
+    if renewed:
+        if not told:
+            log('free key: GarlicSaves turns down even the new sign-in (HTTP 401), so it refuses this GarlicSaves account now. '
+                'Save Garage\'s backup service does the unlock instead; that can take long. Try again later if it stops.')
+        return
+    if not unlock:
+        if not told:
+            log('free key: GarlicSaves turned down Save Garage\'s sign-in (HTTP 401). This step goes on, but unlocking saves '
+                'needs a new sign-in: press "Sign in again" on the Free key card.')
+        return
+    log('free key: STOPPED. GarlicSaves turned down Save Garage\'s sign-in (HTTP 401): it was turned off on your GarlicSaves '
+        'account or has expired. So no long wait for the backup service: press "Sign in again" on the Free key card, enter the '
+        'code on GarlicSaves, then try again.')
+    raise sgbridge.SGError('signin_stale', said)
+
+
+def _sg_follow(total=None, unlock=False):
+    """on_state for sgbridge: Save Garage's job shown as this editor's own (stage, power button, progress, who works on it).
+    unlock (2.0.2): a job that unlocks or locks a save stops when GarlicSaves turns its sign-in down (_sg_signin)."""
     seen = {'stage': None, 'log': set()}
 
     def on(st):
@@ -7014,11 +7082,14 @@ def _sg_follow(total=None):
         elif sg != seen['stage'] and sg in SG_STAGES:
             stage(sg, needPower=j.get('needPower') is True)
         seen['stage'] = sg
+        new = []
         for x in j.get('log') or []:
             k = (x.get('t'), x.get('m')) if isinstance(x, dict) else (0, str(x))
             if k not in seen['log']:
                 seen['log'].add(k)
                 log('Save Garage: %s' % (k[1],))
+                new.append(str(k[1]))
+        _sg_signin(st, new, unlock)
         p = j.get('progress') if isinstance(j.get('progress'), dict) else {}
         f, t = p.get('files'), p.get('total') or total
         work = [c for c in (j.get('crypto') or {}).values() if isinstance(c, dict)]
@@ -7083,12 +7154,13 @@ def bridge_answer(owner, auto=False):
     log('no choice made, continuing with the newest save' if auto else 'PS5 user chosen')
 
 
-def _with_sg(work):
-    """work(garage, its state with this PS5 chosen), with Save Garage running for just that long."""
+def _with_sg(work, unlock=False):
+    """work(garage, its state with this PS5 chosen), with Save Garage running for just that long. unlock (2.0.2): the task
+    unlocks or locks a save, so it never starts with a sign-in GarlicSaves turned down (_sg_signin)."""
     c = STATE['console']
     if _sg_broken():                    # 2.0.0 (review): what a failed install left is never started
         raise Fail('sg_broken')
-    BRIDGE.update(stop=False, choice=None)
+    BRIDGE.update(stop=False, choice=None, told=False)
     stage('sg_start')
     try:
         with sgbridge.Garage(log, lambda: BRIDGE['stop']) as g:
@@ -7096,6 +7168,10 @@ def _with_sg(work):
             st = g.console(c['host'], c['hostId'])
             if not (st.get('garlic') or {}).get('signedIn'):        # taking an edited save back needs it, also with an own PS5 service
                 raise sgbridge.SGError('not_signed_in')
+            # 2.0.2: its own account check (at its start) says whether GarlicSaves still takes the sign-in it holds; signedIn
+            # says only that one is stored
+            st = g.account_checked(st)
+            _sg_signin(st, unlock=unlock)
             return work(g, st)
     except sgbridge.SGError as e:
         raise _sg_fail(e)
@@ -7121,7 +7197,7 @@ def job_download_sg(owner=None):
     def work(g, st):
         if not st.get('paired'):
             raise sgbridge.SGError('not_paired')
-        st = g.job('/api/download', on_state=_sg_follow())
+        st = g.job('/api/download', on_state=_sg_follow(unlock=True))     # 2.0.2: it unlocks the saves too
         key = (st.get('snapshot') or {}).get('date')
         if not st.get('hasSession') or not key or not st.get('user'):
             raise sgbridge.SGError('sg_layout', 'no download')
@@ -7145,7 +7221,7 @@ def job_download_sg(owner=None):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         made.update(sess=sess, acc=acc, files=[r['file'] for r in ready])
-    _with_sg(work)
+    _with_sg(work, unlock=True)
     sess, acc, slots = made['sess'], made['acc'], []
     for n in sorted(made['files']):
         try:
@@ -7189,6 +7265,7 @@ def _sg_unlock(g, st, name):
         if x['decrypt'] == 'failed':
             e = x.get('decryptError') or {}
             raise sgbridge.SGError(str(e.get('code') or 'internal'), e.get('detail'))
+        _sg_signin(st, _sg_lines(st), unlock=True)     # 2.0.2: GarlicSaves turned its sign-in down: no wait on the backup service
         time.sleep(1)
         st = g.state()
 
@@ -7204,7 +7281,7 @@ def job_sg_slot(name):
     def work(g, st):
         st = _sg_unlock(g, _sg_reopen(g, note['key'], note), name)
         sgbridge.copy_dec(g.session_dir(st, note['hostId'], note['key']), sess, name)
-    _with_sg(work)
+    _with_sg(work, unlock=True)
     s = read_slot(name, sess / 'dec' / name)
     mark_took([s], note['owner'], STATE['title'])
     with LOCK:
@@ -7249,7 +7326,7 @@ def job_sg_ready():
             raise sgbridge.SGError('key_service_busy', k.get('why'))
 
     def work(g, st):
-        key, follow = note['key'], _sg_follow()
+        key, follow = note['key'], _sg_follow(unlock=True)
         if files and isinstance(done, dict) and done.get('files') == shas:      # locked already: only the keys were missing
             try:
                 st = _sg_reopen(g, done['key'], note)
@@ -7278,7 +7355,7 @@ def job_sg_ready():
         bridge_note_set(sess, locked={'key': key, 'files': shas})
         keys_there(g)
         return key
-    key = _with_sg(work)
+    key = _with_sg(work, unlock=True)
     bridge_note_set(sess, ready={'key': key, 'files': shas})
     stage('sg_ready')
 
@@ -9011,6 +9088,9 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/sg_signin_open':     # 2026-12-17: GarlicSaves' page for the free key's sign-in code, again
                 sg_open_signin()
                 return self._send(200, {'ok': True})
+            if path == '/api/sg_again':           # 2.0.2: "Sign in again": GarlicSaves turned down Save Garage's sign-in (401)
+                sg_again()
+                return self._send(200, public_state())
             if path == '/api/sg_github':          # 2026-12-17: the credit "Save Garage by NotHGM" opens its GitHub page (fixed address)
                 _open_unelevated(SG_GITHUB)
                 return self._send(200, {'ok': True})
@@ -9340,7 +9420,7 @@ PHONE_PORTS = range(47200, 47300)
 PHONE_COOKIE = 'gse_phone'
 PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/garlic_login_cancel', '/api/open_credit',
                  '/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info', '/api/ipv6_on',     # ipv6_on: Windows asks on the PC
-                 '/api/sg_bridge', '/api/sg_signin_open', '/api/sg_github'}   # 2026-12-17: the free key installs and signs in on the PC
+                 '/api/sg_bridge', '/api/sg_signin_open', '/api/sg_github', '/api/sg_again'}   # 2026-12-17: the free key installs and signs in on the PC
 PHONE_UPLOAD_MAX = 256 << 20
 PHONE_INBOX = DATA / 'phone_inbox'
 PHONE = {'srv': None, 'key': None, 'ip': None, 'port': None, 'since': 0, 'seen': 0, 'phones': 0}
@@ -9368,6 +9448,13 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.1.0': [   # 2026-12-17: the Look builder, the design rework, the free key's Sign in again, the X button, small updates
+        ('New', "Look builder (Trial): build Lucia's or Jason's look piece by piece on the 3D figure, faces too, then put it in your save."),
+        ('New', 'New look: framed menu tabs with a light intro, big Lucia and Jason cards, Hair and Tattoos in the Body Editor, Create your outfit first.'),
+        ('Fixed', 'Free key: when GarlicSaves stops accepting its sign-in, a Sign in again button shows at once, with no long waits.'),
+        ('Fixed', 'The X button closes the app again. During a PS5 transfer it asks first.'),
+        ('New', 'Small updates: from now on, fixes download only the changed files, often under 1 MB.'),
+    ],
     '2.0.1': [   # 2026-12-17: the owner's first real free key install: the sign-in page opened his Documents folder
         ('Fixed', 'Free key: its GarlicSaves page now opens in your browser with the code filled in; you only approve once (it opened a folder).'),
     ],

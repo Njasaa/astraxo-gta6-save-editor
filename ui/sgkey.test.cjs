@@ -94,6 +94,17 @@ check(text(h).includes('not on this PC any more') && /data-action="sg_fix"/.test
 h = K.card(host(st({on: true, broken: true})));   // 2.0.0 (review): the copy a failed install left
 check(text(h).includes('Save Garage did not install, so it is not used') && /data-action="sg_fix"/.test(h) && !/id="sgk-ready"/.test(h) && !K.ready(st({on: true, broken: true})),
   'on, but its copy is what a failed install left: said, with Get it now, never "ready"');
+// 2.0.2 (two users, 2026-12-17): GarlicSaves turned down the sign-in Save Garage holds (HTTP 401): one clear line and Sign in again
+h = K.card(host(st({on: true, again: true})));
+check(/id="sgk-again"/.test(h) && text(h).includes('GarlicSaves stopped taking the free key’s sign-in. Sign in again to unlock saves.') && /data-action="sg_again"/.test(h)
+  && text(h).includes('Sign in again') && !/id="sgk-ready"/.test(h) && !K.ready(st({on: true, again: true})) && attr(h, 'id="sgk-switch"', 'aria-pressed') === 'true',
+  'GarlicSaves turned down its sign-in: one line and a Sign in again button on the card, never "ready"', text(h));
+check(/data-action="sg_again"[^>]*disabled/.test(K.card(host(st({on: true, again: true}), 'en', {off: true}))), '... the button waits while a task runs');
+h = K.card(host(st({on: true, again: true, setup: {step: 'error', error: {code: 'sg_signin_failed', detail: 'expired'}}})));
+check(/id="sgk-err"/.test(h) && /data-action="sg_again"/.test(h), '... a new sign-in that did not finish: why, and Sign in again once more', text(h));
+check(!/data-action="sg_again"/.test(K.card(host(st({on: true})))) && !/data-action="sg_again"/.test(K.card(host(st({again: true})))), '... not when its sign-in works, not with the switch off');
+check(LANGS.every(l => { const x = text(K.card(host(st({on: true, again: true}), l))); return x.includes(window.UI_COPY[l].sgkAgain) && x.includes(window.UI_COPY[l].sgkAgainBtn) && !/undefined|null/.test(x); })
+  && new Set(LANGS.map(l => window.UI_COPY[l].sgkAgainBtn)).size === 10, '... in all ten languages');
 h = K.card(host(st({on: true, ok: false, version: '<img src=x onerror=alert(1)>'})));
 check(!h.includes('<img') && h.includes('&lt;img'), 'what the engine sends is escaped');
 const miss = [];
@@ -116,6 +127,8 @@ check(JSON.stringify(calls) === '[["sg_bridge",{"on":true}]]', 'Get it now: the 
 [, calls] = click(st({}), 'sg_slot', {file: 'sdimg_SAVEDATASARC0007'});
 check(JSON.stringify(calls) === '[["sg_slot",{"file":"sdimg_SAVEDATASARC0007"}]]', 'Get a save: its file', calls);
 for (const a of ['sg_signin_open']) { [, calls] = click(st({}), a); check(JSON.stringify(calls) === `[["${a}",{}]]`, a + ': asks the engine (it opens the page itself)', calls); }
+[took, calls] = click(st({on: true, again: true}), 'sg_again');
+check(took && JSON.stringify(calls) === '[["sg_again",{}]]', 'Sign in again: asks the engine (Save Garage signs in anew, its page opens on the PC)', calls);
 [, calls] = click(st({}), 'sg_github'); check(JSON.stringify(calls) === '[]', 'sg_github: gone, his name opens nothing (the owner, 2026-12-17: no link in the tool)', calls);
 check(click(st({}), 'upload')[0] === false && click(st({}), 'sg_ready')[0] === false, 'other clicks are app.js\'s (sg_ready and sg_own are plain requests)');
 
@@ -147,6 +160,9 @@ check(K.stage('decrypting', host(st({session: true}, {job: job('sg_slot', 'decry
 check(JSON.stringify(K.flow({kind: 'download'}, ['connecting', 'ready'], st({on: true}, {job: job('download')}))) === '["sg_start","connecting","ready"]'
   && JSON.stringify(K.flow({kind: 'patch'}, ['patching', 'encrypting', 'importing', 'ready_to_upload'], st({session: true}, {job: job('patch')}))) === '["patching","ready_to_upload"]', 'its timeline: Save Garage starts first; a Prepare is not locked here');
 check(JSON.stringify(K.errorAction('sg_not_ready', st({}))) === '["sg_ready","retry"]' && JSON.stringify(K.errorAction('sg_autosave_big', st({}))) === '["dismiss","returnEdit"]' && K.errorAction('busy', st({})) === null, 'its errors\' way on');
+check(JSON.stringify(K.errorAction('sg_signin_again', st({on: true}))) === '["sg_again","sgkAgainBtn"]' && LANGS.every(l => window.UI_COPY[l].sgkAgainBtn && window.UI_COPY[l].errors.sg_signin_again?.includes('GarlicSaves')),
+  'GarlicSaves turned down the sign-in (sg_signin_again): the error\'s button is Sign in again, its words in ten languages');
+check(String(window.UI_COPY.en.errors.sg_signin_again).includes('Sign in again') && !/busy/i.test(String(window.UI_COPY.en.errors.sg_signin_again)), '... and it never says busy');
 check(JSON.stringify(K.errorAction('sg_broken', st({}))) === '["dismiss","returnEdit"]' && LANGS.every(l => window.UI_COPY[l].errors.sg_broken && (l === 'en' || window.UI_COPY[l].errors.sg_broken !== window.UI_COPY.en.errors.sg_broken)), 'a failed install\'s copy (sg_broken): back to the edit page, its words in ten languages');
 check(K.keyFree(st({on: true})) && !K.keyFree(st({setup: {step: 'download'}})) && K.hideKey(st({on: true}, {hasSession: false})) && !K.hideKey(st({on: true}, {hasSession: true})) && K.hideKey(st({on: true, session: true}, {hasSession: true})),
   'the own key: not needed while it is on; its card stays for a download this editor made');

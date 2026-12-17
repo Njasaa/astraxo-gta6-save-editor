@@ -21,11 +21,16 @@
 //                                    hair, normal clothes) or 'hd' (all sharper, about 3x). credit: a source line on the
 //                                    stage (default off: sources are in About & credits). pose 'relaxed' (default) | 'rest'
 //     .setPose(name)                 'relaxed' (arms down, by code) or 'rest' (the files' own pose, arms out)
-//     .setLook(who, pieces)          who 'lucia' | 'jason'; pieces [{item, code, slot}] (item: number or 8 hex digits), up to
+//     .setLook(who, pieces, opts)    who 'lucia' | 'jason'; pieces [{item, code, slot}] (item: number or 8 hex digits), up to
 //                                    60 (MAX_PIECES). Resolves {ok, who, shown, missing, similar, failed, drawn, bare, seconds,
-//                                    bytes} (latest call wins); failed: the items whose file did not load this time; drawn: the
-//                                    worn pieces on show; bare: {chest, hips} where the grey stand-in is worn (never a bare body;
-//                                    Jason's chest is never "bare", accessory pieces whose masks hide the skin count as cover)
+//                                    bytes, npc, underSkin} (latest call wins); failed: the items whose file did not load this
+//                                    time; drawn: the worn pieces on show; bare: {chest, hips} where the grey stand-in is worn
+//                                    (never a bare body; Jason's chest is never "bare", accessory pieces whose masks hide the skin
+//                                    count as cover). 2026-12-17 (the Look builder): opts.npc, a look id of another person (our
+//                                    Characters looks; '' or none: the player's own): that look's own base (head, eyes, teeth,
+//                                    body skin) and hair in place of the player's, the clothes on the same skeleton, when the
+//                                    site has it (npcLooks); else the player's own. npc: true when that look was drawn;
+//                                    underSkin: pieces not drawn because that look's own whole body skin stands for them
 //     .photo({w, h, caption})        a PNG Blob of what is shown (w x h, default the stage's size), caption small at the bottom
 //                                    (while a new body loads it waits; failure code 'busy' when it is still loading after 30 s)
 //     .view(name)                    'full', 'face', 'top', 'legs', 'feet', 'hands' or 'back' (a smooth camera move)
@@ -45,11 +50,22 @@
 //   thumb(who, piece, size=256)      a picture of one piece alone (see-through webp, blob: URL kept in memory); only
 //                                    while the switch is on; drawn one at a time off screen, after an idle moment
 //   hasModel(who, piece)             true / false: the loaded index has a model for it; null: the index is not here yet
+//   (2026-12-17, the Look builder) the looks of the game's other people the site has whole (Save Garage's npc/index.json):
+//   npcLooks(who)                    Promise<Map id -> {hash, kind}>, loaded once per character (an empty Map while the switch
+//                                    is off or when it can't be had); hasNpc(who, id) true / false, null while not loaded;
+//                                    npcInfo(who, id) {hash, kind} | null (not loaded, or no such look)
+//   faceUrl(hash)                    at once: that look's face picture (hash: its 8 hex digits, npcInfo) as a blob: URL of this
+//                                    page for <img> or <svg image> when it is here, else '' (switch off, not a hash, not on the
+//                                    site's list, trouble, or still on its way: asking starts the download). The pictures
+//                                    that came: 'stage3d-faces' {hashes} on window (at most one event every 150 ms): draw the
+//                                    cards again. face(hash): a Promise of the same answer. An <img> can't send the X-Stage3D
+//                                    header the server asks for, so the picture comes like the models do and stays in memory.
+//                                    Ask for the faces on screen: two load at a time, the newest asked first
 //   (2026-12-16, Outfit Studio 2) how the clothes sit on the body is in ui/stage3d-fit.js (window.Stage3DFit, loaded after this
 //   file): hair under hats, clothes over clothes, shoes never taken away, the heels stand, the grey stand-in. Without it the stage
 //   draws as before. mount/create opts.notes false: the stage writes no note of its own about pieces without a model.
 //   Events on el (CustomEvent, detail): 'stage3d-loading' {who, done, total}; 'stage3d-ready' {who, shown, missing,
-//   similar, failed, drawn, bare, seconds, bytes}; 'stage3d-miss' {item, code, slot, reason: 'none' | 'bad' | 'offline'} per piece without a
+//   similar, failed, drawn, bare, seconds, bytes, npc, underSkin}; 'stage3d-miss' {item, code, slot, reason: 'none' | 'bad' | 'offline'} per piece without a
 //   model; 'stage3d-failed' {reason: 'off' | 'webgl' | 'module' | 'offline' | 'blocked' | 'bad'}. After 'failed' the
 //   stage hides itself (el gets class s3d-is-failed): the page shows its flat stage. Never an empty or broken view.
 (function () {
@@ -370,6 +386,131 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   // gives the viewer an ArrayBuffer marked meshopt, which viewer3d's open() takes as is (fetchModel) and parses with
   // the meshopt decoder (parse(buf, {meshopt: !!src.meshopt}))
   const asSrc = buf => Object.assign(buf, {meshopt: true});
+
+  // ---- 2026-12-17 (the Look builder, Trial): the look of another person on the figure. Save Garage hosts the whole look of
+  // each of the game's other people its Character looks know (npc/index.json): per character and look id, that look's own
+  // base (head, eyes, teeth, body skin, every joint) and its default hair. In the game such a look replaces the face, the
+  // hair and the body together, so the stage draws that base and hair in place of the player's and binds the clothes to the
+  // same skeleton. Through this editor's server: GET /api/stage3d/npc/<who> (checked there; the files through file/, only
+  // those that index names). Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage), GPL-3.0 with the
+  // additional terms in NOTICE-SaveGarage: readNpc, charFor and underSkin are its ui/wardrobe/viewer-npc.js (1.61.0)
+  // readIndex, charFor and underSkin, on the editor's answer.
+  const NPC_ID = /^[a-z0-9_]{1,64}$/;
+  const NPC_FILE = /^(?!.*\.\.)npc\/(?:hd\/)?(lucia|jason)\/[A-Za-z0-9_][A-Za-z0-9_.-]{0,160}\.glb$/;
+  const NPC_MOST = 4000;                         // looks of one character at most (the server's NPC_LOOKS)
+  const SKIN_SLOTS = {upper: 'body upper', lower: 'body lower'};   // the outfit's body skin pieces a whole skin stands for
+  const NPC_OFF = Symbol('npc off');            // setLook's own second try: the player's own model this time
+  const npcIndexes = new Map(), npcLoaded = new Map(), npcBad = new Map();   // who -> Promise<Map>; who -> Map; 'who/id' -> ms
+  // the editor's answer read and checked again: Map id -> {hash, kind, base: {web, hd}, hair: {web} | null, layers, skin};
+  // null when it is not one
+  function readNpc(j, who) {
+    if (!j || typeof j !== 'object' || j.format !== 'astra-npc3d/1' || j.who !== who || !j.looks || typeof j.looks !== 'object' || Array.isArray(j.looks)) return null;
+    const file = x => {
+      const m = x && typeof x.file === 'string' ? NPC_FILE.exec(x.file) : null;
+      return m && m[1] === who && Number.isInteger(x.bytes) && x.bytes > 0 ? {file: x.file, bytes: x.bytes} : null;
+    };
+    const out = new Map();
+    for (const [id, x] of Object.entries(j.looks).slice(0, NPC_MOST)) {
+      const web = NPC_ID.test(id) && x && typeof x === 'object' && x.base && typeof x.base === 'object' ? file(x.base.web) : null;
+      if (!web) continue;
+      const layers = {}, ml = x.layers && typeof x.layers === 'object' ? x.layers : {};
+      for (const [g, l] of Object.entries(ml).slice(0, 64)) if (/^[0-9a-f]{16}$/.test(g) && typeof l === 'string' && /^[0-9a-f]{8}$/.test(l)) layers[g] = l;
+      const hair = x.hair && typeof x.hair === 'object' ? file(x.hair.web) : null;
+      out.set(id, {hash: typeof x.hash === 'string' && /^[0-9a-f]{8}$/.test(x.hash) ? x.hash : '',
+        kind: typeof x.kind === 'string' && /^[a-z_]{1,24}$/.test(x.kind) ? x.kind : '',
+        base: {web, hd: file(x.base.hd)}, hair: hair ? {web: hair} : null, layers,
+        skin: [...new Set((Array.isArray(x.skin) ? x.skin : []).filter(r => typeof r === 'string' && Object.prototype.hasOwnProperty.call(SKIN_SLOTS, r)))]});
+    }
+    return out;
+  }
+  // one character's looks, loaded once and kept (an index the site doesn't have: an empty Map, kept too); any other
+  // trouble is not kept, so it is asked again next time (the server keeps a failure a minute). No caller's signal: the index
+  // is shared, a stage that goes away doesn't stop it for another
+  function npcIndex(who) {
+    if (!npcIndexes.has(who)) {
+      const p = api('npc/' + who, null, 'json').then(j => {
+        const m = readNpc(j, who);
+        if (!m) throw failure('bad');
+        npcLoaded.set(who, m);
+        return m;
+      }, e => {
+        if (!(e && e.code === 'none')) throw e;
+        const m = new Map();
+        npcLoaded.set(who, m);
+        return m;
+      });
+      npcIndexes.set(who, p);
+      p.catch(() => { if (npcIndexes.get(who) === p) npcIndexes.delete(who); });
+    }
+    return npcIndexes.get(who);
+  }
+  // the character the stage draws (viewer-npc.js charFor): the player's index with the look's base, hair and mesh layers in
+  // place; its clothes, their slots and the body shapes stay the player's (the same skeleton's bones). null: no such look
+  function charFor(idx, n, id) {
+    if (!idx || !n || !n.base || !n.base.web) return null;
+    return Object.assign({}, idx, {base: {web: n.base.web, hd: n.base.hd || null}, hair: n.hair || null, layers: n.layers || {},
+      skin: n.skin || [], npc: id || true});
+  }
+  // a piece the look's own whole body skin stands for (viewer-npc.js underSkin): the outfit's body skin of that part. The
+  // index keeps no kind for a piece; its slot 'body upper' or 'body lower' is only ever a body part's
+  const underSkin = (C, g) => !!(C && C.npc && Array.isArray(C.skin) && g && C.skin.some(r => SKIN_SLOTS[r] === g.slot));
+
+  // ---- the faces of those people (Save Garage 1.61.0's npcfaces: thumbs/npc/<model hash>.webp), through GET
+  // /api/stage3d/face/<hash>. An <img> can't send the X-Stage3D header the server asks for (and the server makes no exception
+  // for one), so each picture comes like the models do and is handed out as a blob: URL of this page (kept in memory, never
+  // written). faceUrl(hash) answers at once, for a page that draws its cards as text: the URL when the picture is here, else
+  // '' (and asking starts its download); the pictures that came are told on window ('stage3d-faces' {hashes}, at most one
+  // event every FACE.batch ms), so the page draws its cards again. face(hash): a Promise of the same answer. Two download at
+  // a time, the newest asked first (the cards on screen now); at most FACE.wait wait, the oldest of more are dropped (asked
+  // again when drawn again). A face the site's list hasn't: '' for good; other trouble: '' and asked again after FACE.again ms
+  const FACE = {open: 2, wait: 200, again: 60000, batch: 150};
+  const faces = new Map(), faceQueue = [], faceNews = [];     // faces: hash -> {h, url (null: not known yet), p, resolve}
+  let facesOpen = 0, faceTimer = 0;
+  const faceKey = hash => { const h = String(hash == null ? '' : hash).trim().toLowerCase().replace(/^0x/, ''); return /^[0-9a-f]{8}$/.test(h) ? h : ''; };
+  function faceJob(h) {
+    let job = faces.get(h);
+    if (job) return job;
+    job = {h, url: null};
+    job.p = new Promise(r => { job.resolve = r; });
+    faces.set(h, job);
+    faceQueue.push(job);
+    while (faceQueue.length > FACE.wait) faceDone(faceQueue.shift(), '', 0);
+    faceNext();
+    return job;
+  }
+  function faceUrl(hash) { const h = faceKey(hash); return h && enabled() ? faceJob(h).url || '' : ''; }
+  function face(hash) { const h = faceKey(hash); return h && enabled() ? faceJob(h).p : Promise.resolve(''); }
+  // ms: when a '' may be asked again (0 at once, -1 never)
+  function faceDone(job, url, ms) {
+    job.url = url;
+    job.resolve(url);
+    if (url) { faceNews.push(job.h); if (!faceTimer) faceTimer = setTimeout(faceTell, FACE.batch); return; }
+    if (ms < 0) return;
+    const drop = () => { if (faces.get(job.h) === job) faces.delete(job.h); };
+    if (ms) setTimeout(drop, ms); else drop();
+  }
+  function faceTell() {
+    faceTimer = 0;
+    const hashes = faceNews.splice(0);
+    if (hashes.length) { try { window.dispatchEvent(new CustomEvent('stage3d-faces', {detail: {hashes}})); } catch { /* no page */ } }
+  }
+  function faceNext() {
+    while (facesOpen < FACE.open && faceQueue.length) {
+      const job = faceQueue.pop();
+      facesOpen++;
+      faceGet(job).finally(() => { facesOpen--; faceNext(); });
+    }
+  }
+  async function faceGet(job) {
+    if (!enabled()) return faceDone(job, '', 0);
+    try {
+      const b = await api('face/' + job.h, null, 'blob');
+      if (!b || !(b.size > 0) || !enabled()) return faceDone(job, '', 0);
+      faceDone(job, URL.createObjectURL(b), 0);
+    } catch (e) {
+      faceDone(job, '', e && e.code === 'none' ? -1 : FACE.again);
+    }
+  }
 
   const hexItem = item => {
     if (typeof item === 'number' && Number.isInteger(item) && item >= -0x80000000 && item <= 0xffffffff) return (item >>> 0).toString(16).padStart(8, '0');
@@ -1159,7 +1300,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       if (this.v && !this.disposed) {
         if (now.room !== was.room || now.light !== was.light) { const done = this.snap(260); this.lightUp(); this.roomShow(); this.draw(); done(); }
         if (now.shape !== was.shape) void this.reshape();
-        if (now.quality !== was.quality && this.look) void this.setLook(this.look.who, this.look.pieces);
+        if (now.quality !== was.quality && this.look) void this.setLook(this.look.who, this.look.pieces, {npc: this.look.npc});
       }
       return now;
     }
@@ -1715,7 +1856,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       }
       // worn hair hidden: the body's own hair instead, and away again when the worn hair is back
       const idx = indexLoaded.get(this.look.who), hair = p => { const g = p.id && idx && idx.items[p.id]; return !!g && g.hair === true && g.slot === 'hair'; };
-      if (this.look.pieces.some(p => hair(p) && now.has(p.id) !== was.has(p.id))) void this.setLook(this.look.who, this.look.pieces);
+      if (this.look.pieces.some(p => hair(p) && now.has(p.id) !== was.has(p.id))) void this.setLook(this.look.who, this.look.pieces, {npc: this.look.npc});
     }
     applyHidden() { for (const k of this.v.slots.keys()) this.v.setHidden(k, this.hidden.has(k), false); this.over = DEPTH.outer ? this.outer() : null; this.depthAgain(); }
     glow(id) {
@@ -1767,13 +1908,17 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       });
     }
 
-    async setLook(who, pieces) {
+    async setLook(who, pieces, opts) {
       const seq = ++this.seq, t0 = performance.now(), stats = {bytes: 0};
-      const out = {ok: false, who, shown: [], missing: [], similar: [], failed: [], drawn: 0, bare: null, seconds: 0, bytes: 0};
+      const out = {ok: false, who, shown: [], missing: [], similar: [], failed: [], drawn: 0, bare: null, seconds: 0, bytes: 0, npc: false, underSkin: []};
       if (this.failed) return Object.assign(out, {reason: this.failed});
       if (!WHO.includes(who)) throw new TypeError("who must be 'lucia' or 'jason'");
       const list = (Array.isArray(pieces) ? pieces : []).slice(0, MAX_PIECES).map(p => ({item: p && p.item, code: p && p.code, slot: p && p.slot, id: hexItem(p && p.item)}));
-      this.look = {who, pieces: list};
+      // 2026-12-17: another person's look (opts.npc), kept with the look, so a redraw (hidden hair, Sharp) keeps it. Not tried
+      // when its own body failed in the last minute (npcBad) or on the second try after such a failure (NPC_OFF)
+      const npcId = opts && typeof opts.npc === 'string' && NPC_ID.test(opts.npc) ? opts.npc : '';
+      const npcTry = !!npcId && !(opts && opts[NPC_OFF]) && !((npcBad.get(who + '/' + npcId) || 0) > Date.now() - 60000);
+      this.look = {who, pieces: list, npc: npcId};
       const stale = () => seq !== this.seq || this.disposed;
       const signal = this.ctl.signal;
       // 2026-12-11 review: this look's downloads stop when a newer look comes (its waiting ones leave the queue unsent),
@@ -1783,23 +1928,35 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       let unveil = null;
       try {
         if (!(await this.ready) || stale()) return Object.assign(out, {reason: this.failed || 'stale'});
+        // C: the character drawn. The player's own, or (2026-12-17) another person's look: its base, hair and mesh layers
+        // when the site has it (charFor), else the player's own (npc false). Its index comes with the character's, not after
+        const npcP = npcTry ? npcIndex(who).catch(() => null) : null;
         const v = this.v, idx = await charIndex(who, signal);
         if (stale()) return Object.assign(out, {reason: 'stale'});
+        let C = idx;
+        if (npcP) {
+          const looks = await npcP;
+          if (stale()) return Object.assign(out, {reason: 'stale'});
+          C = charFor(idx, looks && looks.get(npcId), npcId) || idx;
+        }
+        out.npc = C !== idx;
         // 'face': the body (face, skin) from the hd files, the clothes from the web ones; View settings, Sharp: all hd
         const tier = this.opt.quality === 'sharp' ? 'hd' : this.tier;
         const tierOf = (t, body) => (t ? ((tier === 'hd' || (body && tier === 'face')) && t.hd) || t.web : null);
         // what to wear: each piece with a model, by item id (the slot key, as in Save Garage); the body's own hair
-        // unless strand hair is worn (and not hidden from view)
+        // unless strand hair is worn (and not hidden from view). Another person's look: its own hair, never the player's,
+        // and no body skin piece where its own whole skin stands for it
         const want = new Map();
         for (const p of list) {
           const g = p.id && idx.items[p.id];
           if (!g) { out.missing.push({item: p.item, code: p.code, slot: p.slot, reason: 'none'}); continue; }
+          if (underSkin(C, g)) { out.underSkin.push(p.item); continue; }
           if (!want.has(p.id)) want.set(p.id, {g, p});
         }
-        if (idx.hair && ![...want].some(([k, x]) => x.g.hair && x.g.slot === 'hair' && !this.hidden.has(k))) want.set('base-hair', {g: {src: idx.hair, layer: '', hides: []}});
+        if (C.hair && ![...want].some(([k, x]) => x.g.hair && x.g.slot === 'hair' && !this.hidden.has(k))) want.set('base-hair', {g: {src: C.hair, layer: '', hides: []}});
         // 2026-12-11 review: the body in the viewer is known only after loadBase. While an older call's body is still on
         // its way (bodyFor), this call loads its own body too, so the latest call always wins (Lucia -> Jason -> Lucia)
-        const bodyFile = tierOf(idx.base, true).file, fileOf = x => tierOf(x.g.src).file;
+        const bodyFile = tierOf(C.base, true).file, fileOf = x => tierOf(x.g.src).file;
         const newBody = this.bodyFor !== 0 || this.who !== who || this.bodyFile !== bodyFile;
         if (newBody) this.bodyFor = seq;
         const todo = [...want].filter(([k, x]) => newBody || !v.slots.has(k) || this.files.get(k) !== fileOf(x));
@@ -1844,7 +2001,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           if (!first) was = this.here();            // the viewer frames a new body from the front: the turn is kept here
           this.mute++;
           try {
-            const load = this.basing = v.loadBase(asSrc(bodyBuf), {meshLayers: idx.layers || {}});
+            const load = this.basing = v.loadBase(asSrc(bodyBuf), {meshLayers: C.layers || {}});
             try { await load; } finally { if (this.basing === load) this.basing = null; }
           } finally { this.mute--; }
           this.files.clear();
@@ -1895,6 +2052,9 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       } catch (e) {
         if (e && e.name === 'AbortError') return Object.assign(out, {reason: 'stale'});
         if (stale()) return Object.assign(out, {reason: 'stale'});
+        // 2026-12-17: another person's look whose own body could not be had (a missing or broken file): the player's own
+        // instead (npc false), as for a look the site hasn't; that look is not tried again for a minute
+        if (out.npc && !this.disposed) { npcBad.set(who + '/' + npcId, Date.now()); return this.setLook(who, pieces, Object.assign({}, opts, {[NPC_OFF]: true})); }
         // the body or the list could not be had: the page's flat stage
         this.fail(e && ['offline', 'blocked', 'bad', 'none', 'webgl', 'module'].includes(e.code) ? (e.code === 'none' ? 'offline' : e.code) : 'bad');
         return Object.assign(out, {reason: this.failed});
@@ -1991,7 +2151,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
           if (held.glow != null) st.glow(held.glow);
           return this;
         },
-        setLook(who, pieces) { return st ? st.setLook(who, pieces) : Promise.resolve({ok: false, reason: 'off'}); },
+        setLook(who, pieces, o) { return st ? st.setLook(who, pieces, o) : Promise.resolve({ok: false, reason: 'off'}); },
         view(name) { if (st) st.view(name); },
         big(on) { if (st) st.big(on); },
         turn(dir) { if (st) st.turn(dir); },
@@ -2027,12 +2187,29 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       if (!j) return null;
       return !!id && Object.prototype.hasOwnProperty.call(j.items, id);
     },
+    // 2026-12-17 (the Look builder): the looks of other people the site has whole models of, for setLook's opts.npc. A Map of
+    // its own each time: id -> {hash, kind}. Nothing is asked while the switch is off
+    npcLooks(who) {
+      if (!enabled() || !WHO.includes(who)) return Promise.resolve(new Map());
+      return npcIndex(who).then(m => new Map([...m].map(([id, x]) => [id, {hash: x.hash, kind: x.kind}])), () => new Map());
+    },
+    // at once, never a request: true / false, or null while that character's looks are not loaded
+    hasNpc(who, id) { const m = npcLoaded.get(who); return m ? typeof id === 'string' && m.has(id) : null; },
+    npcInfo(who, id) { const m = npcLoaded.get(who), x = m && typeof id === 'string' ? m.get(id) : null; return x ? {hash: x.hash, kind: x.kind} : null; },
+    faceUrl, face,
+    _npc: {read: readNpc, charFor, underSkin, FACE},   // the page test's view of the look rules and the face queue
     MAX_PIECES,
     _depth: DEPTH,                            // the fit test tunes these
     _coverHides: coverHides,                  // the page test's view of the skin rule (COVER)
     _thumbHooks: hooks, _thumbWaiting: () => waiting.length,   // the page test's view of the picture queue
     _net: NET,                                // the page test's view of the download limits
     POSES,                                    // the pose numbers (the test page tunes them)
-    forget() { indexes.clear(); shapes.clear(); indexLoaded.clear(); bytesKept.clear(); kept = 0; for (const p of thumbs.values()) p.then(u => URL.revokeObjectURL(u), () => {}); thumbs.clear(); }
+    forget() {
+      indexes.clear(); shapes.clear(); indexLoaded.clear(); bytesKept.clear(); kept = 0; for (const p of thumbs.values()) p.then(u => URL.revokeObjectURL(u), () => {}); thumbs.clear();
+      npcIndexes.clear(); npcLoaded.clear(); npcBad.clear();
+      while (faceQueue.length) faceQueue.pop().resolve('');
+      for (const j of faces.values()) if (j.url) URL.revokeObjectURL(j.url);
+      faces.clear(); faceNews.length = 0;
+    }
   };
 })();
