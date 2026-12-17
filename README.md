@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-1.2.8-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.0.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -31,6 +31,16 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 </div>
 
 ---
+
+## 🆕 New in 2.0.0
+
+One version number from now on: the app and the editor are both **2.0.0**.
+
+- 🧭 **New menu**: 6 main tabs (Player, Looks, Wardrobe, Garage, Weapons, Progress), each with its own small tabs. The left menu has 3 groups.
+- 🔑 **Free key · by NotHGM** *(Trial, Windows)*: one switch in the GarlicSaves card, and it unlocks and uploads your save for you. Once: a free GarlicSaves sign-in.
+- 👽 **Characters** *(Trial)*: play as the alien, demons, ghosts and more, plus fixed beards and hair colours.
+- 👖 **Clothes of characters, Mask wheel and code search** *(Trial)*: Dook's cross patch jeans and more for Jason, masks on the item wheel, and type a code to see who wears it.
+- 💪 **Body sliders** are no longer a Trial: they were tested in the game on a PS5.
 
 ## 🆕 New in 1.2.7
 
@@ -313,6 +323,15 @@ NOTICE is kept unchanged in [NOTICE-SaveGarage](NOTICE-SaveGarage), and each fil
 **This editor is a modified version that uses Save Garage material. It is not the official Save Garage, and NotHGM does
 not make, check or support it.** Official Save Garage releases: https://github.com/NotHGM/save-garage/releases.
 Support the original: https://savegarage.dev/support
+
+**Free key · by NotHGM** *(Trial)*: with the switch on, this editor uses NotHGM's official Windows app
+[Save Garage](https://github.com/NotHGM/save-garage), with his permission. It gets it only from his GitHub releases (checked with
+his release signature) and runs it in the background. It is not changed and not shipped with this editor. Thank you, NotHGM!
+
+**Characters, Clothes of characters, Mask wheel and code search** *(Trial)*: which pieces the alien, the monsters and the story
+people have, and how a piece of another character goes on, are from [VIce Studio](https://github.com/Loomirr/VIceStudio) by
+Loomirr (GPL-3.0); who wears what is also from Save Garage by NotHGM and [Kerosene](https://github.com/ACDevkit/Kerosene) by
+ACDevkit (MIT). See [NOTICE.md](NOTICE.md).
 
 The **Outfit editor** uses Save Garage's own save editors, copied unchanged into `engine/sgx` (see `engine/sgx/SOURCE.txt`).
 We found them through **[Sidesave / GTA 6 Unlocks](https://github.com/Gabaniasty/sidesave)** by **JTA2K**. Thank you!

@@ -46,6 +46,9 @@ import shutil
 import subprocess
 import sys
 
+# A commit label starts with the commit: its full 40 hex digits, or (2026-12-16, Save Garage 1.63.1, known here only by its
+# release notes' short id bdf5ee11) a short id of 7 or more. The label is copied into SOURCE.txt as it was given.
+LABEL = re.compile(r'[0-9a-f]{7,40}(?![0-9a-z])')
 BESIDE = None                             # --beside: the package of its own (see above)
 if len(sys.argv) > 3 and sys.argv[1] == '--beside':
     BESIDE = sys.argv[2]
@@ -95,11 +98,11 @@ def beside():
     import pprint
     sgx, pkg = os.path.join(here, '..', 'engine', 'sgx'), os.path.join(here, '..', 'engine', BESIDE)
     have = {f[:-3] for f in os.listdir(sgx) if f.endswith('.py')} - {'__init__'}
-    if not re.match(r'[0-9a-f]{12}', commit) or set(ADD) - mods:
+    if not LABEL.match(commit) or set(ADD) - mods:
         raise SystemExit('--beside needs a commit label and modules of the checkout: %s' % ', '.join(ADD))
     head = ('# Save Garage module (Copyright (C) 2026 NotHGM, GPL-3.0 with the additional terms in NOTICE-SaveGarage,\n'
             '# https://github.com/NotHGM/save-garage), %s. Copied unchanged into Astra XO\'s engine/%s by\n'
-            '# tools/vendor_savegarage.py --beside: only its imports of other Save Garage modules were changed.\n') % (commit[:12], BESIDE)
+            '# tools/vendor_savegarage.py --beside: only its imports of other Save Garage modules were changed.\n') % (commit.split()[0][:12], BESIDE)
     sys.path.insert(0, os.path.join(here, '..', 'engine'))
 
     def imports(m):
@@ -230,9 +233,9 @@ kept = []                                 # SOURCE.txt's lines on our own ports 
 if ADD:
     have = {f[:-3] for f in os.listdir(out) if f.endswith('.py')}
     if UPDATE:
-        if not commit or not re.match(r'[0-9a-f]{12}', commit) or set(ADD) - mods or set(ADD) - have:
+        if not commit or not LABEL.match(commit) or set(ADD) - mods or set(ADD) - have:
             raise SystemExit('--update needs a commit label and modules engine/sgx has: %s' % ', '.join(ADD))
-    elif not commit or not re.match(r'[0-9a-f]{12}', commit) or set(ADD) - mods or set(ADD) & have:
+    elif not commit or not LABEL.match(commit) or set(ADD) - mods or set(ADD) & have:
         raise SystemExit('--add needs a commit label and modules engine/sgx does not have yet: %s' % ', '.join(ADD))
 else:
     if os.path.isfile(os.path.join(out, 'SOURCE.txt')):

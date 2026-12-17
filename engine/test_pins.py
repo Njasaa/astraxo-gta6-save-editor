@@ -64,6 +64,25 @@ ROUND_0_6_4 = {   # 0.6.4's round (BASE 0.6.3), kept for the record: those lines
 # ROUND: a module that is not in BASE and not here, or whose bytes differ from the hash here, is a difference no test
 # expects. tools\pins_round.py leaves a module named here alone. Each next update (BASE moved): empty it.
 NEW_MODULES = {
+    # 2026-12-14 Trial, owner copy only: starts the user's own Save Garage without a window and copies its download. Its own
+    # tests: engine/test_sgbridge.py; reviewed. 2026-12-17 (the Free key switch, every build on Windows): one run of its engine
+    # at a time (ONE), and sign_in(): Save Garage's own GarlicSaves sign-in through its /api/signin (only its code and its
+    # garlicsaves.com page are read); test_sgbridge part R checks it against Save Garage 1.63.1's source
+    # 2.0.0 (review): Save Garage found where Windows says it is installed (registered_dir), and procs_in() for the installer
+    'sgbridge.py': '1a01b391d56e4ec8f3b58401c24c08262bcdaa69862b1bac8f1611d5d437bdc6',
+    # 2026-12-17 Trial, the Free key switch: the official Save Garage installer from NotHGM's GitHub releases only, checked
+    # (GitHub's sha256 digest and size, NotHGM's Ed25519 release signature of SHA256SUMS.txt) before it runs silently (/S).
+    # Its own tests: engine/test_sginstall.py (a stand-in GitHub on 127.0.0.1)
+    # 2.0.0 (review): not installed over while a program runs from its folder (sgbridge.procs_in)
+    'sginstall.py': 'bd22488a228c8f01e8142afad6fdb668cd5d88a453f61a20847ddb8b8dc8c14e',
+    # 2026-12-16 Trial (2.0.0, branch f200-outfits, reviewed): Clothes of characters (VIce Studio's way, its 17 drawing records),
+    # the Mask wheel and the code search's index (Save Garage 1.63.1's NPC pieces and Kerosene's kit list). Their own tests:
+    # engine/test_npcwear.py, test_maskwheel.py, test_npc_codes_127.py
+    'npcwear.py': 'e1a5e8881bcaf16b479780a73933c5e59c9d59f7ba47359b29e07d43ecdc6652',
+    'npcwear_data.py': '420da0204a995137f9ba8805a7e57c9d490aabff94596c0dd17df20b303f152e',
+    'maskwheel.py': '9f9b9003abc1b2c231c38a611c46a3539e9a467dc62e41e89a911a3a426cc3cc',
+    'npcindex.py': 'f65aafa05b51e5244d79d6536ba43bfda651ec9695d4a86ddc11c1fb76d75f5a',
+    'npcindexdata.py': '68e5f23d3f4d8bc3933e0275a75430804e650e88433faffa0c555712973c929c',
     # 2026-12-14 Trial: Jason's 56 more beards of the Hair editor (pull request 12 by lm3dptfy): only names and ids, added to Save
     # Garage's Barber, which writes and checks them. Its own tests: engine/test_barber_editor.py; read and reviewed
     'barber_more.py': 'fc42ba282e8acbf79944f912b5486e92d998138391cd86dba7512c8f9bb1faff',

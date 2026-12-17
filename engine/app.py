@@ -5,6 +5,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import money, garlic, build_kind
 import same_user                       # 2026-12-12: without Astra XO's token, only this user's own programs (H._local_only)
+import sgbridge                        # 2026-12-14 Trial: the user's own Save Garage does the transfer (2026-12-17: every build, Windows)
+import sginstall                       # 2026-12-17 Trial: the Free key switch gets the official Save Garage from NotHGM's GitHub releases
 import completion as completion_tab    # 2026-12-10 Trial: the Completion tab (Save Garage, by NotHGM, engine/sgx)
 # 2026-12-06 (the owner: "remove all login"): the free edition's source (the GitHub repo, the GTA app's editor) leaves
 # out the Astra XO parts: save limits (axo_limits), Community saves (community), new members (members), Claude Lab.
@@ -86,7 +88,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '1.2.8'
+VERSION = '2.0.0'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -400,6 +402,8 @@ def refresh_paired():
         if old.is_file() and old.stat().st_size == 32:
             p.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(old, p)
     STATE['paired'] = p.is_file() and p.stat().st_size == 32
+    if bridge_on():                          # 2026-12-14: the pairing that counts is Save Garage's
+        STATE['paired'] = bridge_paired(c)
 
 
 # ---------------- 任务框架 ----------------
@@ -441,7 +445,7 @@ def start_job(kind, fn):
         if JOB['status'] == 'running':
             raise Fail('busy')
         JOB.update(id=JOB['id'] + 1, kind=kind, status='running', stage='starting', needPower=False, progress=None, error=None, hint=None, waitUntil=None, log=[],
-                   choice=None, friend=None, started=round(time.time(), 1))      # started: the page shows the elapsed time
+                   choice=None, friend=None, sg=None, started=round(time.time(), 1))      # started: the page shows the elapsed time
 
     def run():
         result = None
@@ -1352,6 +1356,8 @@ def port_words(line):
 
 
 def job_pair():
+    if bridge_on():
+        return job_pair_sg()
     need_key()                                      # 0.3.2: pairing needs the PS5's session keys (GarlicSaves, the relay)
     c = STATE['console']; prefix_path().parent.mkdir(parents=True, exist_ok=True)
     opts = {'ps5Ip': c['host'], 'hostId': c['hostId'], 'systemVersion': c['firmware'], 'oracleHost': '127.0.0.1', 'oraclePort': relay().port,
@@ -1717,6 +1723,8 @@ def restore_session():
             s = read_slot(f.name, top)
             orig = sess / 'orig' / f.name
             s['modified'] = orig.is_file() and orig.read_bytes() != f.read_bytes()   # 传输库里已是改过的档
+            if bridge_note(sess):       # 2026-12-14: its library stays as downloaded; the note says a save is prepared
+                s['modified'] = bool(_prepared(sess, f.name).get('sha'))
             if s['modified'] and _prepared(sess, f.name).get('editedAt'):
                 s['editedAt'] = _prepared(sess, f.name)['editedAt']
             swapped = _swap_file(sess, owner, f.name)
@@ -1737,7 +1745,8 @@ def restore_session():
     mark_took(slots, owner, title)
     with LOCK:
         STATE.update(session=str(sess), user={'id': owner, 'name': names.get(owner.lower(), 'user')}, entryId=entry_id, title=title,
-                     slots=slots, readyToUpload=any(s['modified'] for s in slots), accounts=accounts)
+                     slots=slots, accounts=accounts,
+                     readyToUpload=any(s['modified'] for s in slots) or (bridge_note(sess) or {}).get('restore') is True)
     if chosen and export_dir(sess, chosen).is_dir():
         with LOCK:
             STATE['exportDir'] = str(export_dir(sess, chosen))
@@ -1779,6 +1788,8 @@ def net_state(ok):
 
 def job_download(owner=None):
     """Download one PSN account's GTA saves: `owner`, or else the account that saved GTA most recently."""
+    if bridge_on():
+        return job_download_sg(owner)
     need_key()                                      # 0.3.2: before anything else (no_key)
     c = STATE['console']
     if not STATE['paired']:
@@ -1932,6 +1943,8 @@ def ask_account(p, accounts, default, others=()):
 
 
 def answer_account(owner, auto=False):
+    if BRIDGE['choice'] is not None:         # 2026-12-14: the download is Save Garage's: its question, answered there
+        return bridge_answer(owner, auto)
     with LOCK:
         ch = JOB.get('choice'); p = PROC['p']
         if not ch or not p or p.poll() is not None:
@@ -1990,6 +2003,8 @@ def job_refresh_users():
     list, new ones join it (flagged new). Needs the power-button press like a download; the PS5 restarts afterwards.
     Accounts whose saves are in the open session keep their session entry (the upload needs that entry id), also when
     their PS5 save is already deleted for the upload."""
+    if bridge_on():
+        raise Fail('sg_not_here')
     need_key()                                      # 0.3.2: before anything else (no_key)
     c = STATE['console']
     if not STATE['paired']:
@@ -2175,6 +2190,8 @@ def export_saves(sess, acc, slots):
 
 def load_account(sess, acc):
     """Decrypt one account's GTA saves from a downloaded session and make them the editable slots."""
+    if bridge_note(sess):                           # a Save Garage download holds the one account it was made for
+        raise Fail('sg_not_here')
     lib = sess / 'lib'; owner = acc['owner']
     pristine = sess / 'pristine' / owner / acc['title']
     if pristine.is_dir():                           # drop edits of this account that were prepared but not uploaded
@@ -2207,11 +2224,11 @@ def load_account(sess, acc):
     stage('ready')
 
 
-def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None):
+def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None):
     """Patch the chosen slot only: one GarlicSaves lock job per Prepare changes, since GarlicSaves blocks bursts of jobs.
     The page opens the autosave, which is what Continue loads."""
     if slot_file == LIBEDIT_FILE:       # library editor: edits a library save into a new library copy, no upload
-        if oe or pocket or completion or trophies or tattoos or barber or parts or takeout or radio or player:   # these parts are for a PS5 user's own save: refused, never dropped
+        if oe or pocket or completion or trophies or tattoos or barber or npcwear or maskwheel or parts or takeout or radio or player:   # these parts are for a PS5 user's own save: refused, never dropped
             raise Fail('bad_request')
         if not OWNER_BUILD:
             raise Fail('bad_slot')
@@ -2232,7 +2249,9 @@ def job_patch(slot_file, changes, oe=None, pocket=None, completion=None, trophie
                **({'completion': completion} if completion else {}), **({'trophies': trophies} if trophies else {}),
                **({'tattoos': tattoos} if tattoos else {}), **({'barber': barber} if barber else {}), **({'parts': parts} if parts else {}),
                **({'takeout': takeout} if takeout else {}), **({'radio': radio} if radio else {}),
-               **({'player': player} if player else {}))
+               **({'player': player} if player else {}),
+               **({'npcwear': npcwear} if npcwear else {}),
+               **({'maskwheel': maskwheel} if maskwheel else {}))   # 2026-12-16 mask wheel (Trial)
     if any(isinstance(c, dict) and c.get('src') == 'variants' and int(c.get('newValue') or 0) > int(c.get('value') or 0)
            for c in changes):
         _variants_other_saves(slot)
@@ -2404,7 +2423,7 @@ APP_CODES = {'not_released': 'not_released', 'phone_not_enabled': 'not_released'
 FILE_WARN = 2334928                     # the largest save file the game wrote on this PC (plan, engine_changes F)
 
 
-def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None):
+def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, trophies=None, tattoos=None, barber=None, parts=None, takeout=None, radio=None, player=None, npcwear=None, maskwheel=None):
     stage('patching')
     pol = pol or policy_now()
     src = Path(slot.get('base') or Path(slot['dir']) / slot['inner'])     # after a Save Swap: the swapped-in save
@@ -2438,12 +2457,14 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
     data, lp_n, lp_keep = _parts_apply(data, parts, raw, slot, barber)   # 1.2.7: parts of other characters (engine/look_parts.py), Trial
     data, rd_n = _radio_apply(data, radio)   # 1.2.7: the radio's two locked sources of music and the story's songs, Trial
     data, pw_n = _player_apply(data, player)    # 1.2.7: Player & World (Trial), engine/player_world.py; before the trophies
+    data, nw_n = _npcwear_apply(data, npcwear, pol)   # 2026-12-16: clothes of characters with their drawing data (VIce Studio's way), Trial
+    data, mw_n = _maskwheel_apply(data, maskwheel)   # 2026-12-16: mascot heads and masks on the item wheel, Trial
     data, tr_n = _trophies_apply(data, trophies)   # 2026-12-10: trophies by name, Trial; last, so what is done already stays
-    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n and not lp_n and not to_n and not rd_n and not pw_n:
+    if not plog and not oe_n and not pk_n and not cp_n and not tr_n and not tt_n and not bb_n and not lp_n and not to_n and not rd_n and not pw_n and not nw_n and not mw_n:
         if tt_why:                       # only the tattoo set was asked for, and none of it fits: say why
             raise Fail('tattoo_refused', 'Tattoo set: %s.' % '; '.join(tt_why))
         raise Fail('no_change')
-    if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or lp_n or to_n or rd_n or pw_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
+    if oe_n or pk_n or cp_n or tr_n or tt_n or bb_n or lp_n or to_n or rd_n or pw_n or nw_n or mw_n or _list_tattoos(todo):      # the tattoo set writes looks too since 2026-12-14
         _check_size(slot, data)
     # 0.6.2 (the owner: "how can I know which car is added"): cars left out because the save already has them (or they were
     # picked twice); the Upload step names them. Each Prepare starts from the save as downloaded, so the list is this one's.
@@ -2505,6 +2526,8 @@ def _patch_one(slot, changes, pol=None, oe=None, pocket=None, completion=None, t
                  + ([{'kind': 'takeout', 'from': 0, 'to': to_n}] if to_n else [])
                  + ([{'kind': 'radio', 'from': 0, 'to': rd_n}] if rd_n else [])
                  + ([{'kind': 'player', 'from': 0, 'to': pw_n}] if pw_n else [])
+                 + ([{'kind': 'npcwear', 'from': 0, 'to': nw_n}] if nw_n else [])
+                 + ([{'kind': 'maskwheel', 'from': 0, 'to': mw_n}] if mw_n else [])
                  + ([{'kind': 'trophies', 'from': 0, 'to': tr_n}] if tr_n else []))
     with LOCK:                          # 1.2.7: clothes that were to go and had to stay, with the reason; the Upload step names them
         if stayed:                      # (after the save is made: one that could not be made changes nothing here)
@@ -3216,6 +3239,73 @@ def _player_apply(data, player):
     return out, len(done)
 
 
+# 2026-12-16 Clothes of characters (Trial; a user's case: Dook's "cross patch" jeans C3EEC7E4 showed as camo shorts): a piece
+# of another character's clothes that no shop sells goes on Jason together with its drawing data, the way VIce Studio's
+# author (Loomirr, GPL-3.0) saw it work on a PS5 (engine/npcwear.py says what is written and what is not known; the wearers
+# are Save Garage's, by NotHGM). /api/npcwear reads (read only); /api/patch's optional 'npcWear' [{inv, kit, state}] goes on
+# after money.patch, the Outfit editor and the Barber of the same Prepare, and is refused with plain words, never dropped.
+NPCWEAR_SAY = {'layout': "this save's clothes are not laid out as expected",
+               'not_worn': 'Jason wears a saved outfit now. In the game, change one piece at a wardrobe, save, download again and try again',
+               'no_cache_room': 'the save has no free place left for the drawing data. Pick fewer pieces',
+               'slot_twice': 'two pieces would go in the same place', 'cache_conflict': 'the drawing data of this piece is in a place the game uses',
+               'row_conflict': 'the wardrobe has this piece in another place', 'too_many': 'the outfit would hold too many pieces',
+               'items_limit': 'the save holds too many items to add more', 'wrong_body': 'that piece is made for the other character',
+               'unknown_kit': 'that piece is not offered', 'bad_state': 'that piece is not offered in that style',
+               'bad_request': 'the change was not understood', 'verify_failed': 'the check after the change did not match'}
+
+
+def npcwear_read(slot_file):
+    """/api/npcwear: {'offers': npcwear.offers(), 'save': npcwear.read(...)} for the slot (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot:
+        raise Fail('bad_slot')
+    import npcwear
+    return {'offers': npcwear.offers(), 'save': npcwear.read(_slot_bytes(slot))}
+
+
+def _npcwear_apply(data, wants, pol=None):
+    """(new bytes, number of pieces put on) for the Prepare's 'npcWear'; logs each character's pieces."""
+    if not wants:
+        return data, 0
+    import npcwear
+    try:
+        out, done = npcwear.apply(data, wants, items_max=money_policy(pol).get('items_max_new'))
+    except npcwear.NpcWearError as e:
+        name = npcwear.PIECES.get(e.detail, {}).get('name')
+        raise Fail('npcwear_refused', 'Clothes of characters: %s%s.' % (NPCWEAR_SAY.get(e.code, e.code), ' (%s)' % name if name else ''))
+    for x in done:
+        log('Clothes of characters (Trial, VIce Studio by Loomirr): %s: %s' % (x['who'].capitalize(), ', '.join(
+            '%s %s' % (p['name'], p['kit'].upper()) for p in x['pieces'])))
+    return out, sum(len(x['pieces']) for x in done)
+
+
+# 2026-12-16 Mask wheel (Trial; GitHub issue 495 of Save Garage: a player kept the mascot heads on through save and reload on
+# a PS5 by putting them on the item wheel's face-cover list). engine/maskwheel.py (our code; the clothes' names are Save
+# Garage's data, by NotHGM): /api/maskwheel reads each character's list (read only); /api/patch's optional 'maskWheel'
+# ([{'inv', 'put' | 'out', 'row'?}]) is written after the hair, in the same upload, all or nothing.
+def maskwheel_read(slot_file):
+    """/api/maskwheel: each character's 3 face-cover rows, what is on now, and what may be put on (read only)."""
+    slot = _find_slot(slot_file)
+    if not slot or slot.get('file') == LIBEDIT_FILE:
+        raise Fail('bad_slot')
+    import maskwheel
+    return maskwheel.read(_slot_bytes(slot))
+
+
+def _maskwheel_apply(data, wants):
+    """(new bytes, number of rows changed) for the Prepare's 'maskWheel'; logs each row. Refused whole: maskwheel_refused."""
+    if not wants:
+        return data, 0
+    import maskwheel
+    try:
+        out, done = maskwheel.apply(data, wants)
+    except maskwheel.MaskWheelError as e:
+        raise Fail('maskwheel_refused', 'Mask wheel: %s.' % e.words())
+    for x in done:
+        log('Mask wheel (Trial): %s, place %d: %s %s%s' % (x['who'].capitalize(), x['row'] + 1, 'put on' if x['op'] == 'put' else 'taken off',
+            '%s %s' % (x['name'], x['item']) if x['name'] else x['item'], ', in place of %s' % x['was'] if x['op'] == 'put' and x['was'] else ''))
+    return out, len(done)
+
 # 2026-12-10 Completion tab (Trial; the owner: "i want all of these from his source ... in completion tab ... and credit
 # him"). Save Garage's 100% checklist, missed events, cheats, stunts, challenges, robberies, collectibles and the rest
 # (engine/completion.py calls engine/sgx, by NotHGM, GPL-3.0). /api/completion reads a save, /api/completion_again asks
@@ -3475,6 +3565,8 @@ OE_SAY = {
     'unwritten_garment': 'is a costume piece this character can\'t be given; it goes in only when the outfit allows it (Trial)',
     'guid_overflow': 'there is no room for a new item number in this save',
     'inventory_damaged': 'this save\'s inventory is damaged',
+    # 2026-12-16 (Trial): _oe_npc_only
+    'npc_only_outfit': 'every piece of this outfit is one only other characters wear: such an outfit comes out empty on a PS5. Mix in your own clothes',
 }
 # 2026-12-10 (an independent review): OE.apply adds every catalogue garment an outfit names to the wardrobe, and nothing
 # there checks money.STORY_GARMENTS, so 23 Mud Club stall pieces could be put into a save from before Thrillbillies with
@@ -3532,6 +3624,7 @@ def _oe_guard(OE, b, oe):
     hidden = getattr(OE.O, 'HIDDEN', 0xa1205245)
     into = [(who, si, x) for who, (slots, _ack, _unt) in plan.items() for si, x in slots.items() if si == hidden and (x[0] or x[1])]
     if not story and not into:
+        _oe_npc_only(OE, b, plan)        # 2026-12-16: an outfit made only of other characters' pieces (after the refusals above)
         return _oe_look(OE, b, plan, allowed)
     owned, evs = {}, {}
     s = featurelib.Save(b)
@@ -3578,7 +3671,44 @@ def _oe_guard(OE, b, oe):
             e = featurelib.FeatureError('hidden_place')
             e.part, e.field = 'outfitEditor', '%s:%08x' % (who, si)
             raise e
+    _oe_npc_only(OE, b, plan)
     _oe_look(OE, b, plan, allowed)
+
+
+def _oe_npc_only(OE, b, plan):
+    """2026-12-16 (Trial): refuses (npc_only_outfit, with the place) a saved-outfit place written with clothes that are all
+    pieces only other characters wear (npcindex: Save Garage 1.63.1's and Kerosene's lists; Lucia's and Jason's own costume
+    pieces are not in it), with the place's OE_ALLOW too: an outfit like that came out listed but empty on a PS5 (Save
+    Garage GitHub #312, 1.59.3), and the game takes single NPC pieces out of outfits. The costume pieces the Outfit editor
+    offers to try on (Save Garage's items.TRY_ON: mascot heads and suits ...) do not count here (npcindex.outfit_npc): players'
+    reports on them differ (the orange mascot head showed in a saved outfit on Xbox), so they keep their try-on path. One such piece mixed with the
+    character's own clothes stays possible with OE_ALLOW (the Delights Bouncer's gilet 9300b144 showed that way, #312). A place
+    whose record holds those pieces already (the game put them there, or an earlier edit) keeps them: nothing NPC is added.
+    Reads the save only when a place is made of NPC pieces alone."""
+    try:
+        import npcindex
+    except ImportError:
+        return
+    from sgx import featurelib, money as sgmoney
+    only = [(who, si, kits) for who, (slots, _ack, _unt) in plan.items() for si, (kits, _label, _flag) in slots.items()
+            if kits and all(npcindex.outfit_npc(g & 0xffffffff) for g, _ in kits)]
+    if not only:
+        return
+    try:
+        s = featurelib.Save(b)
+        t, inv = s.text(OE.SEC), s.text(sgmoney.SEC_INV)
+    except (KeyError, ValueError, TypeError, IndexError):
+        t = inv = None
+    for who, si, kits in only:
+        try:
+            was = OE._Evidence(t, inv, who).recs.get(si) if t is not None else None
+        except (KeyError, ValueError, TypeError, StopIteration, IndexError):
+            was = None
+        had = {k & 0xffffffff for k, _ in was[0]} if was else set()
+        if not {g & 0xffffffff for g, _ in kits} <= had:
+            e = featurelib.FeatureError('npc_only_outfit')
+            e.part, e.field = 'outfitEditor', '%s:%08x' % (who, si)
+            raise e
 
 
 # 2026-12-12 (Trial; an audit of the owner's save; Save Garage 1.57.0's rule UNOWNED, by NotHGM): LOOK RECORDS. A character
@@ -3805,6 +3935,19 @@ def _oe_fail(e):
     m = re.match(r'[0-9a-f]{8}\b', detail) if isinstance(detail, str) else None
     f.why, f.piece = code, (m.group(0) if m else None)
     return f
+
+
+def npc_pieces(body):
+    """/api/npc_pieces {who: words}: the pieces of the characters whose name has those words (npcindex.find; display only,
+    no save read). {'result': None} when the clothes by code are off in this build, or the words are no name to look for."""
+    try:
+        import npcindex
+    except ImportError:
+        return {'result': None}
+    if neon_outfits is None or not policy_now()['release']['garments']:
+        return {'result': None}
+    q = body.get('who') if isinstance(body, dict) else None
+    return {'result': npcindex.find(q[:60]) if isinstance(q, str) else None}
 
 
 def outfit_editor_read(slot_file):
@@ -4133,6 +4276,9 @@ def _import_slot(slot, data, changes, label=None, list_param=None):
     # the prepared folder and the saved-at time were replaced first: when the encrypt was refused (no network, "slow
     # down"), Upload still sent the Prepare before it, but Inspect save and Save Doctor read the refused file, and a
     # Save Doctor fix built on it. Now a Prepare that fails leaves the file, its time and the change list as they were.
+    if bridge_note(sess) and slot['file'] == sgbridge.AUTOSAVE and len(data.rstrip(b'\0')) + 16 > sgbridge.AUTOSAVE_MAX:
+        # 2026-12-14: Save Garage would refuse it at "Get the save ready": said now, before anything is built
+        raise Fail('sg_autosave_big', '%d bytes, at most %d' % (len(data), sgbridge.AUTOSAVE_MAX))
     live = sess / 'mod' / Path(slot['dir']).name          # the prepared folder: what Inspect save and Save Doctor read
     mod = sess / 'mod' / '.new' / live.name               # the one this call builds (same folder name: the zip's paths)
     note = sess / 'mod' / (slot['file'] + '.json')        # 0.8.8: what the library holds for this slot (safe_backup asks)
@@ -4162,11 +4308,17 @@ def _import_slot(slot, data, changes, label=None, list_param=None):
                 fp = Path(root) / f
                 zf.write(fp, fp.relative_to(mod.parent).as_posix())
     try:
-        stage('encrypting')
-        enc = sess / 'enc'; enc.mkdir(exist_ok=True)
-        out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))
-        stage('importing')
-        run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])
+        if bridge_note(sess):           # 2026-12-14: Save Garage locks it, right before the upload (job_sg_ready)
+            z.unlink(missing_ok=True)
+            bridge_note_set(sess, ready=None, restore=False)
+            if label or list_param:
+                log('Save Garage keeps the name this save has on the PS5')
+        else:
+            stage('encrypting')
+            enc = sess / 'enc'; enc.mkdir(exist_ok=True)
+            out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))
+            stage('importing')
+            run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])
     except BaseException:
         shutil.rmtree(mod.parent, ignore_errors=True)      # refused: the last prepared file stays the one the page reads
         raise
@@ -5184,6 +5336,10 @@ def job_backup_restore(backup_id, slot_file):
         with LOCK:
             slot['modified'] = False; slot['changes'] = []; slot.pop('editedAt', None); slot.pop('skipped', None); slot.pop('stayed', None)
             STATE['readyToUpload'] = True
+        if bridge_note(STATE['session']):           # 2026-12-14: Save Garage sends it as downloaded, and gets ready again
+            for end in ('.json', '.dat'):
+                (Path(STATE['session']) / 'mod' / (slot['file'] + end)).unlink(missing_ok=True)
+            bridge_note_set(STATE['session'], ready=None, restore=True)
         _safe_trim(r['id'])
         log('safe swap: %s is the downloaded save again' % slot['file'])
         stage('ready_to_upload')
@@ -6213,6 +6369,8 @@ def pick_folder():
 def job_restore():
     """把原档放回传输库（之后照常上传即可恢复）。"""
     sess = Path(STATE['session']); stage('importing')
+    if bridge_note(sess):
+        return bridge_restore(sess)
     for s in STATE['slots']:
         if s['modified']:
             run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), s['file'], str(sess / 'orig' / s['file'])])
@@ -6412,6 +6570,10 @@ def upload_check():
     except Exception as e:
         log('upload check: which files Upload sends cannot be worked out (%s)' % type(e).__name__)
         return {'paid': bool(edited), 'expect': None if edited else {}, 'changed': edited, 'files': 0}
+    if bridge_note(sess):        # 2026-12-14: its library stays as downloaded: the edited saves go through Save Garage
+        # 2026-12-17: also with none prepared (Restore original): Save Garage then sends the PS5's own files, free as 0.3.1
+        # says (test_paid_by_content R2 on the owner's downloads through the bridge: every file counted as changed before)
+        return {'paid': bool(edited), 'expect': None if edited else {}, 'changed': edited, 'files': len(plan)}
     own, changed = originals(sess, owner, title), []
     for path, name, sha in plan:
         m = PS5_SAVE_FILE.fullmatch(path)
@@ -6477,13 +6639,15 @@ def settle_save(ticket, ok):
 
 
 def job_upload():
-    need_key()                                      # 0.3.2: before any save is held (hold_save) or any helper starts
+    send = sg_sender() if bridge_note(STATE['session']) else None   # 2026-12-14: this download goes back through Save Garage
+    if send is None:
+        need_key()                                  # 0.3.2: before any save is held (hold_save) or any helper starts
     c = STATE['console']; sess = Path(STATE['session']); lib = sess / 'lib'; up = sess / 'upload'; up.mkdir(exist_ok=True)
     stage('preparing')
     ipv6_for_upload(c)                          # 0.9.2: before a save is held, Windows may ask the user
     ticket = hold_save()                        # before anything reaches the PS5
     try:
-        _send_upload(c, lib, up)
+        send() if send else _send_upload(c, lib, up)
     except BaseException:
         settle_save(ticket, False)
         raise
@@ -6541,6 +6705,666 @@ def set_upload_only(on):
     with LOCK:
         STATE['uploadOnly'] = on is True
     return {'uploadOnly': on is True}
+
+
+# ---- Save Garage bridge, the "Free key" switch (Trial; engine/sgbridge.py says why and how) ----
+# 2026-12-14 in the owner's copy; 2026-12-17 every build on Windows (NotHGM said yes, as long as his name shows: "Save Garage
+# by NotHGM"). The owner: "can't we just merge his tool with ours? only when doing his job". While it is on, the user's own
+# Save Garage (by NotHGM), running without a window, pairs, downloads, unlocks, locks and uploads; this editor edits. Its
+# download is copied into a session folder of this editor with a note, bridge.json: {key: the download's name there, hostId,
+# owner, waiting: the saves it did not unlock, ready: {key, files: {name: sha}} once the edited saves are locked and waiting
+# there, restore: the originals are to go back}. Such a session always goes back through Save Garage, also with the bridge off.
+# Turning it on (sg_switch) first sets Save Garage up when needed: the official installer from NotHGM's GitHub releases
+# (engine/sginstall.py) and Save Garage's own GarlicSaves sign-in, both shown on this page only.
+BRIDGE_OK = os.name == 'nt'      # Save Garage's desktop app is for Windows (the Mac and Linux builds have no switch)
+BRIDGE = {'stop': False, 'choice': None, 'g': None}
+BRIDGE_FILE = DATA / 'sg_bridge.json'
+SG_PASS = {'not_paired', 'console_rejected', 'power_timeout', 'no_gta_save', 'pair_failed', 'port_in_use', 'console_not_found',
+           'no_story_slot', 'sg_missing', 'sg_old', 'sg_open', 'sg_start', 'sg_gone', 'sg_layout', 'sg_check'}
+SG_STAGES = {'connecting', 'need_power', 'reading_list', 'downloading', 'decrypting', 'encrypting', 'preparing', 'waiting_console',
+             'console_connected', 'transferring', 'pair_waiting_console', 'pair_reading', 'key_gate', 'key_queue_wait', 'key_rate_wait',
+             'key_retry', 'pair_key_retry', 'line_wait', 'waiting_receipts'}
+SG_OLD = 'Download your saves from the PS5 again first, so nothing you played since is lost.'
+
+
+def bridge_on():
+    if not BRIDGE_OK:
+        return False
+    try:
+        return json.loads(BRIDGE_FILE.read_text('utf-8')).get('on') is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def bridge_set(on, unless=None):
+    """The switch's file. unless(): looked at under LOCK, right before the write: true, nothing is written (False back)."""
+    if not BRIDGE_OK:
+        raise Fail('bad_request', 'not on this PC')
+    f = sgbridge.find()
+    if on and not f['ok']:
+        raise Fail('sg_old' if f['installed'] else 'sg_missing', f['version'] or '')
+    with LOCK:
+        if unless is not None and unless():     # 2.0.0 (review): turned off meanwhile, so the setup never turns it on again
+            return False
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        DATA.mkdir(parents=True, exist_ok=True)
+        BRIDGE_FILE.write_text(json.dumps({'on': bool(on)}), 'utf-8')
+        refresh_paired()
+
+
+def bridge_paired(c):
+    """Whether Save Garage has a pairing with this PS5 (only the file's size is looked at)."""
+    d = sgbridge.EXTRA_ENV.get('SAVEGARAGE_DATA')
+    d = Path(d) if d else Path(os.environ.get('LOCALAPPDATA', '')) / 'SaveGarage'
+    try:
+        return (d / 'consoles' / str(c['hostId']) / ('pairing-%s.bin' % c['firmware'])).stat().st_size == 32
+    except OSError:
+        return False
+
+
+def bridge_note(sess):
+    """bridge.json of a session that came through Save Garage, else None."""
+    if not sess:
+        return None
+    try:
+        n = json.loads((Path(sess) / 'bridge.json').read_text('utf-8'))
+    except (OSError, ValueError):
+        return None
+    return n if isinstance(n, dict) and n.get('key') else None
+
+
+def bridge_note_set(sess, **kw):
+    f = Path(sess) / 'bridge.json'
+    tmp = f.with_name('bridge.json.part')
+    tmp.write_text(json.dumps(dict(bridge_note(sess) or {}, **kw)), 'utf-8')
+    os.replace(tmp, f)
+
+
+def bridge_files():
+    """{file: bytes} of the saves prepared here, as they are to go to the PS5."""
+    with LOCK:
+        mods = [s for s in STATE['slots'] if s.get('modified')]
+    try:
+        return {s['file']: _doctor_src(s).read_bytes() for s in mods}
+    except OSError as e:
+        raise Fail('save_layout_changed', type(e).__name__)
+
+
+def bridge_ready():
+    """The note's 'ready' when Save Garage holds exactly what is prepared here now, else None."""
+    r = (bridge_note(STATE.get('session')) or {}).get('ready')
+    try:
+        return r if isinstance(r, dict) and r.get('files') == {k: sgbridge.sha(v) for k, v in bridge_files().items()} else None
+    except Fail:
+        return None
+
+
+_BRIDGE_SEEN = {'t': 0.0, 'v': None}
+
+
+def bridge_view():
+    """state.sg for the page; None where there is no bridge (not Windows)."""
+    if not BRIDGE_OK:
+        return None
+    v = _BRIDGE_SEEN['v']                   # read once: the setup's thread may clear it meanwhile (review)
+    if v is None or time.monotonic() - _BRIDGE_SEEN['t'] > 10:
+        v = sgbridge.find()
+        _BRIDGE_SEEN.update(t=time.monotonic(), v=v)
+    n = bridge_note(STATE.get('session')) or {}
+    have = {s['file'] for s in STATE.get('slots') or []}
+    return dict(v, on=bridge_on(), session=bool(n), ready=isinstance(n.get('ready'), dict), broken=_sg_broken(v['version']),
+                waiting=[w for w in n.get('waiting') or [] if w.get('file') not in have], setup=sg_setup_view())
+
+
+SG_FAILED = 'sg-setup-failed.txt'       # in DATA: the version an install that ended badly left (that copy is never used)
+
+
+def _sg_broken(version=None):
+    """2.0.0 (review): the installed Save Garage is what an install that ended badly left. Never started for anything then
+    (a task says sg_broken); turning the free key on again installs it again."""
+    try:
+        bad = (DATA / SG_FAILED).read_text('utf-8').strip()
+    except OSError:
+        return False
+    return bool(bad) and bad == (version if version is not None else sgbridge.find()['version'])
+
+
+def _bridge_off(why):
+    """The switch goes off now, also while a task of this editor runs (an install that failed: that copy is never used)."""
+    with LOCK:
+        if bridge_on():
+            BRIDGE_FILE.write_text(json.dumps({'on': False}), 'utf-8')
+            refresh_paired()
+            log('free key: off (%s)' % why)
+
+
+# The free key's setup (2026-12-17): turning the switch on runs it in the background, the page shows each step in the
+# GarlicSaves card: 'check' (NotHGM's latest release), 'download' (got / total bytes), 'install', 'start' (Save Garage
+# starting without a window), 'signin' (its GarlicSaves sign-in: the code to enter on GarlicSaves' page), 'wait' (a task of
+# this editor runs: the switch goes on when it ends), 'error' ({code, detail}; the switch stays off). None: nothing runs
+# (with the switch on: "Free key ready"). Turning the switch off stops it; an installer already running is let finish, and
+# its copy is left unused. One setup at a time (SG_SETUP_ONE), one Save Garage engine at a time (sgbridge.ONE).
+SG_SETUP = {'run': 0, 'step': None, 'got': None, 'total': None, 'code': None, 'until': None, 'error': None, 'link': None}
+SG_SETUP_ONE = threading.Lock()
+SG_GITHUB = 'https://github.com/NotHGM/save-garage'
+SG_SETUP_ERRORS = {'sg_net', 'sg_release', 'sg_too_old', 'sg_signature', 'sg_hash', 'sg_disk', 'sg_install', 'sg_open', 'sg_missing',
+                   'sg_old', 'sg_start', 'sg_gone'}
+
+
+def sg_setup_view():
+    s = SG_SETUP
+    if s['step'] is None:
+        return None
+    v = {'step': s['step']}
+    if s['step'] == 'download':
+        t = s['total'] if type(s['total']) is int and s['total'] > 0 else None
+        v.update(got=s['got'] or 0, total=t, percent=round(min(100.0, (s['got'] or 0) * 100.0 / t), 1) if t else None)
+    elif s['step'] == 'signin':
+        v.update(code=s['code'], left=max(0, int(s['until'] - time.time())) if s['until'] else None)
+    elif s['step'] == 'error':
+        v['error'] = dict(s['error'] or {'code': 'sg_failed', 'detail': ''})
+    return v
+
+
+def sg_switch(on):
+    """POST /api/sg_bridge {on}, the Free key switch. Off: at once (refused while a task runs: 'busy'). On: the setup starts in
+    the background (nothing more to do when it runs already) and turns the bridge on at its end."""
+    if not BRIDGE_OK:
+        raise Fail('bad_request', 'not on this PC')
+    if not on:
+        with LOCK:
+            was = bridge_on()
+            if was and JOB['status'] == 'running':
+                raise Fail('busy')              # a task of the bridge may run: the switch waits (only a setup stops any time)
+            SG_SETUP['run'] += 1
+            SG_SETUP.update(step=None, code=None, until=None, error=None, link=None)
+        if was:
+            bridge_set(False)
+        log('free key: off')
+        return
+    with LOCK:
+        if SG_SETUP['step'] not in (None, 'error'):
+            return
+        SG_SETUP['run'] += 1
+        run = SG_SETUP['run']
+        SG_SETUP.update(step='check', got=None, total=None, code=None, until=None, error=None, link=None)
+    threading.Thread(target=_sg_setup, args=(run,), daemon=True).start()
+
+
+def _sg_setup(run):
+    stale = lambda: SG_SETUP['run'] != run
+
+    def at(step, **kw):
+        with LOCK:
+            if not stale():
+                SG_SETUP.update(step=step, **kw)
+    held = False                        # 2.0.0 (review): sgbridge.ONE, while Save Garage's files are fetched and put in
+    with SG_SETUP_ONE:                  # a setup turned off while its installer ran ends first
+        try:
+            if stale():
+                return
+            f, bad = sgbridge.find(), DATA / SG_FAILED
+            failed = _sg_broken(f['version'])   # an install that ended badly left this copy
+            if not f['ok'] or failed:
+                # one Save Garage at a time, also against its installer: no task starts the copy being replaced (a task
+                # meanwhile is told busy); a task of Save Garage that runs now ends first
+                while not sgbridge.ONE.acquire(timeout=0.5):
+                    if stale():
+                        return
+                    at('wait')
+                held = True
+                log('free key: Save Garage %s; getting it from NotHGM\'s GitHub releases' % (f['version'] or 'not on this PC'))
+                try:
+                    v = sginstall.setup(DATA / 'sg-setup', lambda step, got, total: at(step, got=got, total=total), stale)
+                except sginstall.SetupError as e:
+                    if e.code == 'sg_install':
+                        if sgbridge.find()['version']:     # what it left is never used as it is
+                            DATA.mkdir(parents=True, exist_ok=True)
+                            bad.write_text(sgbridge.find()['version'], 'utf-8')
+                        _bridge_off('Save Garage did not install')
+                    raise
+                finally:
+                    _BRIDGE_SEEN['v'] = None
+                bad.unlink(missing_ok=True)
+                log('free key: Save Garage %s by NotHGM installed' % v)
+                if stale():
+                    return
+            at('start')
+            g = sgbridge.Garage(log, stale)
+            g.held, held = held, False          # the lock goes on to this run of its engine; its close() lets it go
+            with g:
+                def code(c, left):
+                    with LOCK:
+                        first = not stale() and SG_SETUP['code'] != c
+                        if not stale():
+                            SG_SETUP.update(step='signin', code=c, until=time.time() + left if left else None, link=g.link)
+                    if first:
+                        log('free key: Save Garage asks for a GarlicSaves sign-in; its page opens in the browser')
+                        _open_unelevated(g.link)
+                g.sign_in(code)
+            at('wait', code=None, until=None, link=None)
+            while not stale():
+                try:
+                    if bridge_set(True, unless=stale) is False:
+                        return
+                except Fail as e:
+                    if e.code != 'busy':
+                        raise
+                    time.sleep(0.5)
+                    continue
+                at(None)
+                log('free key: ready (Save Garage by NotHGM)')
+                return
+        except (sginstall.SetupError, sgbridge.SGError, Fail) as e:
+            code_ = getattr(e, 'code', 'sg_failed')
+            if code_ == 'cancelled' or stale():
+                return
+            if code_.startswith('signin_'):
+                code_, detail = 'sg_signin_failed', code_[7:] + (': %s' % e.detail if e.detail else '')
+            elif code_ == 'sg_in_use':
+                code_, detail = 'busy', ''
+            else:
+                detail = e.detail if code_ in SG_SETUP_ERRORS or code_ == 'busy' else ('%s: %s' % (code_, e.detail) if e.detail else code_)
+                code_ = code_ if code_ in SG_SETUP_ERRORS or code_ == 'busy' else 'sg_failed'
+            log('free key: not set up (%s%s)' % (code_, ': ' + detail if detail else ''))
+            at('error', error={'code': code_, 'detail': detail}, code=None, until=None, link=None)
+        except Exception as e:          # never a setup that hangs on "check": said like any other failure
+            if not stale():
+                log('free key: not set up (%s)' % type(e).__name__)
+                at('error', error={'code': 'sg_failed', 'detail': type(e).__name__}, code=None, until=None, link=None)
+        finally:
+            if held:
+                sgbridge.ONE.release()
+
+
+def sg_open_signin():
+    """POST /api/sg_signin_open: GarlicSaves' page for the code shown, again (Save Garage gave it; only garlicsaves.com)."""
+    link = SG_SETUP['link'] if SG_SETUP['step'] == 'signin' else None
+    if not link or not str(link).startswith(sgbridge.SIGNIN_PAGE):
+        raise Fail('bad_request', 'no sign-in waits')
+    _open_unelevated(link)
+
+
+def _sg_fail(e):
+    """This editor's error for one of Save Garage's."""
+    if e.code == 'cancelled':
+        return Fail('upload_failed' if JOB['kind'] == 'upload' else 'download_failed', 'process ended')
+    if e.code in SG_PASS:
+        return Fail(e.code, e.detail)
+    if e.code == 'sg_in_use':           # 2026-12-17: the free key's setup runs Save Garage right now (sgbridge.ONE)
+        return Fail('busy', 'Save Garage is busy with the free key setup. Try again when it is done.')
+    both = ('%s: %s' % (e.code, e.detail)) if e.detail else e.code
+    if e.code in ('not_signed_in', 'signin_refused', 'key_rejected'):
+        return Fail('sg_signin', e.detail)
+    if e.code.startswith(('garlic_', 'backup_', 'key_', 'send_keys', 'pool_')):
+        return Fail('sg_busy', both)
+    return Fail('sg_failed', both)
+
+
+def _sg_follow(total=None):
+    """on_state for sgbridge: Save Garage's job shown as this editor's own (stage, power button, progress, who works on it)."""
+    seen = {'stage': None, 'log': set()}
+
+    def on(st):
+        j = st.get('job') or {}
+        sg = str(j.get('stage') or '')
+        if sg == 'choose_account':
+            _sg_ask(j.get('accounts') or [])
+        elif sg != seen['stage'] and sg in SG_STAGES:
+            stage(sg, needPower=j.get('needPower') is True)
+        seen['stage'] = sg
+        for x in j.get('log') or []:
+            k = (x.get('t'), x.get('m')) if isinstance(x, dict) else (0, str(x))
+            if k not in seen['log']:
+                seen['log'].add(k)
+                log('Save Garage: %s' % (k[1],))
+        p = j.get('progress') if isinstance(j.get('progress'), dict) else {}
+        f, t = p.get('files'), p.get('total') or total
+        work = [c for c in (j.get('crypto') or {}).values() if isinstance(c, dict)]
+        c = work[0] if work else {}
+        with LOCK:
+            JOB['needPower'] = j.get('needPower') is True
+            h = j.get('hint')
+            JOB['hint'] = ('console_has_save' if h == 'console_has_save' else
+                           'no_ipv6' if isinstance(h, dict) and h.get('code') == 'local_ipv6' else None)
+            if type(f) is int:
+                JOB['progress'] = {'files': f, 'total': t, 'percent': round(min(100.0, f * 100.0 / t), 1) if type(t) is int and t > 0 else None}
+            JOB['sg'] = {'who': {'backup': 'sg', 'both': 'both'}.get(c.get('service'), 'garlic') if work else None,
+                         'position': c['position'] if type(c.get('position')) is int else None,
+                         'hint': h['code'] if isinstance(h, dict) and isinstance(h.get('code'), str) else None,
+                         'waits': isinstance(c.get('wait') or j.get('wait'), dict)}
+    return on
+
+
+def _sg_ask(accounts):
+    """Save Garage's question which PS5 user's saves to send, on this editor's own page."""
+    if BRIDGE['choice'] is not None or not accounts:
+        return
+    rows, titles = [], {}
+    for a in sorted(accounts, key=lambda a: str(a.get('savedAt') or ''), reverse=True):     # the newest save of a user first
+        who = str(a.get('id') or '')
+        if who not in titles:
+            titles[who] = a.get('title')
+            rows.append({'owner': who, 'name': a.get('name') or who, 'saved': 0, 'new': False, 'regions': []})
+    BRIDGE['choice'] = titles
+    first = rows[0]['owner']
+    with LOCK:
+        JOB['choice'] = {'accounts': rows, 'default': first, 'others': [], 'deadline': time.time() + CHOOSE_SECONDS}
+    stage('choose_account', needPower=False)
+
+    def timer():
+        end = time.time() + CHOOSE_SECONDS
+        while BRIDGE['choice'] is titles and JOB['status'] == 'running':
+            if time.time() >= end:
+                try:
+                    answer_account(first, auto=True)
+                except Fail:
+                    pass
+                return
+            time.sleep(1)
+    threading.Thread(target=timer, daemon=True).start()
+
+
+def bridge_answer(owner, auto=False):
+    with LOCK:
+        ch, g = BRIDGE['choice'], BRIDGE['g']
+    if not ch or g is None:
+        raise Fail('no_choice')
+    if owner not in ch:
+        raise Fail('bad_account')
+    try:
+        g.call('/api/choose-account', {'owner': owner, 'title': ch[owner]})
+    except sgbridge.SGError as e:
+        raise _sg_fail(e)
+    with LOCK:
+        JOB['choice'] = None
+        JOB['stage'] = 'downloading'
+    log('no choice made, continuing with the newest save' if auto else 'PS5 user chosen')
+
+
+def _with_sg(work):
+    """work(garage, its state with this PS5 chosen), with Save Garage running for just that long."""
+    c = STATE['console']
+    if _sg_broken():                    # 2.0.0 (review): what a failed install left is never started
+        raise Fail('sg_broken')
+    BRIDGE.update(stop=False, choice=None)
+    stage('sg_start')
+    try:
+        with sgbridge.Garage(log, lambda: BRIDGE['stop']) as g:
+            BRIDGE['g'] = g
+            st = g.console(c['host'], c['hostId'])
+            if not (st.get('garlic') or {}).get('signedIn'):        # taking an edited save back needs it, also with an own PS5 service
+                raise sgbridge.SGError('not_signed_in')
+            return work(g, st)
+    except sgbridge.SGError as e:
+        raise _sg_fail(e)
+    finally:
+        BRIDGE.update(g=None, choice=None)
+
+
+def job_pair_sg():
+    def work(g, st):
+        if not st.get('paired'):
+            st = g.job('/api/pair', on_state=_sg_follow())
+        return st.get('paired') is True
+    there = _with_sg(work)
+    refresh_paired()
+    if not bridge_paired(STATE['console']):
+        raise Fail('sg_pair_lost' if there else 'pair_failed')      # its setting "remember pairing" is off
+    stage('paired')
+
+
+def job_download_sg(owner=None):
+    c, made = STATE['console'], {}
+
+    def work(g, st):
+        if not st.get('paired'):
+            raise sgbridge.SGError('not_paired')
+        st = g.job('/api/download', on_state=_sg_follow())
+        key = (st.get('snapshot') or {}).get('date')
+        if not st.get('hasSession') or not key or not st.get('user'):
+            raise sgbridge.SGError('sg_layout', 'no download')
+        src = g.session_dir(st, c['hostId'], key)
+        ready, waiting = sgbridge.slot_names(st)
+        if not ready:
+            raise sgbridge.SGError('no_story_slot')
+        sess = console_dir() / 'sessions' / time.strftime('%Y%m%d-%H%M%S')
+        tmp = console_dir() / 'bridge-new'                  # not among the sessions until it is whole
+        shutil.rmtree(tmp, ignore_errors=True)
+        try:
+            sgbridge.copy_session(src, tmp, [r['file'] for r in ready])
+            acc = {'entryId': st['entryId'], 'owner': st['user']['id'], 'title': st['title'], 'name': st['user'].get('name') or 'user',
+                   'saved': 0, 'downloaded': True, 'new': False}
+            (tmp / 'account.json').write_text(json.dumps(acc), 'utf-8')
+            (tmp / 'accounts.json').write_text(json.dumps([acc]), 'utf-8')
+            (tmp / 'decrypted').write_text(acc['owner'], 'utf-8')
+            bridge_note_set(tmp, key=key, hostId=c['hostId'], owner=acc['owner'], waiting=waiting, ready=None, restore=False)
+            sess.parent.mkdir(parents=True, exist_ok=True)
+            os.rename(tmp, sess)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        made.update(sess=sess, acc=acc, files=[r['file'] for r in ready])
+    _with_sg(work)
+    sess, acc, slots = made['sess'], made['acc'], []
+    for n in sorted(made['files']):
+        try:
+            slots.append(read_slot(n, sess / 'dec' / n))
+        except Exception as e:
+            log('skipped %s: %s' % (n, e))
+    if not slots:
+        raise Fail('no_story_slot')
+    mark_took(slots, acc['owner'], acc['title'])
+    with LOCK:
+        STATE.update(session=str(sess), user={'id': acc['owner'], 'name': acc['name']}, entryId=acc['entryId'], title=acc['title'],
+                     slots=slots, accounts=[acc], readyToUpload=False)
+    export_saves(sess, acc, slots)
+    stage('ready', needPower=False)
+
+
+def _sg_reopen(g, key, note):
+    """Open that download (or recovery copy) in Save Garage; its state. It must be the same PS5 user's."""
+    st = g.call('/api/open-history', {'session': key})
+    if not st.get('hasSession') or str((st.get('user') or {}).get('id') or '').lower() != str(note.get('owner') or '').lower():
+        raise sgbridge.SGError('sg_layout', 'another download is open')
+    return st
+
+
+def _sg_unlock(g, st, name):
+    """Have Save Garage unlock one save of the open download; its state then."""
+    ask = True
+    while True:
+        x = next((x for x in st.get('slots') or [] if x.get('file') == name), None)
+        if x is None:
+            raise sgbridge.SGError('no_story_slot', 'Save Garage could not read that save')
+        if not x.get('decrypt'):
+            return st
+        if BRIDGE['stop']:
+            raise sgbridge.SGError('cancelled')
+        if ask:
+            stage('decrypting')
+            st = g.call('/api/decrypt-slot', {'file': name, 'selectionId': st.get('selectionId'), 'retry': True})
+            ask = False
+            continue
+        if x['decrypt'] == 'failed':
+            e = x.get('decryptError') or {}
+            raise sgbridge.SGError(str(e.get('code') or 'internal'), e.get('detail'))
+        time.sleep(1)
+        st = g.state()
+
+
+def job_sg_slot(name):
+    """/api/sg_slot {file}: one more save of this download (Save Garage unlocks only the ones it opened)."""
+    sess = Path(STATE['session'])
+    note = bridge_note(sess)
+    if not note or name not in [w.get('file') for w in note.get('waiting') or []] or any(s['file'] == name for s in STATE['slots']):
+        raise Fail('bad_slot')
+    need_new_download()
+
+    def work(g, st):
+        st = _sg_unlock(g, _sg_reopen(g, note['key'], note), name)
+        sgbridge.copy_dec(g.session_dir(st, note['hostId'], note['key']), sess, name)
+    _with_sg(work)
+    s = read_slot(name, sess / 'dec' / name)
+    mark_took([s], note['owner'], STATE['title'])
+    with LOCK:
+        STATE['slots'] = sorted([x for x in STATE['slots'] if x['file'] != name] + [s], key=lambda x: x['file'])
+    bridge_note_set(sess, waiting=[w for w in note['waiting'] if w.get('file') != name])
+    stage('ready_to_upload' if STATE['readyToUpload'] else 'ready')
+
+
+def _sg_inner(name):
+    return 'memory.dat' if name == 'sdimg_sce_sdmemory' else name.replace('sdimg_SAVEDATA', '')
+
+
+def _sg_check(g, st, note, key, files):
+    """Before anything is sent: Save Garage holds exactly the saves prepared here, and no other change."""
+    got = {s.get('file') for s in st.get('slots') or [] if s.get('modified')}
+    if got != set(files):
+        raise sgbridge.SGError('sg_check', 'changed there: %s; here: %s' % (', '.join(sorted(got)) or 'none', ', '.join(sorted(files)) or 'none'))
+    if files:
+        d = g.session_dir(st, note['hostId'], key)
+        for n, data in files.items():
+            if not sgbridge.same_save((d / 'dec' / n / _sg_inner(n)).read_bytes(), data):
+                raise sgbridge.SGError('sg_check', n)
+
+
+def job_sg_ready():
+    """/api/sg_ready: hand the edited saves to Save Garage and have it lock them. Nothing goes to the PS5, and nothing has to
+    be deleted there yet: the page offers the delete step only after this worked."""
+    from urllib.parse import urlencode
+    sess = Path(STATE['session'])
+    note = bridge_note(sess)
+    files, done = bridge_files(), note.get('locked')
+    if uploaded() and (files or note.get('restore') is not True):       # Restore original stays allowed after an Upload
+        raise Fail('save_download_old', SG_OLD)
+    shas = {n: sgbridge.sha(d) for n, d in files.items()}
+    bridge_note_set(sess, ready=None)
+
+    def keys_there(g):
+        # the PS5 could not get its keys now: say so before anything is deleted. Asked as Save Garage's own page asks
+        # (/api/key-check): state.keyService is only what it knows already, and this engine has just started
+        k = g.call('/api/key-check')
+        if k.get('ready') is not True:
+            raise sgbridge.SGError('key_service_busy', k.get('why'))
+
+    def work(g, st):
+        key, follow = note['key'], _sg_follow()
+        if files and isinstance(done, dict) and done.get('files') == shas:      # locked already: only the keys were missing
+            try:
+                st = _sg_reopen(g, done['key'], note)
+                _sg_check(g, st, note, done['key'], files)
+            except sgbridge.SGError as e:       # Save Garage no longer has that copy, or it changed: make it again
+                if e.code in ('cancelled', 'sg_gone'):
+                    raise
+                log('Save Garage: the locked copy is not usable any more (%s), made again' % e.code)
+            else:
+                keys_there(g)
+                return done['key']
+        st = _sg_reopen(g, key, note)
+        for n, data in sorted(files.items()):
+            st = _sg_unlock(g, st, n)
+            stage('sg_take')
+            q = urlencode({'file': n, 'source': _sg_inner(n), 'selectionId': st.get('selectionId')})
+            st = g.job('/api/recover-slot?' + q, raw=data, on_state=follow)
+            key = g.recovery_key(st, note['hostId'])
+            if not key or not key.startswith(note['key'] + '/'):
+                raise sgbridge.SGError('sg_layout', 'no copy with the edited save')
+        if not files:
+            st = g.job('/api/restore', {}, on_state=follow)
+        _sg_check(g, st, note, key, files)
+        st = g.job('/api/send-prep', {}, on_state=follow)
+        _sg_check(g, st, note, key, files)
+        bridge_note_set(sess, locked={'key': key, 'files': shas})
+        keys_there(g)
+        return key
+    key = _with_sg(work)
+    bridge_note_set(sess, ready={'key': key, 'files': shas})
+    stage('sg_ready')
+
+
+def bridge_restore(sess):
+    """Restore original in a Save Garage session: what was prepared here is dropped; the originals can go back."""
+    for s in STATE['slots']:
+        for end in ('.json', '.dat'):
+            (sess / 'mod' / (s['file'] + end)).unlink(missing_ok=True)
+        with LOCK:
+            s['modified'] = False; s['changes'] = []; s.pop('editedAt', None); s.pop('skipped', None)
+        if s.get('base'):
+            Path(s['base']).unlink(missing_ok=True)
+            _use_base(s, None)
+    bridge_note_set(sess, ready=None, locked=None, restore=True)
+    with LOCK:
+        STATE['readyToUpload'] = True
+    stage('ready_to_upload')
+
+
+def job_sg_own():
+    """/api/sg_own, only with the bridge off: this download goes on without Save Garage (it was removed, or no longer works),
+    so an edited save is never stuck here. Its prepared saves are locked and packed the way every other download's are
+    (_import_slot), from the same files; then the note goes and Upload is this editor's own."""
+    sess = Path(STATE['session'])
+    note = bridge_note(sess)
+    if not note or bridge_on():
+        raise Fail('sg_not_here')
+    files = bridge_files()
+    if uploaded() and (files or note.get('restore') is not True):
+        raise Fail('save_download_old', SG_OLD)
+    need_key()
+    restore_by_content(sess)                # what an earlier try of this left in the library
+    work = sess / 'mod' / '.own'
+    try:
+        for s in [x for x in STATE['slots'] if x['file'] in files]:
+            shutil.rmtree(work, ignore_errors=True)
+            live = sess / 'mod' / Path(s['dir']).name
+            mod = work / live.name
+            shutil.copytree(live if live.is_dir() else s['dir'], mod)
+            (mod / s['inner']).write_bytes(files[s['file']])
+            z = work / 'save.zip'
+            with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+                for f in sorted(p for p in mod.rglob('*') if p.is_file()):
+                    zf.write(f, f.relative_to(work).as_posix())
+            stage('encrypting')
+            enc = sess / 'enc'; enc.mkdir(exist_ok=True)
+            out = G.encrypt(str(z), s['account'], str(enc / s['file']), on_status=lambda m: log('encrypt: ' + m))
+            stage('importing')
+            run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), s['file'], out])
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    os.replace(sess / 'bridge.json', sess / 'bridge-off.json')
+    with LOCK:
+        STATE['readyToUpload'] = True
+    stage('ready_to_upload')
+
+
+def sg_sender():
+    """job_upload's sending for a Save Garage download: every check that needs no Save Garage now (before a save is held),
+    then the function that sends."""
+    sess = Path(STATE['session'])
+    note, ready = bridge_note(sess), bridge_ready()
+    files = bridge_files()
+    if uploaded() and (files or note.get('restore') is not True):
+        raise Fail('save_download_old', SG_OLD)
+    if not ready:
+        raise Fail('sg_not_ready')
+
+    def work(g, st):
+        try:
+            st = _sg_reopen(g, ready['key'], note)
+            _sg_check(g, st, note, ready['key'], files)
+        except sgbridge.SGError as e:           # not what was prepared: "Get the save ready" comes first again
+            if e.code not in ('cancelled', 'sg_gone'):
+                bridge_note_set(sess, ready=None, locked=None)
+                raise sgbridge.SGError('sg_check', e.detail or e.code)
+            raise
+        if not files:                       # the originals: Save Garage asks for this again after its start
+            st = g.job('/api/restore', {})
+        if sgbridge.is_open():              # opened meanwhile: two engines must not send from the same data folder
+            raise sgbridge.SGError('sg_open')
+        st = g.job('/api/upload', {}, on_state=_sg_follow(st.get('fileCount')))
+        if (st.get('job') or {}).get('stage') != 'uploaded':
+            raise sgbridge.SGError('upload_incomplete')
+    return lambda: _with_sg(work)
 
 
 def power_reply_line(line):
@@ -7893,6 +8717,7 @@ def public_state():
         if s['console']:
             s['console']['sameSubnet'] = same_subnet(s['console']['host'])
             s['console']['tzGuess'] = tz_guess_view(s['console'].get('hostId'))     # 2026-12-12: the PS5's time zone, from the cache
+        s['sg'] = bridge_view()                                    # 2026-12-14: the Save Garage bridge, the Free key (None: not Windows)
         s['ipv6'] = v6                                             # 0.9.1: IPv6 on this PC, for the PS5s that need it
         s['job'] = json.loads(json.dumps(JOB)); s['job']['log'] = s['job']['log'][-40:]
         s['titles'] = GTA_TITLES
@@ -8165,6 +8990,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, STATE['network'])
             if path == '/api/cancel':
                 IPV6['stop'] = True             # 0.9.2: an upload that waits for the user's answer to Windows
+                BRIDGE['stop'] = True           # 2026-12-14: a job Save Garage does: cancelled there too
                 kill_proc()
                 return self._send(200, {'ok': True})
             if path == '/api/quit':
@@ -8176,6 +9002,15 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, {'ok': True})
                 threading.Thread(target=lambda: (time.sleep(0.3), kill_proc(), os._exit(0)), daemon=True).start()
                 return
+            if path == '/api/sg_bridge':          # 2026-12-14 Trial: the Save Garage bridge on or off (2026-12-17: the Free key switch)
+                sg_switch(isinstance(body, dict) and body.get('on') is True)
+                return self._send(200, public_state())
+            if path == '/api/sg_signin_open':     # 2026-12-17: GarlicSaves' page for the free key's sign-in code, again
+                sg_open_signin()
+                return self._send(200, {'ok': True})
+            if path == '/api/sg_github':          # 2026-12-17: the credit "Save Garage by NotHGM" opens its GitHub page (fixed address)
+                _open_unelevated(SG_GITHUB)
+                return self._send(200, {'ok': True})
             if path == '/api/news_seen':          # a "What's new" notice was closed or followed: never shown again
                 news_mark(str(body.get('id') or '') if isinstance(body, dict) else '')
                 return self._send(200, public_state())
@@ -8227,10 +9062,14 @@ class H(BaseHTTPRequestHandler):
                     lib['library']['mode'] = 'new' if body.get('libMode') == 'new' else 'overwrite'   # owner's ask: Save overwrites by default
                 changes, oe, pk = body['changes'], body.get('outfitEditor') or None, body.get('pocket') or None
                 cp, tr = body.get('completion') or None, body.get('trophies') or None      # job_patch refuses all five here
-                tt, bb = body.get('tattoos') or None, body.get('barber') or None
+                tt, bb, nw = body.get('tattoos') or None, body.get('barber') or None, body.get('npcWear') or None
                 lp = body.get('parts') or None       # 1.2.7 Trial: refused here (job_patch)
                 if body.get('takeout') or body.get('radio') or body.get('player'):     # 1.2.7: these three as well (Player & World too): refused, never dropped
                     raise Fail('bad_request')
+                if nw:                               # 2026-12-16 Trial: clothes of characters as well (job_patch refuses them too)
+                    raise Fail('bad_request')
+                if body.get('maskWheel'):        # 2026-12-16 mask wheel (Trial): job_patch refuses it for the library save
+                    return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel']))})
                 return self._send(200, {'job': start_job('patch', lambda: job_patch(LIBEDIT_FILE, changes, oe, pk, cp, tr, tt, bb, lp))})
             if not STATE['console']:
                 raise Fail('no_console')
@@ -8287,6 +9126,8 @@ class H(BaseHTTPRequestHandler):
                 except (money.SaveError, OSError, ValueError, KeyError, IndexError) as e:
                     raise Fail('save_' + str(e)[:40])
                 return self._send(200, {'inv': nth, 'result': r})
+            if path == '/api/npc_pieces':        # 2026-12-16 (Trial page): other characters' clothes by who wears them (npcindex)
+                return self._send(200, npc_pieces(body))
             if path == '/api/catalog':           # 0.4.0 lists for one save: vehicles, weapons (per character), saved outfits
                 return self._send(200, catalog_answer(body))
             if path == '/api/swap_sources':      # Save Swap: decrypted saves of any user on this PC, newest first
@@ -8350,6 +9191,8 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/forget_account':    # take a user off the list now (deleted on the PS5)
                 forget_account(body.get('owner'))
                 return self._send(200, public_state())
+            if path == '/api/account' and bridge_on():
+                raise Fail('sg_not_here')
             if path == '/api/account':
                 need_key()                       # 0.3.2: a switch downloads that account, or unlocks its saves (409 no_key)
                 acc = next((a for a in STATE['accounts'] if a['entryId'] == body.get('entryId') and not a.get('noSave')), None)
@@ -8373,7 +9216,12 @@ class H(BaseHTTPRequestHandler):
                 tt = body.get('tattoos') or None     # 2026-12-13 Trial: tattoos by name (Save Garage's tattoos.py)
                 bb = body.get('barber') or None      # 2026-12-14 Trial: hair by name (Save Garage's barber.py)
                 lp = body.get('parts') or None       # 1.2.7 Trial: parts of other characters (engine/look_parts.py)
+                nw = body.get('npcWear') or None     # 2026-12-16 Trial: clothes of characters (engine/npcwear.py)
                 more = {k: body[k] for k in ('takeout', 'radio', 'player') if body.get(k)}    # 1.2.7 Trial: clothes taken out, the radio, Player & World
+                if nw:
+                    more['npcwear'] = nw             # 2026-12-16: they go with the others, never dropped
+                if body.get('maskWheel'):            # 2026-12-16 Trial: mascot heads and masks on the item wheel (engine/maskwheel.py)
+                    return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, maskwheel=body['maskWheel'], **more))})
                 if more:
                     return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp, **more))})
                 return self._send(200, {'job': start_job('patch', lambda: job_patch(slot, changes, oe, pk, cp, tr, tt, bb, lp))})
@@ -8402,6 +9250,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, barber_read(body.get('slot')))
             if path == '/api/look_parts':        # 1.2.7 Trial: parts of other characters, what is offered and worn (read only)
                 return self._send(200, look_parts_read(body.get('slot')))
+            if path == '/api/npcwear':           # 2026-12-16 Trial: clothes of characters, what can be put on and what is on (read only)
+                return self._send(200, npcwear_read(body.get('slot')))
+            if path == '/api/maskwheel':         # 2026-12-16 Trial: each character's face-cover list on the item wheel, read only
+                return self._send(200, maskwheel_read(body.get('slot')))
             if path == '/api/outfit_editor':     # 0.7.6 Trial: Save Garage's Outfit editor reads the outfit slots (read only)
                 return self._send(200, outfit_editor_read(body.get('slot')))
             if path == '/api/outfit_editor_check':   # 0.7.6 Trial: checks an outfit edit, nothing written
@@ -8444,9 +9296,20 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {'job': start_job('restore', job_restore)})
             if path == '/api/upload_only':     # 2026-12-07 Trial, owner copy: send only the changed saves
                 return self._send(200, set_upload_only(body.get('on')))
+            if path == '/api/sg_ready':          # 2026-12-14 Trial: Save Garage locks the edited saves, before anything is deleted
+                if not STATE['readyToUpload'] or not bridge_note(STATE['session']):
+                    raise Fail('nothing_to_upload')
+                return self._send(200, {'job': start_job('sg_ready', job_sg_ready)})
+            if path == '/api/sg_own':            # go on without Save Garage
+                return self._send(200, {'job': start_job('sg_own', job_sg_own)})
+            if path == '/api/sg_slot':           # unlock one more save of a Save Garage download
+                name = str(body.get('file') or '')
+                return self._send(200, {'job': start_job('sg_slot', lambda: job_sg_slot(name))})
             if path == '/api/upload':
                 if not STATE['readyToUpload']:
                     raise Fail('nothing_to_upload')
+                if bridge_note(STATE['session']) and not bridge_ready():
+                    raise Fail('sg_not_ready')
                 return self._send(200, {'job': start_job('upload', job_upload)})
             self._send(404, {'error': 'not_found'})
         except Fail as e:
@@ -8473,7 +9336,8 @@ import ipaddress, secrets
 PHONE_PORTS = range(47200, 47300)
 PHONE_COOKIE = 'gse_phone'
 PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/garlic_login_cancel', '/api/open_credit',
-                 '/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info', '/api/ipv6_on'}     # ipv6_on: Windows asks on the PC
+                 '/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info', '/api/ipv6_on',     # ipv6_on: Windows asks on the PC
+                 '/api/sg_bridge', '/api/sg_signin_open', '/api/sg_github'}   # 2026-12-17: the free key installs and signs in on the PC
 PHONE_UPLOAD_MAX = 256 << 20
 PHONE_INBOX = DATA / 'phone_inbox'
 PHONE = {'srv': None, 'key': None, 'ip': None, 'port': None, 'since': 0, 'seen': 0, 'phones': 0}
@@ -8501,6 +9365,14 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.0.0': [   # 2026-12-17: the new menu, the Free key (by NotHGM, his Save Garage), Characters, the outfit Trials, the body sliders proven on a PS5
+        ('New', 'New menu: 6 main tabs (Player, Looks, Wardrobe, Garage, Weapons, Progress), each with its own small tabs. The left menu has 3 groups.'),
+        ('New', 'Free key · by NotHGM (Trial): one switch in the GarlicSaves card, and it unlocks and uploads for you. Once: a free GarlicSaves sign-in.'),
+        ('New', 'Characters (Trial): play as the alien, demons, ghosts and more, plus fixed beards and hair colours. Credit: NotHGM, Loomirr.'),
+        ('New', 'Clothes of characters (Trial, not tested on a PS5 yet): Dook\'s cross patch jeans and more for Jason. Credit: Loomirr (VIce Studio), NotHGM.'),
+        ('New', 'Mask wheel and code search (Trial, not tested on a PS5 yet): masks on the item wheel; type a code to see who wears it. Credit: NotHGM.'),
+        ('Improved', 'Body sliders are no longer a Trial: they were tested in the game on a PS5. Hair, beards and tattoos stay Trial. Credit: NotHGM.'),
+    ],
     '1.2.8': [   # 2026-12-17, the owner: "Just push it as update its fine" (the Outfit Studio of branch outfit-studio-2)
         ('New', 'Fitting room (Trial): the Outfit Studio tells you what each click did and how to fix a problem, with Undo and Redo. Credit: NotHGM.'),
         ('New', 'Outfit Studio (Trial): jackets, masks and gloves, colour and theme filters, favourites and a smarter search.'),

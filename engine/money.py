@@ -2425,7 +2425,8 @@ def npc_look_items(b):
     """2026-12-11 Trial: the Characters category (engine/characters.py), one row for Lucia (inv 0) and one for Jason (1):
     'now' is the look the save has ('own' | a look's id | 'mixed' | None), 'clothes' whether that look's clothes are on,
     'problem' what stops a look here (None | 'layout'), 'again' whether the look that is on can be put on once more to repair
-    it (2026-12-14: an older version wrote it); 'game' and 'own' (which game the save is of, a mark of the own look
+    it (2026-12-14: an older version wrote it), 'fell' the look that the game took off when it loaded the save, or None (2026-12-16);
+    'game' and 'own' (which game the save is of, a mark of the own look
     that is on) are for the app alone: it finds the kept copy with them (app._characters_view). The row says 0 and a change
     sends 1, with 'look' (a look's id, or 'own' for the own look back), 'clothes' (True | False) and 'now' as the row had it.
     1.2.6 Body sliders (Trial, characters.py BODY SLIDERS): 'shape', 'shapeSame', 'wornShape', 'lookShape' of the save; a change
@@ -2439,7 +2440,7 @@ def npc_look_items(b):
         import characters
         return [{'src': 'characters', 'inv': r['inv'], 'idx': 0, 'kind': 'characters', 'name': 'Look of %s' % characters.NAME[r['inv']],
                  'value': 0, 'max': 1, 'now': r['now'], 'clothes': r['clothes'], 'problem': r['problem'], 'game': r['game'],
-                 'own': r['own'], 'again': r['again'], 'shape': r.get('shape', {}), 'shapeSame': r.get('shapeSame', True),
+                 'own': r['own'], 'again': r['again'], 'fell': r.get('fell'), 'shape': r.get('shape', {}), 'shapeSame': r.get('shapeSame', True),
                  'wornShape': r.get('wornShape', {}), 'lookShape': r.get('lookShape'), 'build': r.get('build')} for r in characters.read(b)]
     except Exception:                            # a missing module: no rows, the scan goes on
         return []

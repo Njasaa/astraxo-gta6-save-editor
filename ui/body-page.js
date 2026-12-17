@@ -255,7 +255,8 @@
     const n = ui.who, T = table(host);
     if (n === 1 && ui.tab === 'brows') ui.tab = 'hair';
     if (n === 0 && ui.tab === 'beard') ui.tab = 'body';
-    const head = `<div class="bd-head"><div><h2>${x(host, 'bdName')} <em class="trial-chip">${host.esc(host.trial())}</em></h2><p class="muted small">${x(host, 'bdIntro')}</p></div></div>`;
+    // 2.0.0: the Body tab (the sliders) is no Trial any more (the owner tried them on his PS5); hair, beard, tattoos and saved bodies are
+    const head = `<div class="bd-head"><div><h2>${x(host, 'bdName')}${trialTab() ? ` <em class="trial-chip">${host.esc(host.trial())}</em>` : ''}</h2><p class="muted small">${x(host, 'bdIntro')}</p></div></div>`;
     const who = `<div class="segmented bd-who" role="group" aria-label="${x(host, 'bdWho')}">${[0, 1].map(w => `<button type="button" class="seg ${w === n ? 'on' : ''}" id="bd-who-${w}" data-action="bdWho" data-who="${w}" aria-pressed="${w === n}">${host.face(w)}${host.esc(host.who[w])}</button>`).join('')}</div>`;
     const tabs = ['body', 'hair', ...(n === 1 ? ['beard'] : []), ...(TAT() ? ['tattoos'] : []), 'saved'];
     const tabBar = `<div class="bd-tabs" role="tablist" aria-label="${x(host, 'bdTabs')}">${tabs.map(k => `<button type="button" role="tab" class="bd-tab${ui.tab === k ? ' on' : ''}" id="bd-tab-${k}" data-action="bdTab" data-tab="${k}" aria-selected="${ui.tab === k}" aria-controls="bd-panel">${x(host, 'bdTab_' + k)}${k === 'body' && B.changes(n).length ? `<small>${B.changes(n).length}</small>` : k === 'tattoos' ? (TAT().count(host, n) ? `<small>${TAT().count(host, n)}</small>` : '') : k !== 'body' && k !== 'saved' && hairCount(host, n, k) ? `<small>${hairCount(host, n, k)}</small>` : ''}</button>`).join('')}</div>`;
@@ -433,6 +434,7 @@
   }
 
   // ---- under every tab: Undo, Redo, Surprise me, Reset body; Before -> after; the notes that matter
+  const trialTab = () => ui.tab !== 'body';     // 2.0.0: the tabs that are still Trial
   function footer(host, n) {
     const B = api(host), dis = off(host, n), ch = B.changes(n), T = table(host), d = host.barber()?.data, c = charOf(d, n), pick = host.hair(n) || new Map();
     const btn = (action, key, ok, more = '') => `<button type="button" class="ch-more bd-act" id="bd-${key}" data-action="${action}" ${ok ? '' : 'disabled'} ${more}>${x(host, 'bdA_' + key)}</button>`;
@@ -441,13 +443,13 @@
       return `<li><span>${host.esc(host.t('bbK' + kind) || kind)}</span><span class="mono">${host.esc(was || '?')} → ${host.esc(name)}</span></li>`; });
     const rows = ch.map(y => { const s = T.find(z => z.id === y.id); return s ? `<li><span>${host.esc(s.label)}</span><span class="mono">${host.esc(y.from ? B.text(s.id, y.from) : say(host, 'bdAsGame'))} → ${host.esc(y.to ? B.text(s.id, y.to) : say(host, 'bdAsGame'))}</span></li>` : ''; }).concat(hairRows).filter(Boolean);
     const list = rows.length ? `<ul class="bd-ba">${rows.slice(0, 8).join('')}${rows.length > 8 ? `<li class="muted">${x(host, 'bdMoreN', {n: rows.length - 8})}</li>` : ''}</ul>` : `<p class="muted small">${x(host, 'bdNoChange')}</p>`;
-    const notes = [say(host, 'bdN_backup'), say(host, 'bdN_load'), say(host, 'bdN_model')];
+    const notes = [...(trialTab() ? [say(host, 'bdN_backup')] : []), say(host, 'bdN_load'), say(host, 'bdN_model')];
     const look = B.look(n), lookNow = B.lookNow(n);
     if (look) notes.push(say(host, 'bdN_lookPick', {who: host.who[n], name: look})); else if (lookNow) notes.push(say(host, 'bdN_lookOn', {who: host.who[n], name: lookNow}));
     for (const t of B.notes(n)) if (!(why(host, n) === 'own' && t === B.notes(n)[0])) notes.push(t);
     const noteList = `<ul class="bd-notes">${notes.map(t => `<li>${host.esc(t)}</li>`).join('')}</ul>`;
     return `<div class="bd-foot">${acts}<section class="bd-sec bd-ba-box" id="bd-ba" aria-labelledby="bd-ba-h" aria-live="polite"><h3 id="bd-ba-h">${x(host, 'bdBA')} <small class="muted">${host.esc(host.who[n])}</small></h3>${list}</section>`
-      + (ui.adv ? noteList : `<details class="bd-gtk" id="bd-gtk"${ui.gtk ? ' open' : ''}><summary>${x(host, 'bdGtk')} <small>${notes.length}</small></summary>${noteList}</details>`) + `<p class="bd-credits small">${x(host, 'bdCredit')} · ${x(host, 'bdFigCredit')} · <span class="trial">${host.esc(host.trialTag())}</span></p></div>`;
+      + (ui.adv ? noteList : `<details class="bd-gtk" id="bd-gtk"${ui.gtk ? ' open' : ''}><summary>${x(host, 'bdGtk')} <small>${notes.length}</small></summary>${noteList}</details>`) + `<p class="bd-credits small">${x(host, 'bdCredit')} · ${x(host, 'bdFigCredit')}${trialTab() ? ` · <span class="trial">${host.esc(host.trialTag())}</span>` : ''}</p></div>`;
   }
 
   // ---- changing: one step, remembered for Undo
