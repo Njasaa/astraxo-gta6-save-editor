@@ -57,6 +57,7 @@
     nothingHere:'Nothing here for {who}.', noneQ:'Nothing found for “{q}”.', noneFav:'Tap the star on any part to keep it here.', loading:'Loading…', failed:'This list could not be read.', retry:'Try again',
     noHair:'The hair of this save can’t be changed here.',
     show3d:'Show {who} in 3D', ask3d:'The 3D figure downloads its models from savegarage.dev.', failed3d:'The 3D figure could not be shown here.', figHelp:'{who}: drag to turn, wheel to zoom.',
+    tatBare:'Clothes are off the figure while you pick tattoos. They stay in your look.', tatUnder:'Tattoos under clothes can’t be seen.',
     no3d:'Not on the figure: {list}', faceNo3d:'{name}: not on the figure yet', saved:'Saved in My looks (on this PC only).', mineNone:'No saved looks yet. Press Save this look.',
     use:'Use', del:'Delete', close:'Close', ideasHead:'Wild ideas', ideasNote:'A monster or an alien with clothes of a theme. Press one, then change what you like.',
     lookNoBad:'No ready-made look {n} for {who}. Try another number.', lookNoOk:'Look {n}: {name}.',
@@ -445,9 +446,11 @@
   const on3d = h => { if (!has3d()) return false; const c = window.Stage3D.choice?.(); return c === true || (c == null && h.owner?.() === true); };
   const use3d = h => !S.failed3d && on3d(h);
   // what the figure wears: the draft's clothes; its hair, beard, brows and lashes (barber ones with a model), else the save's own
-  function pieces(h, n) {
+  // bare: without the clothes, as at the game's tattoo parlour (the stage draws its plain vest and shorts); the draft keeps them
+  const atParlour = () => S.slot.startsWith('tt:') && !S.q && S.filt !== 'fav';
+  function pieces(h, n, bare = false) {
     const X = C(h, n), b = barber(h), look = S.look[n], out = [];
-    for (const [id, state] of look.wear) { const x = X?.map.get(id); out.push({item:x?.v.item3d || id, code:x?.v.code || null, slot:x?.t.slot || null, place:x?.t.place || 'extras', name:x?.t.name || id, pic:x?.v.pic || null, state}); }
+    for (const [id, state] of bare ? [] : look.wear) { const x = X?.map.get(id); out.push({item:x?.v.item3d || id, code:x?.v.code || null, slot:x?.t.slot || null, place:x?.t.place || 'extras', name:x?.t.name || id, pic:x?.v.pic || null, state}); }
     if (!look.face) for (const [slot, kind] of HAIR_PARTS) {
       const cur = look.hair[slot]; if (cur?.src === 'lp') continue;
       const id = cur?.id || bbNow(b, n, kind), o = id && bbOffer(b, n, kind).find(x=>x.id === id), m = o?.model || null;
@@ -461,7 +464,9 @@
       + `<button type="button" class="lkb-cam${S.spin ? ' on' : ''}" id="lkb-cam-spin" data-action="lkbSpin" aria-pressed="${S.spin}"${on ? '' : ' disabled'}>${e(w('cam_spin'))}</button>`;
     const chip = l ? `<div class="lkb-facechip">${facePic(h, n, l)}<span><strong>${e(l.name)}</strong>${on && npcMap(n) && !npcHas(n, l.id) ? `<small>${e(w('faceNo3d', {name:l.name}))}</small>` : ''}</span></div>` : '';
     const gone = [...S.miss3d, ...S.missInk.map(id=>window.BodyTattoos?.name(h, n, id) || id)];
-    const miss = on && gone.length ? `<p class="lkb-miss" id="lkb-miss" role="status">${e(w('no3d', {list:gone.slice(0, 5).join(', ') + (gone.length > 5 ? ` +${gone.length - 5}` : '')}))}</p>` : '';
+    const under = !look.wear.length ? '' : atParlour() ? w('tatBare') : figInk(h, n).length ? w('tatUnder') : '';
+    const lines = [under, gone.length ? w('no3d', {list:gone.slice(0, 5).join(', ') + (gone.length > 5 ? ` +${gone.length - 5}` : '')}) : ''].filter(Boolean);
+    const miss = on && lines.length ? `<p class="lkb-miss" id="lkb-miss" role="status">${lines.map(e).join('<br>')}</p>` : '';
     if (on) return `<div class="lkb-stage d3"><div class="lkb-stage-host" id="lkb-stage-host" data-who="${WHO_KEY[n]}" title="${e(w('figHelp', {who:w(WHO_KEY[n])}))}"></div>${chip}${miss}<div class="lkb-views" role="group" aria-label="${e(w('cam_full'))}">${cams}</div></div>`;
     const W3 = window.Stage3D?.words?.() || {};
     const card = `<div class="lkb-3d-card"><span class="lkb-3d-face">${h.face(n)}</span><strong>${e(w(WHO_KEY[n]))}</strong>${has3d() ? `<small>${e(S.failed3d ? W3.failed || w('failed3d') : W3.askNote ? fill(W3.askNote, {who:w(WHO_KEY[n])}) : w('ask3d'))}</small><button type="button" class="btn primary" id="lkb-3d-go" data-action="lkb3d">${e(S.failed3d ? w('retry') : w('show3d', {who:w(WHO_KEY[n])}))}</button>` : ''}</div>`;
@@ -491,7 +496,7 @@
         S.el3d = document.createElement('div'); S.el3d.className = 'lkb-3d'; S.st.mount(S.el3d);
       }
       if (S.el3d && S.el3d.parentNode !== host) host.appendChild(S.el3d);
-      const n = S.n, list = pieces(h, n), face = S.look[n].face, npc = face && npcHas(n, face) ? face : '';
+      const n = S.n, list = pieces(h, n, atParlour()), face = S.look[n].face, npc = face && npcHas(n, face) ? face : '';
       const key = WHO_KEY[n] + '|' + npc + '|' + list.map(p=>p.item + ':' + p.state).join(',');
       if (key !== S.key3d) { S.key3d = key; S.names = new Map(list.map(p=>[p.item, p.name])); S.miss3d = []; void S.st.setLook(WHO_KEY[n], list.map(({place, name, pic, ...p})=>p), {npc}); }
       const ink = figInk(h, n), inkKey = WHO_KEY[n] + '|' + ink.map(x=>x.id).join();

@@ -9189,14 +9189,20 @@ async function lookBuilderChecks() {
     check(k.sandbox.LookBuilder._state.look[0].face && ink().add.length === 1 && !el(k, 'lkb-s-tt-back').attrs.class.includes('locked'), 'Look builder: a face leaves the tattoos on: they go on the look she wears after this, as in the Tattoo editor');
     k.click('#lkb-who-1'); await settle(); k.click('#lkb-s-tt-back'); await settle(); check(el(k, 'lkb-c-tt-cc7416b3') && !el(k, 'lkb-c-tt-57581772'), 'Look builder: Jason has his own tattoos');
     // on the figure (a stand-in for the 3D stage): what they wear after this, again only when it changes; no room for one: said
-    const on = {}, inks = [], st = {on(e, fn) { on[e] = fn; return this; }, mount() {}, setLook:async()=>({}), setInk:(who, list)=>{ inks.push([who, ...list.map(x=>x.id + ':' + x.zone)].join(' ')); }, view() {}, dispose() {}};
+    const on = {}, inks = [], worn = [], st = {on(e, fn) { on[e] = fn; return this; }, mount() {}, setLook:async(who, list)=>{ worn.push(list.length); return {}; }, setInk:(who, list)=>{ inks.push([who, ...list.map(x=>x.id + ':' + x.zone)].join(' ')); }, view() {}, dispose() {}};
     k.sandbox.Stage3D = {create:o=>{ st.o = o; return st; }, choice:()=>true, setEnabled() {}, words:()=>({})};
     k.click('#lkb-who-0'); await settle(); k.click('#lkb-s-tt-rarm'); await settle();
     check(inks.length === 1 && inks[0] === 'lucia 573121bc:rarm 35e91cde:rleg 95ba96a9:torso 57581772:back' && typeof st.o.ink?.load === 'function' && st.o.ink.url('57581772') === 'pic/t/57581772.webp?v=t1', 'Look builder: the figure gets the tattoos worn after this, with their body part, once', inks.join('|'));
     k.click('#lkb-c-tt-573121bc'); await settle();
     check(inks.length === 2 && !inks[1].includes('573121bc'), 'Look builder: a tattoo taken off leaves the figure', inks.join('|'));
     on.ink({who:'lucia', drawn:[], more:['57581772']}); await settle();
-    check(deep(el(k, 'lkb-miss')).includes('Amphiptere'), 'Look builder: a tattoo the figure has no room for is named under it'); }
+    check(deep(el(k, 'lkb-miss')).includes('Amphiptere'), 'Look builder: a tattoo the figure has no room for is named under it');
+    // clothes come off the figure, not out of the look, while a tattoo shelf is open (as at the parlour in the game)
+    k.click('#lkb-fromnow'); await settle();
+    const on3 = () => Number((deep(el(k, 'lkb-app')).match(/(\d+) pieces? on/) || [])[1] || 0), had = on3(), bare = worn.at(-1), say = () => deep(el(k, 'lkb-miss'));
+    check(had > 0 && say().includes('They stay in your look'), 'Look builder: at the tattoos the figure is without clothes, and says the look keeps them', [had, worn, say()].join('|'));
+    k.click('#lkb-s-hair'); await settle();
+    check(worn.at(-1) === bare + had && on3() === had && say().includes('Tattoos under clothes'), 'Look builder: away from the tattoos the clothes are back on, with a line that they hide tattoos', [had, on3(), worn, say()].join('|')); }
   console.log('PASS: Look builder (Trial): four panels, the bar, slots, costume pieces only on request, cards, hair colour, styles and colours, search, favourites, lock, Clear, Undo / Redo, Surprise me, My looks, Wild ideas, Look #, Put in my save (hair, outfit place, face), Jason, the parlours’ tattoos (put on, taken off, on the figure)');
 }
 // 2026-12-16 Body Editor (Trial, 1.2.7; ui/body-page.js): a category of its own after Characters, with a live 3D figure (ui/body3d/stage.js,
