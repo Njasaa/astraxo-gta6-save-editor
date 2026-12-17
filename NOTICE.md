@@ -188,6 +188,17 @@ The PS5 Data Transfer code in `vendor/poc` comes from GarlicTransfer v0.3.7 by e
 (https://github.com/earthonion/GarlicTransfer), GPL-3.0. `vendor/README.md` lists every change made to it. The save is
 decrypted and encrypted again by the GarlicSaves service (https://garlicsaves.com); none of its code is in the editor.
 
+## Velocity (2.1.1, Trial)
+
+Velocity (https://vty.dev) by InertiaUX is a free save service with no account, an option beside GarlicSaves: a switch in
+the GarlicSaves card ("Use Velocity"). While it is on, Velocity's API makes the PS5 transfer keys for pairing, downloads and
+uploads. Velocity unlocks and locks the saves too where it takes save files from apps; on 2026-12-17 it did not, so
+GarlicSaves still does that. The client (`engine/velocity.py`) is our own code, written from the calls of Velocity's
+open-source Desktop app (https://github.com/InertiaUX/velocity-desktop, MIT); none of Velocity's code is in the editor.
+Velocity is not GarlicSaves, not Sony, and not part of Astra XO; it does not make, check or support this editor.
+What goes to Velocity: for a transfer key, the two values of the PS5's handshake with the PS5's local address and host
+id; for a save Velocity unlocks or locks, that save's file. Nothing else of this PC.
+
 ## Neon Tide 0.5.18
 
 Neon Tide (https://github.com/NeonTideVI/neon-tide) is a GTA VI save editor by the Neon Tide contributors, under the

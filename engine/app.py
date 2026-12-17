@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import money, garlic, build_kind
 import same_user                       # 2026-12-12: without Astra XO's token, only this user's own programs (H._local_only)
 import sgbridge                        # 2026-12-14 Trial: the user's own Save Garage does the transfer (2026-12-17: every build, Windows)
+import velocity                       # 2.1.1 Trial: Velocity (vty.dev), a free save service with no account, in GarlicSaves' place
 import sginstall                       # 2026-12-17 Trial: the Free key switch gets the official Save Garage from NotHGM's GitHub releases
 import completion as completion_tab    # 2026-12-10 Trial: the Completion tab (Save Garage, by NotHGM, engine/sgx)
 # 2026-12-06 (the owner: "remove all login"): the free edition's source (the GitHub repo, the GTA app's editor) leaves
@@ -88,7 +89,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.1.0'
+VERSION = '2.1.1'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -190,6 +191,29 @@ try:
 except Exception:
     pass
 G = garlic.Garlic(CFG.get('serverUrl'), CFG.get('workerKey'), CFG.get('proxy'))
+# 2.1.1 Velocity (Trial; the owner, 2026-12-17: "put an option also for this velocity ... like a tick ... we can test it, me
+# and you"): a free save service with no account (engine/velocity.py). Its switch is DATA\velocity.json {"on": true}; while it
+# is on, Velocity makes the PS5 transfer keys (svc(), the relay's _KeySource), and no GarlicSaves key is needed for those
+# (need_key). Saves: Velocity unlocks and locks them where it takes save files from apps (unlock_files, lock_save); on
+# 2026-12-17 it did not (velocity.VelocityClosed), so GarlicSaves still does that, as before. The Free key (Save Garage) and
+# Velocity are never on together (velocity_set, sg_switch). Off: everything is as before. A save Velocity unlocked keeps what
+# Velocity needs to lock it again in its folder's .velocity (velocity.SIDE_DIR); every copy of a save folder leaves that out
+# (NO_SIDE), only lock_save reads it.
+V = velocity.Velocity(proxy=CFG.get('proxy'))
+VELOCITY_FILE = DATA / 'velocity.json'
+NO_SIDE = shutil.ignore_patterns(velocity.SIDE_DIR)
+
+
+def velocity_on():
+    try:
+        return json.loads(VELOCITY_FILE.read_text('utf-8')).get('on') is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def svc():
+    """The save service that works now: Velocity while its switch is on, else GarlicSaves."""
+    return V if velocity_on() else G
 
 # Mac and Linux: every user of the computer can read the command line of a running program (ps), and curl's held the
 # GarlicSaves key and a job's token. There curl reads these headers from its input instead ('-H', '@-': curl 7.55 or
@@ -290,10 +314,19 @@ def note(msg):
     log(msg)
 
 
+class _KeySource:
+    """The relay's key source (2.1.1): each PS5 transfer key from the service that works at that moment (svc())."""
+    def need_key(self):
+        return svc().need_key()
+
+    def derive(self, client_hex, server_hex, timeout=None, abort=None):
+        return svc().derive(client_hex, server_hex, timeout=timeout, abort=abort)
+
+
 def relay():
     if RELAY['r'] is None:
         G.note = log                                    # GarlicSaves rate-limit waits show in the log
-        RELAY['r'] = garlic.OracleRelay(G, log)
+        RELAY['r'] = garlic.OracleRelay(_KeySource(), lambda m: log(m.replace('GarlicSaves', 'Velocity') if velocity_on() else m))
     return RELAY['r']
 
 
@@ -339,6 +372,8 @@ def unlock_line(text):
 
 
 G.unlock_log = unlock_line
+V.key_log, V.unlock_log = key_line, unlock_line
+V.address = lambda: ((STATE.get('console') or {}).get('host'), (STATE.get('console') or {}).get('hostId'))   # for a transfer key
 
 
 def vendor_env(extra=None):
@@ -434,8 +469,13 @@ NO_KEY_HEALTH = ('No GarlicSaves key on this PC yet. Pairing, downloads and uplo
                  'Paste it in the GarlicSaves card.')
 
 
-def need_key():
-    """Fail('no_key') when this PC has no GarlicSaves key (G.key: config.json workerKey, or the key just saved)."""
+def need_key(keys_only=False):
+    """Fail('no_key') when this PC has no GarlicSaves key (G.key: config.json workerKey, or the key just saved). 2.1.1: while
+    Velocity is on, not for a task that needs PS5 transfer keys only (keys_only: pairing, Refresh from PS5, Upload: Velocity
+    makes those), nor once Velocity unlocked a save in this run (V.saves_ok); a download needs the key otherwise, as GarlicSaves
+    unlocks its saves while Velocity takes no save files from apps."""
+    if velocity_on() and (keys_only or V.saves_ok):
+        return
     if not G.key:
         raise Fail('no_key', NO_KEY_DETAIL)
 
@@ -1358,7 +1398,7 @@ def port_words(line):
 def job_pair():
     if bridge_on():
         return job_pair_sg()
-    need_key()                                      # 0.3.2: pairing needs the PS5's session keys (GarlicSaves, the relay)
+    need_key(keys_only=True)                        # 0.3.2: pairing needs the PS5's session keys (GarlicSaves or Velocity, the relay)
     c = STATE['console']; prefix_path().parent.mkdir(parents=True, exist_ok=True)
     opts = {'ps5Ip': c['host'], 'hostId': c['hostId'], 'systemVersion': c['firmware'], 'oracleHost': '127.0.0.1', 'oraclePort': relay().port,
             'prefixPath': str(prefix_path()), 'duration': 300}
@@ -1456,8 +1496,36 @@ def fingerprint(f):
     return h.hexdigest()[:40]
 
 
+def unlock_files(files, out_dir, on_status, on_log):
+    """Unlock save images (2.1.1): with Velocity while its switch is on and it takes save files, else with GarlicSaves as
+    before. Whether Velocity takes save files is asked first with a 5-byte file (V.saves_open: no save leaves this PC while it
+    does not; on 2026-12-17 it took them only from its own operators); a refusal on the way (velocity.VelocityClosed) makes
+    GarlicSaves do it too. GarlicSaves' own failures (no key, busy) are raised as before."""
+    if velocity_on() and V.saves_open():          # asked with 5 bytes first: no save goes out while Velocity refuses them
+        try:
+            log('unlocking with Velocity (Trial)')
+            return V.decrypt_many(files, out_dir, on_status=on_status, on_log=on_log)
+        except velocity.VelocityClosed as e:
+            V.saves_closed = True
+            log('%s: GarlicSaves unlocks the saves, as before' % e)
+    return G.decrypt_many(files, out_dir, on_status=on_status, on_log=on_log)
+
+
+def lock_save(z, account, out, tree):
+    """Lock the prepared save (the zip z) for `account` into the save image `out` (2.1.1): with Velocity when Velocity
+    unlocked it (its .velocity folder is in the save's unlocked folder `tree`), also when its switch was turned off since
+    (GarlicSaves would lock a save without the geometry file its own unlock leaves: not tried), else with GarlicSaves as
+    before."""
+    side = Path(tree) / velocity.SIDE_DIR
+    if all((side / n).is_file() for n in velocity.NEEDED):
+        log('locking with Velocity (Trial)')
+        return V.encrypt(str(z), account, str(out), on_status=lambda m: log('encrypt: ' + m), sidecars=side)
+    return G.encrypt(str(z), account, str(out), on_status=lambda m: log('encrypt: ' + m))
+
+
 def _unlocked(name, fp):
-    return UNLOCKED / ('%s-%s' % (fp, name))
+    # 2.1.1: Velocity's unlocked copies apart from GarlicSaves' (only Velocity's carry what Velocity needs to lock them again)
+    return UNLOCKED / ('%s-%s%s' % (fp, name, '.v' if velocity_on() else ''))
 
 
 def from_cache(name, fp, top):
@@ -1564,8 +1632,7 @@ def unlock_slots(sess, todo):
                     live[key] = int(r.group(1)) - 1
                 progress()
         try:
-            return 'done', G.decrypt_many([str(f) for f in group], str(dec), on_status=lambda s: log('unlock %s: %s' % (label, s)),
-                                          on_log=on_log)
+            return 'done', unlock_files([str(f) for f in group], str(dec), lambda m: log('unlock %s: %s' % (label, m)), on_log)
         except garlic.GarlicRateLimited as e:
             return 'rate', str(e)
         except garlic.GarlicTooLarge as e:
@@ -1758,6 +1825,16 @@ GARLIC_DOWN_MSG = ('GarlicSaves (the service that makes the key for every PS5 tr
 
 
 def garlic_fail():
+    if velocity_on():               # 2.1.1: the check was Velocity's
+        return Fail('velocity_unreachable', VELOCITY_GONE)
+    return _garlic_fail()
+
+
+VELOCITY_GONE = ('Velocity (vty.dev) did not answer. Check this PC\'s internet, VPN or proxy, or turn Velocity off to use '
+                 'GarlicSaves. Nothing was sent to the PS5.')
+
+
+def _garlic_fail():
     """1.0.1 (2026-12-12, the owner: "add the GarlicSaves is down when server are down"): the error for a GarlicSaves check
     that said no. garlic_down when GarlicSaves' own server failed (garlic.py server_down: HTTP 5xx to both questions, so this
     PC reached it), else garlic_unreachable as before (no answer: this PC's internet, VPN or proxy)."""
@@ -1781,7 +1858,7 @@ def net_state(ok):
     because GarlicSaves' own server failed (garlic_fail); the page's bar then says GarlicSaves is down, not "check your
     network". No 'down' key otherwise, so every other answer is as before."""
     st = {'ok': ok, 'proxy': bool(G.proxy)}
-    if not ok and getattr(G, 'server_down', False) is True:
+    if not ok and getattr(svc(), 'server_down', False) is True:     # 2.1.1: Velocity's check never says "down" (V.server_down)
         st['down'] = True
     return st
 
@@ -1794,7 +1871,7 @@ def job_download(owner=None):
     c = STATE['console']
     if not STATE['paired']:
         raise Fail('not_paired')
-    if not G.reachable():
+    if not svc().reachable():
         raise garlic_fail()
     sess = console_dir() / 'sessions' / time.strftime('%Y%m%d-%H%M%S'); lib = sess / 'lib'; lib.mkdir(parents=True)
     opts = {'oracleHost': '127.0.0.1', 'oraclePort': relay().port, 'clientHost': c['host'], 'output': str(lib), 'interface': '',
@@ -2005,11 +2082,11 @@ def job_refresh_users():
     their PS5 save is already deleted for the upload."""
     if bridge_on():
         raise Fail('sg_not_here')
-    need_key()                                      # 0.3.2: before anything else (no_key)
+    need_key(keys_only=True)                        # 0.3.2: before anything else (no_key); 2.1.1: the user list needs transfer keys only
     c = STATE['console']
     if not STATE['paired']:
         raise Fail('not_paired')
-    if not G.reachable():
+    if not svc().reachable():
         raise garlic_fail()
     out = console_dir() / 'refresh' / time.strftime('%Y%m%d-%H%M%S'); out.mkdir(parents=True)
     known = known_users()
@@ -2180,7 +2257,7 @@ def export_saves(sess, acc, slots):
                 continue
             dst = root / ('%s (%s)' % (_file_name(s.get('subtitle'), s['file']), s['inner']))
             shutil.rmtree(dst, ignore_errors=True)
-            shutil.copytree(s['dir'], dst)
+            shutil.copytree(s['dir'], dst, ignore=NO_SIDE)     # 2.1.1: never Velocity's own files
         with LOCK:
             STATE['exportDir'] = str(root)
         log('decrypted copies saved in ' + str(root))
@@ -4283,7 +4360,7 @@ def _import_slot(slot, data, changes, label=None, list_param=None):
     mod = sess / 'mod' / '.new' / live.name               # the one this call builds (same folder name: the zip's paths)
     note = sess / 'mod' / (slot['file'] + '.json')        # 0.8.8: what the library holds for this slot (safe_backup asks)
     shutil.rmtree(mod.parent, ignore_errors=True)
-    shutil.copytree(slot['dir'], mod)
+    shutil.copytree(slot['dir'], mod, ignore=NO_SIDE)    # 2.1.1: Velocity's own files stay out of the save (lock_save reads them)
     # 0.6.0 Trial (the owner: "which one is the one I just updated?"): the save's own saved-at time becomes now, so the
     # edited save looks just saved; the page shows that time and where to open it in the game (Upload step)
     data, edited_at = money.stamp_saved(data, time.time())
@@ -4316,7 +4393,7 @@ def _import_slot(slot, data, changes, label=None, list_param=None):
         else:
             stage('encrypting')
             enc = sess / 'enc'; enc.mkdir(exist_ok=True)
-            out = G.encrypt(str(z), slot['account'], str(enc / slot['file']), on_status=lambda s: log('encrypt: ' + s))
+            out = lock_save(z, slot['account'], enc / slot['file'], slot['dir'])
             stage('importing')
             run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), slot['file'], out])
     except BaseException:
@@ -6041,7 +6118,7 @@ def job_swap_folder(text):
                     if s.get('locked'):
                         log('%s is in the locked form, skipped' % s['file'])
                         continue
-                    shutil.copytree(s['dir'], tmp / ('%d-%s' % (k, s['file'])))
+                    shutil.copytree(s['dir'], tmp / ('%d-%s' % (k, s['file'])), ignore=NO_SIDE)
                     made += 1
             for k, f in enumerate(plain):
                 name = plain_name(f.name)                   # 1.2.7: a renamed download keeps its slot's own name here
@@ -6641,7 +6718,7 @@ def settle_save(ticket, ok):
 def job_upload():
     send = sg_sender() if bridge_note(STATE['session']) else None   # 2026-12-14: this download goes back through Save Garage
     if send is None:
-        need_key()                                  # 0.3.2: before any save is held (hold_save) or any helper starts
+        need_key(keys_only=True)                    # 0.3.2: before any save is held (hold_save) or any helper starts (2.1.1: transfer keys only)
     c = STATE['console']; sess = Path(STATE['session']); lib = sess / 'lib'; up = sess / 'upload'; up.mkdir(exist_ok=True)
     stage('preparing')
     ipv6_for_upload(c)                          # 0.9.2: before a save is held, Windows may ask the user
@@ -6871,6 +6948,32 @@ def sg_setup_view():
     return v
 
 
+def velocity_set(on):
+    """POST /api/velocity {on} (2.1.1 Trial): the Velocity switch. Refused while a task runs ('busy'). On turns the Free key
+    (the Save Garage bridge) off first: the two are never on together. A download made while the other service was on keeps
+    its saves as that service unlocked them: with Velocity on, such a save is locked only after a new download (RELOCK)."""
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+    if on and BRIDGE_OK and (bridge_on() or SG_SETUP['step'] not in (None, 'error')):
+        sg_switch(False)
+    with LOCK:
+        if JOB['status'] == 'running':
+            raise Fail('busy')
+        DATA.mkdir(parents=True, exist_ok=True)
+        VELOCITY_FILE.write_text(json.dumps({'on': bool(on)}), 'utf-8')
+        STATE['network'] = None                 # the page asks again which service answers (check_network)
+    log('Velocity (Trial): %s' % ('on: Velocity makes the transfer keys and unlocks and locks the saves' if on else 'off: GarlicSaves as before'))
+    threading.Thread(target=_velocity_net, daemon=True).start()
+
+
+def _velocity_net():
+    ok = svc().reachable()
+    with LOCK:
+        if STATE['network'] is None:
+            STATE['network'] = net_state(ok)
+
+
 def sg_switch(on, again=False):
     """POST /api/sg_bridge {on}, the Free key switch. Off: at once (refused while a task runs: 'busy'). On: the setup starts in
     the background (nothing more to do when it runs already) and turns the bridge on at its end. again (2.0.2, sg_again): its
@@ -6889,6 +6992,12 @@ def sg_switch(on, again=False):
             bridge_set(False)
         log('free key: off')
         return
+    if velocity_on():                           # 2.1.1: never both: the free key on turns Velocity off
+        with LOCK:
+            if JOB['status'] == 'running':
+                raise Fail('busy')
+            VELOCITY_FILE.write_text(json.dumps({'on': False}), 'utf-8')
+        log('Velocity (Trial): off (the free key is on)')
     with LOCK:
         if SG_SETUP['step'] not in (None, 'error'):
             return
@@ -7395,7 +7504,7 @@ def job_sg_own():
             shutil.rmtree(work, ignore_errors=True)
             live = sess / 'mod' / Path(s['dir']).name
             mod = work / live.name
-            shutil.copytree(live if live.is_dir() else s['dir'], mod)
+            shutil.copytree(live if live.is_dir() else s['dir'], mod, ignore=NO_SIDE)
             (mod / s['inner']).write_bytes(files[s['file']])
             z = work / 'save.zip'
             with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
@@ -7403,7 +7512,7 @@ def job_sg_own():
                     zf.write(f, f.relative_to(work).as_posix())
             stage('encrypting')
             enc = sess / 'enc'; enc.mkdir(exist_ok=True)
-            out = G.encrypt(str(z), s['account'], str(enc / s['file']), on_status=lambda m: log('encrypt: ' + m))
+            out = lock_save(z, s['account'], enc / s['file'], s['dir'])
             stage('importing')
             run_tool(['poc.dt_local_saves', 'import', str(sess / 'lib'), str(STATE['entryId']), s['file'], out])
     finally:
@@ -7871,6 +7980,11 @@ def diagnose():
         res[cid] = {'id': cid, 'title': title, 'status': status, 'detail': detail, 'fix': fix}
 
     def internet():
+        if velocity_on():           # 2.1.1: the service that works now
+            ok = V.reachable()
+            put('internet', 'Internet and Velocity', 'ok' if ok else 'fail', 'api.vty.dev answers' if ok else 'api.vty.dev did not answer',
+                '' if ok else 'Check this PC’s internet, VPN or proxy, or turn Velocity off to use GarlicSaves, then run the check again.')
+            return
         ok = G.reachable()
         if not ok and getattr(G, 'server_down', False) is True:     # 1.0.1: GarlicSaves' own server fails (HTTP 5xx); this PC reached it
             put('internet', 'Internet and GarlicSaves', 'fail', 'GarlicSaves is down right now: its server answers with an error',
@@ -7929,6 +8043,8 @@ def diagnose():
         '' if has_key and KEY_BAD['job'] is None else 'Click “Log in to GarlicSaves” and approve the code in the browser, or paste your own worker key in the GarlicSaves card.')
     if not has_key:                                 # 0.3.2: no key yet: what it is for, and "Log in to GarlicSaves" first
         put('key', 'GarlicSaves key', 'fail', *NO_KEY_HEALTH)
+    if velocity_on():                               # 2.1.1: Velocity has no key: nothing to fix here
+        put('key', 'Save service', 'ok', 'Velocity (Trial) is on: no GarlicSaves key needed')
     if c:
         put('paired', 'Paired with this PS5', 'ok' if STATE['paired'] else 'fail', 'Pairing saved' if STATE['paired'] else 'Not paired yet',
             '' if STATE['paired'] else 'Click Start pairing, then on the PS5 choose GarlicTransfer Pairing. Needed once, and again after a PS5 system update.')
@@ -8802,6 +8918,7 @@ def public_state():
         s['job'] = json.loads(json.dumps(JOB)); s['job']['log'] = s['job']['log'][-40:]
         s['titles'] = GTA_TITLES
         s['garlic'] = {'hasKey': bool(CFG.get('workerKey')), 'login': dict(LOGIN)}
+        s['velocity'] = {'on': velocity_on()}                      # 2.1.1 Trial: the Velocity switch
         s['outfitNames'] = outfit_names()
         s['version'] = VERSION
         s['host'] = 'astraxo' if AXO_TOKEN else 'standalone'
@@ -9082,6 +9199,9 @@ class H(BaseHTTPRequestHandler):
                 self._send(200, {'ok': True})
                 threading.Thread(target=lambda: (time.sleep(0.3), kill_proc(), os._exit(0)), daemon=True).start()
                 return
+            if path == '/api/velocity':           # 2.1.1 Trial: the Velocity switch (velocity_set)
+                velocity_set(isinstance(body, dict) and body.get('on') is True)
+                return self._send(200, public_state())
             if path == '/api/sg_bridge':          # 2026-12-14 Trial: the Save Garage bridge on or off (2026-12-17: the Free key switch)
                 sg_switch(isinstance(body, dict) and body.get('on') is True)
                 return self._send(200, public_state())
@@ -9420,7 +9540,8 @@ PHONE_PORTS = range(47200, 47300)
 PHONE_COOKIE = 'gse_phone'
 PHONE_ONLY_PC = {'/api/quit', '/api/pick_folder', '/api/garlic_site', '/api/garlic_login', '/api/garlic_login_cancel', '/api/open_credit',
                  '/api/open_export', '/api/phone_start', '/api/phone_stop', '/api/phone_info', '/api/ipv6_on',     # ipv6_on: Windows asks on the PC
-                 '/api/sg_bridge', '/api/sg_signin_open', '/api/sg_github', '/api/sg_again'}   # 2026-12-17: the free key installs and signs in on the PC
+                 '/api/sg_bridge', '/api/sg_signin_open', '/api/sg_github', '/api/sg_again',
+                 '/api/velocity'}                                                              # 2.1.1: the Velocity switch is the PC's   # 2026-12-17: the free key installs and signs in on the PC
 PHONE_UPLOAD_MAX = 256 << 20
 PHONE_INBOX = DATA / 'phone_inbox'
 PHONE = {'srv': None, 'key': None, 'ip': None, 'port': None, 'since': 0, 'seen': 0, 'phones': 0}
@@ -9448,6 +9569,9 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.1.1': [   # 2026-12-17 (the owner: "push it"): Velocity, a free service with no account, makes the PS5 transfer keys (Trial)
+        ('New', 'Velocity (Trial): a new switch in the GarlicSaves card. It makes the PS5 transfer keys for pairing, downloads and uploads in seconds.'),
+    ],
     '2.1.0': [   # 2026-12-17: the Look builder, the design rework, the free key's Sign in again, the X button, small updates
         ('New', "Look builder (Trial): build Lucia's or Jason's look piece by piece on the 3D figure, faces too, then put it in your save."),
         ('New', 'New look: framed menu tabs with a light intro, big Lucia and Jason cards, Hair and Tattoos in the Body Editor, Create your outfit first.'),
@@ -10217,7 +10341,7 @@ def main():
     print('GTA6 Save Editor running: ' + url, flush=True)
 
     def check_network():    # the page blocks every button until this is known, so do it right away
-        ok = G.reachable()
+        ok = svc().reachable()
         with LOCK:
             if STATE['network'] is None:
                 STATE['network'] = net_state(ok)

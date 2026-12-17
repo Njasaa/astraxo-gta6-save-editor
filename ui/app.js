@@ -456,6 +456,9 @@
   // the error card for 'no_key'), and Download and Pair wait for it. A: log in through the browser (the card shows the code
   // to approve and turns green by itself when the poll sees hasKey); B: open the dashboard and paste a key already there.
   const needKey = () => state?.garlic?.hasKey === false && !window.SGKey?.keyFree(state);   // 2.0.0: not while the Free key (Save Garage by NotHGM) is on
+  // 2.1.1 Velocity (Trial): its switch makes the PS5 transfer keys, so pairing and Refresh from PS5 need no GarlicSaves key then;
+  // a download and Prepare still do (GarlicSaves unlocks and locks the saves while Velocity takes no save files from apps)
+  const keyFreeFor = a => state?.velocity?.on === true && ['pair','refresh_users'].includes(a);   // 2.0.0: not while the Free key (Save Garage by NotHGM) is on
   const KEY_WAITS = ['pair','download','refresh_users'];      // the steps that wait for the key (their buttons say why)
   function keyMode() {
     const g = state?.garlic, l = g?.login || {};
@@ -2043,17 +2046,27 @@
     if (!c) return `<div class="side-group"><div class="side-title">${esc(t('device'))}</div><div class="side-card"><span class="muted small">No PS5 selected yet</span></div></div>`;
     return `<div class="side-group"><div class="side-title">${esc(t('device'))}</div><div class="side-card"><div class="console-row">${icon('console')}<div><strong>${esc(c.name)}</strong><small class="mono">${esc(c.host)}</small></div></div><span class="chip ${state.paired ? 'ok' : ''}"><span class="dot"></span>${esc(state.paired ? t('paired') : t('unpaired'))}</span>${button('Change PS5','changeConsole','small-btn ghost',pending || running())}</div></div>`;
   }
+  // 2.1.1 Velocity (Trial; the owner, 2026-12-17: "put an option also for this velocity ... like a tick"): a free save service
+  // with no account (engine/velocity.py, vty.dev). Its switch sits in the GarlicSaves card; while it is on, Velocity works in
+  // GarlicSaves' place and no GarlicSaves key is needed (needKey). The PC's switch: not on the phone (PHONE_ONLY_PC).
+  function vtyCard() {
+    const v = state?.velocity;
+    if (!v || PHONE) return '';
+    const on = v.on === true, off = pending || offline || running();
+    return `<div class="sgk vty${on ? ' on' : ''}" id="vty"><div class="sgk-row"><button type="button" class="sgk-switch" id="vty-switch" data-action="velocityToggle" aria-pressed="${on}" ${off ? 'disabled' : ''}><span class="sgk-track" aria-hidden="true"><span class="sgk-knob"></span></span><span class="sgk-name">${esc(t('vtyTitle'))}</span></button><span class="sgk-trial">${esc(t('vtyTrial'))}</span></div><small class="muted">${esc(t(on ? 'vtyOn' : 'vtyOff'))}</small></div>`;
+  }
   function garlicCard() {
     // the key's state only: getting a key happens in the key card on the page (keyCard)
     const g = state?.garlic;
     if (!g) return '';
+    const vty = vtyCard();
     const chip = PHONE && g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : g.login?.status === 'pending' && !g.login.approved ? `<span class="chip warn"><span class="dot"></span>${esc(t('keyWaiting'))}</span>`
       : g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : `<span class="chip warn">${icon('key')}${esc(t('keyMissing'))}</span>`;
     const change = g.hasKey && !PHONE && !['wait','error'].includes(keyMode()) ? `${button(t('keyChange'),'garlicLogin','small-btn ghost',pending || offline || running(),'id="key-change"')}<small class="muted key-change-hint">${esc(t('keyChangeHint'))}</small>` : '';
     // 2.0.0 Free key (Trial): the switch of Save Garage by NotHGM (ui/sgkey.js) sits in this card; while it is on, no own key is needed
     const sgk = window.SGKey ? window.SGKey.card(sgHost()) : '';
-    if (window.SGKey?.keyFree(state)) return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${sgk}</div></div>`;
-    return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${chip}${change}${sgk}</div></div>`;
+    if (window.SGKey?.keyFree(state)) return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${sgk}${vty}</div></div>`;
+    return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${chip}${change}${sgk}${vty}</div></div>`;
   }
   // User account: who is being edited, and one button to switch (works on every step, also after Prepare).
   // 0.6.4, the owner: "why am I getting double account like that on same user". One PSN account can have saves of both
@@ -2210,7 +2223,7 @@
   }
   // Pair and Download wait for the GarlicSaves key: the button is off and the reason stands beside it (the key card is above).
   function pairView() {
-    const noKey = needKey();
+    const noKey = needKey() && !keyFreeFor('pair');
     return heading(t('pairTitle'),t('pairDesc'),0)+`<div class="card-body"><div class="empty-visual">${ps5Art('idle')}</div><div class="instruction"><strong>${esc(t('consoleSteps'))}</strong><span class="route">${crumbs(sgName(t('pairPath')))}</span></div><div class="note">${esc(sgName(t('pairNormal')))}</div><div class="actions">${button(t('pair'),'pair','primary',blocked() || noKey,noKey ? 'aria-describedby="key-first"' : '')}${noKey ? keyFirst() : ''}</div></div>`;
   }
   function downloadView() {
@@ -6388,7 +6401,7 @@
     const [action,label] = recovery(error);
     // no_key: the key card is the way out; its Log in to GarlicSaves button is this page's recovery
     if (error.code === 'no_key' && action === 'garlic_login' && ['need','error'].includes(keyMode())) return heading(t('errorTitle'),copy().errors.no_key,stepOf(state))+`<div class="card-body"><div class="status-orb error-title" aria-hidden="true">!</div>${keyCard(true)}${logs()}</div>`;
-    const keyWait = KEY_WAITS.includes(action) && needKey();
+    const keyWait = KEY_WAITS.includes(action) && needKey() && !keyFreeFor(action);
     // upload_changed (0.3.2): a file changed after Upload was pressed, so nothing went and no save was held. Two ways on: Restore
     // original (ghost: it puts the PS5's own saves back, then their upload is free) or Upload again (the changed file, 1 save).
     // An account with no save to use (Off, none left) cannot send the changed file: Restore original is its one button, and
@@ -6834,6 +6847,7 @@
   // Save Doctor: the scan has shown long enough (on the page's one-second tick, demo too)
   function docTick() { if (doc.data && !doc.revealed && !doc.loading && Date.now() - doc.at >= DOC_MIN) { doc.revealed = true; doc.shownAt = Date.now(); render(); } }
   function mockAction(action, body = {}) {
+    if (action === 'velocity') { state.velocity = {on:body.on === true}; render(); return; }   // 2.1.1 Trial: the Velocity switch
     if (action === 'forget_account') { state.accounts = (state.accounts || []).filter(a=>a.owner !== body.owner); render(); return; }
     const map = {discover:'connect',console:'pair',pair:'pair_waiting_console',download:'connecting',refresh_users:'connecting',patch:'patching',swap:'patching',swap_many:'patching',upload:'preparing',restore:'restore',account:'edit'};
     if (action === 'network') { localError = null; dismissedError = errorKey(); state.network = {ok:true,proxy:false}; render(); return; }
@@ -6857,9 +6871,9 @@
     if (running() && !['cancel','choose_account','ipv6_on','sg_bridge','sg_signin_open'].includes(action)) return;   // a free key setup can be stopped during a task
     if (action === 'cancel' && protectedTransfer()) return;
     if (['swap','swap_many'].includes(action) && upOld()) { upLead(); return; }   // 2026-12-12: after an Upload, a new download first (Save Doctor: doctorFix)
-    if (!['network','discover','console','cancel','forget_account','ipv6_on','sg_bridge','sg_signin_open'].includes(action) && state?.network?.ok !== true) return;
+    if (!['network','discover','console','cancel','forget_account','ipv6_on','sg_bridge','sg_signin_open','velocity'].includes(action) && state?.network?.ok !== true) return;
     if (action === 'upload' && (!deleted || subnetMismatch() || savesBlocked())) { localError = null; dismissedError = errorKey(); render(); return; }
-    if (KEY_WAITS.includes(action) && needKey()) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
+    if (KEY_WAITS.includes(action) && needKey() && !keyFreeFor(action)) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
     if (action === 'patch') {
       if (!canPatch()) return;
       body = {slot:selected,...(selected === LIB ? {libName:(root.querySelector('#lib-name')?.value || '').trim(),libMode:libSaveMode === 'new' ? 'new' : 'overwrite'} : {}),changes:getChanges().filter(i=>i.newValue !== i.value || keepsRow(i) || (i.kind === 'phonecars' && !!tuneRow())).map(i=>{ const {src,inv,idx,value,newValue} = i; return {src,inv,idx,value,newValue,...changePick(src, inv, value, newValue),...garageSwap(i),...(i.kind === 'bank' && keepsRow(i) ? {repair:true} : {})}; }).filter(c=>!c.byEditor),...(selected !== LIB && oeBody() ? {outfitEditor:oeBody()} : {}),...(selected !== LIB && pkBody() ? {pocket:pkBody()} : {}),...(selected !== LIB && ttBody() ? {tattoos:ttBody()} : {}),...(selected !== LIB && bbBody() ? {barber:bbBody()} : {}),...(selected !== LIB && mwCount() ? {maskWheel:MW.body()} : {}),...(selected !== LIB && window.LookParts?.body() ? {parts:window.LookParts.body()} : {}),...(cxCount() ? {completion:CX.body()} : {}),...(selected !== LIB && trBody() ? {trophies:trBody()} : {}),...(pwCount() ? {player:PW.body()} : {}),...(tkCount() ? {takeout:TK.body()} : {}),...(rdCount() ? {radio:RD.body()} : {}),...(selected !== LIB && nwCount() ? {npcWear:NW.body()} : {})};
@@ -6873,7 +6887,7 @@
       if (action === 'network' && state) state.network = result;
       if (action === 'account' && Number.isInteger(result.job)) accountRetry = {job:result.job,body};   // its Retry sends this account again
       if (action === 'open_export') toast('Folder opened in Explorer');
-      if (action === 'console' || action === 'sg_bridge') { pickConsole = false; acceptState(result); }
+      if (action === 'console' || action === 'sg_bridge' || action === 'velocity') { pickConsole = false; acceptState(result); }
       else if (result.job && typeof result.job === 'object' && state) acceptState({...state,job:result.job});   // the engine answers {"job": <id>}: the re-read below brings the job
       await readState();
     } catch (error) {
@@ -7285,6 +7299,7 @@
     if (action === 'download') { view = ''; editAgain = false; }   // the download page / progress replaces Switch account
     if (action === 'chooseAccount') { void perform('choose_account',{owner:el.dataset.owner}); return; }
     if (action === 'garlicLogin') { void startLogin(); return; }
+    if (action === 'velocityToggle') { void perform('velocity', {on:state?.velocity?.on !== true}); return; }   // 2.1.1 Trial
     if (action === 'garlicSite') { void openGarlicSite(); return; }
     if (action === 'openDiscord') { void openDiscord(); return; }
     if (action === 'keyReopen') { void reopenLogin(); return; }

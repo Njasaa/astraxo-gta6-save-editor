@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.1.0-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.1.1-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -31,6 +31,11 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 </div>
 
 ---
+
+## 🆕 New in 2.1.1
+
+- ⚡ **Velocity** *(Trial)*: a new switch in the GarlicSaves card. [Velocity](https://vty.dev), a free service with no account, makes the PS5
+  transfer keys for pairing, downloads and uploads, in a few seconds. Unlocking and locking the saves still uses GarlicSaves.
 
 ## 🆕 New in 2.1.0
 
@@ -300,6 +305,10 @@ Transfer to move the encrypted save to your PC, and the [GarlicSaves](https://ga
 decrypts and re-encrypts it. A copy of the save is uploaded to that service for this step. The edits
 themselves run on your PC, and the edited save is checked before it is written.
 
+With **Use Velocity** *(Trial)* on, the PS5 transfer keys come from [Velocity](https://vty.dev) (a free service with no account) instead:
+for one key, the two values of the PS5's handshake and the PS5's local address and host id go to it, nothing else. Velocity
+unlocks and locks saves only where it takes save files from apps; until it does, GarlicSaves does that, and no save is sent to Velocity.
+
 ## FAQ
 
 **Is it for online?** No. Single-player story mode only. Use it on your own saves.
@@ -344,6 +353,10 @@ ACDevkit (MIT). See [NOTICE.md](NOTICE.md).
 **Look builder** *(Trial)*: the page's design and flow and its numbered ready-made looks are from XENO Custom Build by Xeno, used with
 his permission (2026-12-17), redone in our own code and theme. Its 3D models are Save Garage's by NotHGM, downloaded from savegarage.dev
 only after you turn 3D on.
+
+**Velocity** *(Trial)*: [Velocity](https://vty.dev) by InertiaUX (its Desktop app is open source, MIT: https://github.com/InertiaUX/velocity-desktop).
+The editor's client (`engine/velocity.py`) is our own code, written from the public API calls of that app; none of Velocity's code is in
+the editor. Velocity is not GarlicSaves and not part of Astra XO, and it does not make, check or support this editor.
 
 The **Outfit editor** uses Save Garage's own save editors, copied unchanged into `engine/sgx` (see `engine/sgx/SOURCE.txt`).
 We found them through **[Sidesave / GTA 6 Unlocks](https://github.com/Gabaniasty/sidesave)** by **JTA2K**. Thank you!
