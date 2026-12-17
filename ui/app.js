@@ -161,6 +161,7 @@
   // neon_vehicles.phone_items: rows + room), but each car taken out frees its place first (money.patch: swap_out, then
   // patch_phone checks the room again), as phoneNow counts it. So those cars raise the row's cap, or the picks were cut off
   function capOf(i) {
+    if (i?.kind === 'properties') return i.max + homePick(i).length;   // max counts garages; a picked home comes on top
     if (i?.kind !== 'phonecars' || i.inv !== 0 || !Number.isFinite(i.max)) return i?.max;
     return i.max + gpGone.size + scGone.size;
   }
@@ -3222,6 +3223,7 @@
   // outfit to wear, and "wear the main outfit again". Clothing keeps wardUi.sel (wardrobe_list indexes) as before.
   // 2026-12-04 trial (engine neon_properties): the garages picked to give (8-hex ids); the row's draft is owned + picks
   const propPick = new Set();
+  const homePick = r => (r.homes || []).filter(h=>propPick.has(h.id));   // 2026-12-17 trial: the story's homes, at most one picked
   const propRow = () => (currentSlot()?.items || []).find(i=>i.kind === 'properties') || null;
   function propSync() { const r = propRow(); if (!r) return; draft[itemKey(r)] = money(r.value + propPick.size); if (propPick.size) pack.on.add('properties'); else pack.on.delete('properties'); }
   // 2026-12-04 trial (engine neon_upgrades): picks per parked car {record key: Set of 'turbo' | 'transmission' | 'nitrous'}
@@ -5933,7 +5935,7 @@
       : i.kind === 'playtime' ? `<li><span>${esc(t('ptTime'))} · ${WHO[i.inv]} <small>${esc(t('trialTag'))}</small></span><span class="mono">${playLabel(i.value)} → <b>${playLabel(i.newValue)}</b></span></li>`
       : i.kind === 'profile' ? `<li><span>Criminal profile: Professional <small>· ${esc(WHO[i.inv] || 'Character ' + (i.inv + 1))} · trial</small></span><span class="mono">${esc(Number(i.profile).toFixed(1))} → <b>100</b></span></li>`
       : i.kind === 'rellock' ? `<li><span>Locked relationship: Hot Together <small>· trial</small></span><span class="mono">${money(i.rel)} → <b>100</b> Hot Together</span></li>`
-      : i.kind === 'properties' ? `<li><span>Garages & properties <small>· ${esc((i.garages || []).filter(g=>propPick.has(g.id)).map(g=>g.name).join(', '))} · trial</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> garages</span></li>`
+      : i.kind === 'properties' ? `<li><span>Garages & properties <small>· ${esc((i.garages || []).filter(g=>propPick.has(g.id)).concat(homePick(i)).map(g=>g.name).join(', '))} · trial</small></span><span class="mono">${i.newValue - homePick(i).length > i.value ? `${money(i.value)} → <b>${money(i.newValue - homePick(i).length)}</b> garages` : ''}${homePick(i).length ? ' <b>+1</b> home' : ''}</span></li>`
       : i.kind === 'upgrades' ? `<li><span>Car upgrades <small>· ${esc((i.cars || []).filter(c=>upPick.get(c.key)?.size).map(c=>`${c.name} (${UP_ORDER.filter(u=>upPick.get(c.key).has(u)).map(u=>UP_NAME[u]).join(', ')})`).join(', '))} · trial</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> upgrades</span></li>`
       : i.kind === 'variants' ? `<li><span>Weapon variants + clothes shown in game <small>· trial${otherHidingSaves().length ? ` · + ${otherHidingSaves().length} other save${otherHidingSaves().length === 1 ? '' : 's'} of this account` : ''}</small></span><span class="mono">${money((i.hidden || 0) + (i.clothes || 0))} hidden → <b>0</b></span></li>`
       : i.kind === 'tracker' ? `<li><span>Remove car trackers <small>· ${i.fixable ? `${money(i.fixable)} car${i.fixable === 1 ? '' : 's'}` : 'unlock'} · trial</small></span><span class="mono">${i.fixable ? `${money(i.fixable)} → <b>0</b>` : 'off → <b>on</b>'}</span></li>`
@@ -7266,8 +7268,8 @@
     if (action === 'gunsClear' && !blocked()) { for (const i of gunItems()) draft[itemKey(i)] = money(i.value); basket.guns[0].clear(); basket.guns[1].clear(); syncPicks(); pack.on.delete('weapons'); render(); return; }
     if (action === 'upPick' && !blocked()) { const k = el.dataset.key, u = el.dataset.up, c = upCars().find(x=>x.key === k), x = upPick.get(k) || new Set(); if (!c) return; if (x.has(u)) x.delete(u); else if (upFree(c).includes(u)) x.add(u); upPick.set(k, x); upSync(); render(); return; }
     if (action === 'upAll' && !blocked()) { upFill(upCount() !== upLeft()); render(); return; }
-    if (action === 'propPick' && !blocked()) { const id = el.dataset.id; if (propPick.has(id)) propPick.delete(id); else propPick.add(id); propSync(); render(); return; }
-    if (action === 'propAll' && !blocked()) { const r = propRow(); const lack = r ? r.garages.filter(g=>!g.owned && !g.wait).map(g=>g.id) : []; const all = lack.length && lack.every(id=>propPick.has(id)); propPick.clear(); if (!all) lack.forEach(id=>propPick.add(id)); propSync(); render(); return; }
+    if (action === 'propPick' && !blocked()) { const id = el.dataset.id; const was = propPick.has(id), homes = homePick(propRow() || {}); if ((propRow()?.homes || []).some(h=>h.id === id)) homes.forEach(h=>propPick.delete(h.id)); if (was) propPick.delete(id); else propPick.add(id); propSync(); render(); return; }
+    if (action === 'propAll' && !blocked()) { const r = propRow(); const lack = r ? r.garages.filter(g=>!g.owned && !g.wait).map(g=>g.id) : []; const all = lack.length && lack.every(id=>propPick.has(id)); lack.forEach(id=>propPick.delete(id)); if (!all) lack.forEach(id=>propPick.add(id)); propSync(); render(); return; }
     if (action === 'trialZone') { trialOpen = !trialOpen; trialAt = Date.now(); render(); return; }   // 0.5.1: fold / unfold New features
     if (action === 'toggleFeature' && !blocked()) {
       const id = el.dataset.feature;

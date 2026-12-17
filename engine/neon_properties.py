@@ -17,10 +17,17 @@ checked here on 269 distinct saves on the owner's PC, 2026-12-04, research in De
     0 (not for sale yet) or already 15 (for sale), so the state only says "unlocked"; ownership is the rows.
   * The stat propertiesowned (int32, story owner) counts the garages bought: +1 per garage given here.
 Port Gellhorn Station has no unlock-list entry in any save (nothing to raise). Not written (Save Garage writes it as an option): the $0 "Vice City Real Estate" line in the bank history.
-Our own code; only those facts were taken. Story safehouses, impound lots, the Ultimate Edition and GTA+ garages and
-the two garages the game never sells are not offered.
+Our own code; only those facts were taken. Impound lots, the Ultimate Edition and GTA+ garages and the two garages the
+game never sells are not offered.
 
-read(b) -> {'state', 'garages': [{id, name, owned, how, area, spots, get}]}; apply(b, ids) gives the listed ones the save lacks."""
+Homes (Trial, 2026-12-17): the story's safehouses, kept apart from the garages. Their rows have the same shape, with the
+parking in slot slotid_garage_container_ambient (Save Garage, engine/garagedata.py PROPERTIES); no unlock-list entry, not
+counted in propertiesowned. Save Garage on giving one: "They can break the story. Missions decide which safehouse you have
+and when, and no game save has two at once." So one is given only when the story is finished, and one at a time. NOT
+TESTED ON A PS5: the save then says the home is owned; whether the game opens its door is not known.
+
+read(b) -> {'state', 'garages': [{id, name, owned, how, area, spots, get}], 'homes': [{id, name, owned}]}; apply(b, ids)
+gives the listed ones the save lacks."""
 import json
 
 import money
@@ -30,7 +37,7 @@ from neon_vehicles import joaat
 M32 = 0xffffffff
 S_PROPERTY, S_CONTAINER, S_GARAGE = joaat('slotid_property'), joaat('slotid_garage_container'), joaat('slotid_garage')
 PROPERTY_STORAGE = joaat('property_storage')
-CONTAINER_SECOND = 0xbbaa729f                      # the second container slot (Garage #2's second parking)
+CONTAINER_SECOND = 0xbbaa729f                      # slotid_garage_container_ambient: parking outside (Garage #2's second, the homes')
 PROPERTIES_OWNED = joaat('propertiesowned')
 
 # id: (name, [(container item, container slot, garage item)], unlock state once owned, how the game gives it: 'buy' |
@@ -61,6 +68,17 @@ GARAGES = {
     0x3bb3ec12: ('Garage #10', [(0xac1c7a46, S_CONTAINER, 0xb614395b)], 15, 'unknown', '', 1, ''),
     0x1d285cdb: ('Ocean Beach Garage', [(0x1323e58b, S_CONTAINER, 0x87d55cde)], 15, 'unknown', 'Ocean Beach, Vice Beach', 2, ''),
 }
+
+
+# id: (name, containers as in GARAGES). A home with no name is listed only when the save has it, and never given.
+HOMES = {
+    0x85e736e9: ("Jason's safehouse", [(0x29a5f3a0, CONTAINER_SECOND, 0xb614395b)]),
+    0x2bfc1c7d: ('Port Gellhorn motel', [(0x29a5f3a0, CONTAINER_SECOND, 0x87d55cde)]),
+    0x3bbf01dd: ('Bayside Apartment', [(0x29a5f3a0, CONTAINER_SECOND, 0x87d55cde)]),
+    0x5c9c70e7: ('', [(0x29a5f3a0, CONTAINER_SECOND, 0x87d55cde)]),
+    0x01c675fb: ('Pegassi Towers penthouse', [(0x29a5f3a0, CONTAINER_SECOND, 0xfb904456), (0x39a4ca32, S_CONTAINER, 0xfb904456)]),
+}
+LAYOUT = {**{k: v[1] for k, v in GARAGES.items()}, **{k: v[1] for k, v in HOMES.items()}}
 
 
 class PropertyError(money.SaveError):
@@ -96,13 +114,20 @@ def _mission_first(b):
     return murals1010.state(b) != 'done'
 
 
+def _story_over(b):
+    """Every main mission is done. False when the story does not read."""
+    import timemachine
+    at = timemachine.story(b)
+    return bool(at) and at['next'] is None
+
+
 def read(b):
     """{'state': 'ok' | 'layout', 'owned': n, 'garages': [{id, name, owned, how, area, spots, get}]}; 'wait': True on a garage that is not given yet (_mission_first)"""
     try:
         _, _, _, _, _, _, _, inv, _ = _ctx(b)
         have = _owned(inv)
     except money.SaveError:
-        return {'state': 'layout', 'owned': 0, 'garages': []}
+        return {'state': 'layout', 'owned': 0, 'garages': [], 'homes': []}
     gs = [{'id': '%08x' % k, 'name': n, 'owned': k in have, 'how': how, 'area': area, 'spots': spots, 'get': get}
           for k, (n, _, _, how, area, spots, get) in GARAGES.items()]
     for g in gs:
@@ -113,7 +138,10 @@ def read(b):
                                           'Move them to another garage.') if g['owned'] else 'Not a garage in the game, so it is not offered.')
             if not g['owned']:
                 g['wait'] = True
-    return {'state': 'ok', 'owned': sum(g['owned'] for g in gs), 'garages': gs}
+    homes = [{'id': '%08x' % k, 'name': n, 'owned': k in have} for k, (n, _) in HOMES.items() if n or k in have]
+    if not all(h['owned'] for h in homes) and not _story_over(b):
+        homes = [h if h['owned'] else dict(h, wait=True) for h in homes]
+    return {'state': 'ok', 'owned': sum(g['owned'] for g in gs), 'garages': gs, 'homes': homes}
 
 
 GUID_GAP = 1000                 # new GUIDs start this far above the highest counter of the save's own prefix
@@ -149,11 +177,11 @@ def _write_row(txt, guid, parent_idx, item, slot):
 
 def apply(b, ids):
     """ids: property ids (int or 8 hex) to give; owned ones are skipped. -> (new bytes, log). Raises
-    PropertyError('unknown' | 'not_in_game' | 'layout' | 'mission_first' | 'verify_failed'), writing nothing."""
+    PropertyError('unknown' | 'not_in_game' | 'layout' | 'mission_first' | 'story_first' | 'one_home' | 'verify_failed'), writing nothing."""
     want = []
     for x in ids:
         k = int(x, 16) if isinstance(x, str) else x
-        if k not in GARAGES:
+        if k not in GARAGES and not HOMES.get(k, ('',))[0]:
             raise PropertyError('unknown')
         if k not in want:
             want.append(k)
@@ -166,16 +194,21 @@ def apply(b, ids):
         return b, []
     if SOUTHSIDE in give and _mission_first(b):
         raise PropertyError('mission_first')
+    homes = [k for k in give if k in HOMES]
+    if len(homes) > 1:
+        raise PropertyError('one_home')
+    if homes and not _story_over(b):
+        raise PropertyError('story_first')
     old = list(secs)
     txt = secs[i_inv]
     used = money._used_guids(invs)
-    need = sum(1 + 2 * len(GARAGES[k][1]) for k in give)
+    need = sum(1 + 2 * len(LAYOUT[k]) for k in give)
     nxt = _guid_block(used, storage_guid, need)
     v = money._inventory(txt, 0)
     row = len(v['guid'])
     plan = []
     for k in give:
-        conts = GARAGES[k][1]
+        conts = LAYOUT[k]
         g = nxt
         nxt = _s64(nxt + 1 + 2 * len(conts))
         txt, p_store = money._parent_index(txt, 0, storage_guid)
@@ -191,12 +224,12 @@ def apply(b, ids):
             row += 1
         plan.append((k, rows))
     secs[i_inv] = txt
-    log = [{'what': 'property', 'id': '%08x' % k, 'name': GARAGES[k][0], 'rows': len(r)} for k, r in plan]
+    log = [{'what': 'property', 'id': '%08x' % k, 'name': (GARAGES.get(k) or HOMES.get(k))[0], 'rows': len(r)} for k, r in plan]
     # unlock state: raised to the owned state where the id is listed (never lowered)
     found = neon_variants._lists(ents, secs)
     per = {}
     for k in give:
-        if k in found:
+        if k in found and k in GARAGES:
             n, pos, o = found[k]
             new = max(o, GARAGES[k][2]) if o in (0, 1, 6, 14, 15) else o
             if new != o:
@@ -211,16 +244,17 @@ def apply(b, ids):
                 raise PropertyError('verify_failed')
             toks[pos] = b'%d' % new
         secs[n] = t[:a] + b','.join(toks) + t[z:]
-    # propertiesowned +1 per garage given
+    # propertiesowned +1 per garage given (a home is not counted)
+    bought = len(give) - len(homes)
     i_st = money._sec(ents, money.SEC_STAT)
     st = money._stat_table(secs[i_st])
     key = (money.G_INT32, PROPERTIES_OWNED, 0, money.STORY)
     stat = None
-    if key in st:
+    if key in st and bought:
         r, o = st[key]
-        stat = (r, o, o + len(give))
-        secs[i_st] = money._stat_write(secs[i_st], money.G_INT32, {r: (o, o + len(give))})
-        log.append({'what': 'property_stat', 'from': o, 'to': o + len(give)})
+        stat = (r, o, o + bought)
+        secs[i_st] = money._stat_write(secs[i_st], money.G_INT32, {r: (o, o + bought)})
+        log.append({'what': 'property_stat', 'from': o, 'to': o + bought})
     out = money._rebuild(head, [list(e) for e in ents], secs, gaps, tail)
     _verify(b, out, old, i_inv, per, i_st if stat else None, give, plan, stat)
     return out, log
@@ -267,7 +301,7 @@ def _verify(b, out, old, i_inv, per, i_st, give, plan, stat):
             if st2[(money.G_INT32, PROPERTIES_OWNED, 0, money.STORY)][1] != stat[2]:
                 raise PropertyError('verify_failed')
         r2 = read(out)
-        own = {int(g['id'], 16) for g in r2['garages'] if g['owned']}
+        own = {int(g['id'], 16) for g in r2['garages'] + r2['homes'] if g['owned']}
         if r2['state'] != 'ok' or not set(give) <= own:
             raise PropertyError('verify_failed')
     except PropertyError:

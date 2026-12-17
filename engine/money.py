@@ -2317,7 +2317,8 @@ def property_items(b):
     if r['state'] != 'ok':
         return []
     return [{'src': 'properties', 'inv': 0, 'idx': 0, 'kind': 'properties', 'name': 'Garages & properties',
-             'value': r['owned'], 'max': len([g for g in r['garages'] if g['owned'] or not g.get('notInGame')]), 'garages': r['garages']}]
+             'value': r['owned'], 'max': len([g for g in r['garages'] if g['owned'] or not g.get('notInGame')]), 'garages': r['garages'],
+             'homes': r['homes']}]
 
 
 def upgrade_items(b):
@@ -2873,8 +2874,8 @@ def patch(b, changes, policy=None):
             continue
         if it['kind'] == 'properties':           # 2026-12-04 Trial: written last, on the finished save (neon_properties)
             ids = ch.get('ids')
-            own = {g['id'] for g in it['garages'] if g['owned']}
-            if not isinstance(ids, list) or not ids or not all(isinstance(x, str) for x in ids)                     or any(x not in {g['id'] for g in it['garages'] if not g.get('wait')} for x in ids)                     or ch['newValue'] != it['value'] + len(set(ids) - own):
+            own = {g['id'] for g in it['garages'] + it['homes'] if g['owned']}
+            if not isinstance(ids, list) or not ids or not all(isinstance(x, str) for x in ids)                     or any(x not in {g['id'] for g in it['garages'] + it['homes'] if not g.get('wait')} for x in ids)                     or ch['newValue'] != it['value'] + len(set(ids) - own):
                 raise SaveError('stale_item')
             want_props += [x for x in ids if x not in own and x not in want_props]
             continue
