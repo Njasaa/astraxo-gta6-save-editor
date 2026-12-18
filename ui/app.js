@@ -62,7 +62,7 @@
   const activeError = () => localError || (state?.job?.status === 'error' && dismissedError !== errorKey() ? state.job.error : null);
   const protectedTransfer = () => running() && ['console_connected','transferring'].includes(state.job.stage);
   function stepOf(s) {
-    if (s.job?.status === 'running') return ({pair:0,download:1,refresh_users:1,patch:2,swap_folder:2,friend:2,restore:3,upload:3,...(window.SGKey?.STEPS || {})})[s.job.kind] ?? 0;
+    if (s.job?.status === 'running') return ({pair:0,download:1,refresh_users:1,patch:2,swap_folder:2,friend:2,restore:3,upload:3})[s.job.kind] ?? 0;
     if (s.job?.stage === 'uploaded' && s.job.status === 'done') return 3;
     if (!s.console || !s.paired) return 0;
     if (!s.hasSession) return 1;
@@ -161,6 +161,7 @@
   // neon_vehicles.phone_items: rows + room), but each car taken out frees its place first (money.patch: swap_out, then
   // patch_phone checks the room again), as phoneNow counts it. So those cars raise the row's cap, or the picks were cut off
   function capOf(i) {
+    if (i?.kind === 'properties') return i.max + homePick(i).length;   // max counts garages; a picked home comes on top
     if (i?.kind !== 'phonecars' || i.inv !== 0 || !Number.isFinite(i.max)) return i?.max;
     return i.max + gpGone.size + scGone.size;
   }
@@ -455,14 +456,14 @@
   // call made without a key with the error code 'no_key'. Without a key the key card sits on top of every screen (inside
   // the error card for 'no_key'), and Download and Pair wait for it. A: log in through the browser (the card shows the code
   // to approve and turns green by itself when the poll sees hasKey); B: open the dashboard and paste a key already there.
-  const needKey = () => state?.garlic?.hasKey === false && !window.SGKey?.keyFree(state);   // 2.0.0: not while the Free key (Save Garage by NotHGM) is on
+  const needKey = () => state?.garlic?.hasKey === false;   // 2.1.2: the Free key (Save Garage by NotHGM) is gone from every build
   // 2.1.1 Velocity (Trial): its switch makes the PS5 transfer keys, so pairing and Refresh from PS5 need no GarlicSaves key then;
   // a download and Prepare still do (GarlicSaves unlocks and locks the saves while Velocity takes no save files from apps)
-  const keyFreeFor = a => state?.velocity?.on === true && ['pair','refresh_users'].includes(a);   // 2.0.0: not while the Free key (Save Garage by NotHGM) is on
+  const keyFreeFor = a => state?.velocity?.on === true && ['pair','refresh_users'].includes(a);
   const KEY_WAITS = ['pair','download','refresh_users'];      // the steps that wait for the key (their buttons say why)
   function keyMode() {
     const g = state?.garlic, l = g?.login || {};
-    if (!g || exited || offline || window.SGKey?.hideKey(state)) return '';
+    if (!g || exited || offline) return '';
     if (PHONE && g.hasKey && (l.status === 'pending' || l.status === 'error')) return '';   // a new key is the PC's business: the phone cannot close that card
     if (l.status === 'pending') return 'wait';
     // a login that did not finish: the engine's own (l.error) or a request the engine refused (keyUi.error), also on a PC that
@@ -1761,7 +1762,6 @@
       + sec(t('aboutNamesTitle'), [esc(t('aboutNames')), esc(t('aboutClasses')), esc(t('aboutBuilds'))])
       + sec('Unique cars, Car Studio, clothes and weapon pictures', [esc('The game’s one-off cars (names, preset ids and paint jobs), the tuning parts, every Car Studio picture (cars, rims, and each car with a tuning part), the clothes pictures in Clothing and 33 weapon pictures in the Armory come from GTA VI Explorer by Mic Scripts, used with their permission.'), '<span class="mono">via six.mics.dev (Mic Scripts)</span>'])
       + sec('Save Garage', [esc(SG_LINE), esc('Copyright (C) 2026 NotHGM. GPL-3.0 with the additional terms in NOTICE-SaveGarage, which ships with this editor.'), esc('Which save values Randy’s “¡Dale Mamba!” sets (“Remove car trackers”) where the Criminal Profile is stored, the unlock state that makes weapon variants show in the game, how the game stores owned garages, how Turbo, Transmission and Nitrous are stored on parked cars, and which story mission gives each story clothing set (used by Save Doctor) were first found by Save Garage. Also from Save Garage’s data (0.6.5): the license plate layout, the police and emergency configurations, which clothes a PS5 keeps or drops, that owned clothes listed at unlock state 0 stay hidden in the wardrobe, and the named outfits and rules of the game’s Saved Outfits list. Our own code; checked on 269 saves.'), esc('Also from Save Garage’s data (0.8.9, Save Garage 1.56.0): the Car Studio’s mod slots and parts, the stock part lists of 14 more cars, and the part lists of the game’s one-off cars (some of them recipes that DKSus17 put together from the XenoKing car library, SaveRift’s vehicle catalog and Save Garage’s own research). From Save Garage 1.57.0: the steering wheels, shifters, roll cages, plaques, side steps, tyre lettering and more plate designs, and the game’s names of parts and rims. Plate designs that no shop sells have no name in the game: the names here are Save Garage’s own.'), esc('The layout of the Clothing page and of the Game outfit list, the garment families, colour names and colour dots are from Save Garage 1.56.0, modified by Astra XO. So are the ideas of the Garage page and of the Money page (which money shops can spend, and the fix for stuck money).' + (state?.sgPics ? ' The clothes pictures on these two pages load from savegarage.dev when they are shown: they are Save Garage’s, not under the GPL, and not part of this editor.' : '')), esc('The fonts Archivo and Onest are under the SIL Open Font License 1.1 (ui/fonts).'), esc('This editor is a modified version that uses Save Garage material (changed by Astra XO, 2026-11 to 2026-12). It is not the official Save Garage, and NotHGM does not make, check or support it. Official releases: github.com/NotHGM/save-garage/releases'), esc('Support the original: savegarage.dev/support')])
-      + (window.SGKey ? window.SGKey.about(sgHost(), sec) : '')   // 2.0.0 Free key: Save Garage by NotHGM
       + sec('Bulletproof cars (Trial)', [esc('The idea, the armor parts and the rules for putting them on a car come from Save Garage 1.61.0 by NotHGM, GPL-3.0 (engine/car_armour.py is adapted from it). Written there by LeeXDA21, with the Car Studio row by RH-J3. Found and tested in the game by RH-J3, LeeXDA21, KillerBoy001, fmla9 and ViolenTech.'), '<span class="mono">github.com/NotHGM/save-garage/issues/370</span>'])
       + sec('Tattoo editor (Trial)', [esc('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0, and adapted for this editor.'), esc('Which tattoos each character’s parlours sell, their names, and the way a tattoo is added or taken off in a save come from Save Garage by NotHGM, GPL-3.0 (engine/sgx/tattoos.py and tattoodata.py, unchanged). The tattoo pictures and their places on the body come from Game8’s list of all GTA 6 tattoos, used with their permission and shown with “via Game8.co”: they are not under the GPL and not part of this editor’s source licence.'), '<span class="mono">via Game8.co (game8.co/games/GTA-6/archives/640512)</span>'])
       + sec('Hair editor (Trial)', [esc('Written by lm3dptfy (github.com/lm3dptfy), GPL-3.0, the Tattoo editor’s twin.'), esc('The hairstyles, hair and beard colours, beards, brows and lashes, their names and the way each one is written into a save come from Save Garage by NotHGM, GPL-3.0 (engine/sgx161/barber.py since 1.2.7, engine/sgx/barber.py before; barberdata.py, storyhair.py and hairdata.py; unchanged). The colour swatches are Save Garage’s approximate tones.'), esc('The pictures of the barbers’ hairstyles and beards come from Game8’s list of all GTA 6 hairstyles, used with their permission and shown with “via Game8.co”: they are not under the GPL and not part of this editor’s source licence.'), '<span class="mono">via Game8.co (game8.co/games/GTA-6/archives/640779)</span>', esc('Jason’s 51 more beards (engine/barber_more.py): their item ids and model names come from Mic’s GTA VI Explorer (six.mics.dev, its street peds’ pieces), used with Mic’s permission.')])
@@ -1806,15 +1806,14 @@
     upload:['preparing','waiting_console','console_connected','transferring','uploaded'],patch:['patching','encrypting','importing','ready_to_upload'],
     pair:['pair_waiting_console','pair_reading','paired'],restore:['importing','ready_to_upload'],
     refresh_users:['connecting','need_power','reading_list','ready'],swap_folder:['reading_list','decrypting','ready'],friend:['friend_get','friend_check','friend_backup','patching','encrypting','importing','ready_to_upload']};
-  Object.assign(FLOWS, window.SGKey?.FLOWS || {});   // 2.0.0 the Free key's tasks (Save Garage by NotHGM)
   const STAGE_EN = {friend_get:'Getting your friend’s save',friend_check:'Checking the save',friend_backup:'Backing up your save',connecting:'Connecting to the PS5',need_power:'Waiting for the power button',reading_list:'Reading the save list',choose_account:'Choosing the console user',downloading:'Downloading saves',decrypting:'Decrypting saves',ready:'Ready to edit',preparing:'Preparing the upload',waiting_console:'Waiting for the PS5 transfer',console_connected:'PS5 connected',transferring:'Sending saves',uploaded:'Upload complete',patching:'Applying changes',encrypting:'Encrypting',importing:'Packing for upload',ready_to_upload:'Ready to upload',pair_waiting_console:'Waiting for pairing on the PS5',pair_reading:'Reading pairing',paired:'Paired'};
   function elapsedText(j) { const sec = Math.max(0,Math.floor(Date.now() / 1000 - (j.started || Date.now() / 1000))); const p2 = n => String(n).padStart(2,'0'); return sec >= 3600 ? `${Math.floor(sec / 3600)}:${p2(Math.floor(sec / 60) % 60)}:${p2(sec % 60)}` : `${Math.floor(sec / 60)}:${p2(sec % 60)}`; }
   function timeline(j) {
-    let flow = FLOWS[j.kind]; if (!flow) return ''; if (window.SGKey) flow = window.SGKey.flow(j, flow, state);
+    const flow = FLOWS[j.kind]; if (!flow) return '';
     const seen = new Set((j.log || []).map(l=>/^stage: (\w+)/.exec(l.m)?.[1]).filter(Boolean));
     const steps = flow.filter(st=>!['need_power','choose_account'].includes(st) || st === j.stage || seen.has(st));
     const at = steps.indexOf(j.stage);
-    return `<div class="timeline-card"><div class="timeline-head"><strong>Progress</strong><span class="chip">${icon('clock')}<span id="elapsed" class="mono">${elapsedText(j)}</span></span></div><ol class="timeline">${steps.map((st,i)=>`<li class="tl ${at < 0 ? (i === 0 ? 'active' : '') : i < at ? 'done' : i === at ? 'active' : ''}"><span class="tl-dot">${i < at ? icon('check') : ''}</span><span>${esc(window.SGKey?.stage(st, sgHost()) || copy().stages[st] || STAGE_EN[st] || st)}</span></li>`).join('')}</ol></div>`;
+    return `<div class="timeline-card"><div class="timeline-head"><strong>Progress</strong><span class="chip">${icon('clock')}<span id="elapsed" class="mono">${elapsedText(j)}</span></span></div><ol class="timeline">${steps.map((st,i)=>`<li class="tl ${at < 0 ? (i === 0 ? 'active' : '') : i < at ? 'done' : i === at ? 'active' : ''}"><span class="tl-dot">${i < at ? icon('check') : ''}</span><span>${esc(copy().stages[st] || STAGE_EN[st] || st)}</span></li>`).join('')}</ol></div>`;
   }
   // "What to do next": one clear instruction for every state, including while a task runs.
   function coach() {
@@ -1822,7 +1821,6 @@
     const j = state.job || {}, st = j.stage, PS5 = 'On the PS5: Settings → System → System Software → Data Transfer';
     let c = null;
     if (activeError()) c = ['alert','Something needs attention','Read the message below and use its button. The Health check page shows what is wrong.'];
-    else if (window.SGKey?.coachRun(sgHost())) c = window.SGKey.coachRun(sgHost());   // Save Garage works on it
     else if (running()) c = ({
       pair_waiting_console:['console','Pair on the PS5 now',`${PS5} → GarlicTransfer Pairing (within 5 minutes).`],
       pair_reading:['console','Pairing…','Keep the PS5 on that screen.'],
@@ -1845,11 +1843,10 @@
     else if (view === 'accounts') c = ['user','Pick the user account','Open one from your last download, or download again for a new user.'];
     else if (view) c = null;
     else if (!state.console) c = ['console','Find your PS5','Turn it on (same router as this PC), then press Search.'];
-    else if (!state.paired) c = ['console','Pair once with this PS5',`Press Start pairing, then ${PS5} → ${window.SGKey?.on(state) ? 'Save Garage' : 'GarlicTransfer'} Pairing.`];
+    else if (!state.paired) c = ['console','Pair once with this PS5',`Press Start pairing, then ${PS5} → GarlicTransfer Pairing.`];
     else if (st === 'uploaded' && j.status === 'done') c = ['check','Done — load the save in GTA VI','The PS5 restarts once; then load the top save. For the next user press Edit again.'];
     else if (!state.hasSession) c = ['download','Download the save','Have the user save in GTA VI and return to the PS5 home screen, then press Download.'];
     else if (state.readyToUpload && editAgain) c = ['edit','Change, then prepare again','Pick another save to change it too, or change this one again. Every prepared save goes up in one upload. Or press Go to upload.'];
-    else if (window.SGKey?.coachReady(sgHost())) c = window.SGKey.coachReady(sgHost());   // a Save Garage download: Get the save ready first
     else if (state.readyToUpload && v6Off() && (state.ipv6.last === 'restart' || !state.ipv6.fix)) c = ['upload',t(state.ipv6.last === 'restart' ? 'v6Restart' : 'noIpv6'),state.ipv6.last === 'restart' ? '' : t('v6HandOther')];   // 0.9.1: first this, then delete (0.9.2: only what the upload cannot do by itself)
     else if (state.readyToUpload) c = ['upload','Delete, then upload','On the PS5 delete this account’s GTA VI saves, tick the box below, then press Upload.'];
     else c = changeCount() ? ['edit','Review, then prepare','Check the list of changes, then press Prepare changes.'] : ['bolt','Pick what to change','Pick a category, then press Prepare changes.'];
@@ -2047,26 +2044,50 @@
     return `<div class="side-group"><div class="side-title">${esc(t('device'))}</div><div class="side-card"><div class="console-row">${icon('console')}<div><strong>${esc(c.name)}</strong><small class="mono">${esc(c.host)}</small></div></div><span class="chip ${state.paired ? 'ok' : ''}"><span class="dot"></span>${esc(state.paired ? t('paired') : t('unpaired'))}</span>${button('Change PS5','changeConsole','small-btn ghost',pending || running())}</div></div>`;
   }
   // 2.1.1 Velocity (Trial; the owner, 2026-12-17: "put an option also for this velocity ... like a tick"): a free save service
-  // with no account (engine/velocity.py, vty.dev). Its switch sits in the GarlicSaves card; while it is on, Velocity works in
-  // GarlicSaves' place and no GarlicSaves key is needed (needKey). The PC's switch: not on the phone (PHONE_ONLY_PC).
+  // with no account (engine/velocity.py, vty.dev). Its small switch sits in the GarlicSaves card of the left menu (vtyCard);
+  // while it is on, Velocity makes the PS5 transfer keys, so pairing and Refresh need no GarlicSaves key (keyFreeFor). The
+  // PC's switch: not on the phone (PHONE_ONLY_PC).
+  // 2.1.2 (the owner, 2026-12-18: "visible for the people ... on the main page ... popped out, animated, like very nice. People
+  // can really know exactly what is it"): the big Velocity card (vtyHero) on top of Connect, Pair and Download, the pages a
+  // user starts on: what it is, what it does when on, what GarlicSaves still does, On or Off, and one big switch. The two
+  // switches are one: one action (velocityToggle), one state (state.velocity), both off while a request is pending, the page
+  // is offline or a task runs (the engine says busy then). A change of the switch slides the knobs and flashes the card once
+  // (vtyFlip: the class vty-flip for 1.2 s, the same on every redraw then, so the morph keeps its animation running), then
+  // the card glows calmly.
+  let vtyWas = null, vtyAt = -1e9, vtyAge = -1;
+  function vtyFlip() {                  // once per draw: ms since the switch changed, -1 when that is not new
+    const on = state?.velocity ? state.velocity.on === true : null;
+    if (on !== null && vtyWas !== null && on !== vtyWas) vtyAt = Date.now();
+    if (on !== null) vtyWas = on;
+    const age = Date.now() - vtyAt;
+    return age >= 0 && age < 1200 ? age : -1;
+  }
+  const vtyFx = () => vtyAge >= 0 ? ' vty-flip' : '';
   function vtyCard() {
     const v = state?.velocity;
     if (!v || PHONE) return '';
     const on = v.on === true, off = pending || offline || running();
-    return `<div class="sgk vty${on ? ' on' : ''}" id="vty"><div class="sgk-row"><button type="button" class="sgk-switch" id="vty-switch" data-action="velocityToggle" aria-pressed="${on}" ${off ? 'disabled' : ''}><span class="sgk-track" aria-hidden="true"><span class="sgk-knob"></span></span><span class="sgk-name">${esc(t('vtyTitle'))}</span></button><span class="sgk-trial">${esc(t('vtyTrial'))}</span></div><small class="muted">${esc(t(on ? 'vtyOn' : 'vtyOff'))}</small></div>`;
+    return `<div class="vty-mini${on ? ' on' : ''}${vtyFx()}" id="vty"><div class="vty-mini-row"><button type="button" class="vty-mini-switch" id="vty-switch" data-action="velocityToggle" aria-pressed="${on}" ${off ? 'disabled' : ''}><span class="vty-track" aria-hidden="true"><span class="vty-knob"></span></span><span class="vty-mini-name">${esc(t('vtyTitle'))}</span></button><span class="vty-mini-trial">${esc(t('vtyTrial'))}</span></div><small class="muted">${esc(t(on ? 'vtyOn' : 'vtyOff'))}</small></div>`;
+  }
+  function vtyHero() {
+    const v = state?.velocity;
+    if (!v || PHONE) return '';
+    const on = v.on === true, off = pending || offline || running();
+    const fact = (cls, ico, key) => `<li class="${cls}">${icon(ico)}<span>${esc(t(key))}</span></li>`;
+    return `<section class="vty-hero${on ? ' on' : ''}${vtyFx()}" id="vty-hero" aria-labelledby="vty-hero-title"><i class="vty-ring" aria-hidden="true"></i><span class="vty-badge" aria-hidden="true">${icon('bolt')}</span>`
+      + `<div class="vty-copy"><h2 class="vty-title" id="vty-hero-title"><span class="vty-name">Velocity</span><em class="trial-chip">${esc(t('vtyTrial'))}</em><span class="vty-site mono">vty.dev</span></h2><p class="vty-lead">${esc(t('vtyHeroLead'))}</p>`
+      + `<ul class="vty-facts">${fact('vty-does', 'check', 'vtyHeroDoes')}${fact('vty-stays', 'key', 'vtyHeroStays')}</ul></div>`
+      + `<div class="vty-act"><button type="button" class="vty-big" id="vty-hero-switch" data-action="velocityToggle" aria-pressed="${on}" aria-describedby="vty-hero-state" ${off ? 'disabled' : ''}><span class="vty-track" aria-hidden="true"><span class="vty-knob">${icon('bolt')}</span></span><span class="vty-big-name">${esc(t('vtyTitle'))}</span></button>`
+      + `<p class="vty-state" id="vty-hero-state"><span class="dot" aria-hidden="true"></span>${esc(t(on ? 'vtyHeroOn' : 'vtyHeroOff'))}</p></div></section>`;
   }
   function garlicCard() {
     // the key's state only: getting a key happens in the key card on the page (keyCard)
     const g = state?.garlic;
     if (!g) return '';
-    const vty = vtyCard();
     const chip = PHONE && g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : g.login?.status === 'pending' && !g.login.approved ? `<span class="chip warn"><span class="dot"></span>${esc(t('keyWaiting'))}</span>`
       : g.hasKey ? `<span class="chip ok">${icon('key')}${esc(t('keyReady'))}</span>` : `<span class="chip warn">${icon('key')}${esc(t('keyMissing'))}</span>`;
     const change = g.hasKey && !PHONE && !['wait','error'].includes(keyMode()) ? `${button(t('keyChange'),'garlicLogin','small-btn ghost',pending || offline || running(),'id="key-change"')}<small class="muted key-change-hint">${esc(t('keyChangeHint'))}</small>` : '';
-    // 2.0.0 Free key (Trial): the switch of Save Garage by NotHGM (ui/sgkey.js) sits in this card; while it is on, no own key is needed
-    const sgk = window.SGKey ? window.SGKey.card(sgHost()) : '';
-    if (window.SGKey?.keyFree(state)) return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${sgk}${vty}</div></div>`;
-    return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${chip}${change}${sgk}${vty}</div></div>`;
+    return `<div class="side-group"><div class="side-title">GarlicSaves</div><div class="side-card">${chip}${change}${vtyCard()}</div></div>`;
   }
   // User account: who is being edited, and one button to switch (works on every step, also after Prepare).
   // 0.6.4, the owner: "why am I getting double account like that on same user". One PSN account can have saves of both
@@ -2224,7 +2245,7 @@
   // Pair and Download wait for the GarlicSaves key: the button is off and the reason stands beside it (the key card is above).
   function pairView() {
     const noKey = needKey() && !keyFreeFor('pair');
-    return heading(t('pairTitle'),t('pairDesc'),0)+`<div class="card-body"><div class="empty-visual">${ps5Art('idle')}</div><div class="instruction"><strong>${esc(t('consoleSteps'))}</strong><span class="route">${crumbs(sgName(t('pairPath')))}</span></div><div class="note">${esc(sgName(t('pairNormal')))}</div><div class="actions">${button(t('pair'),'pair','primary',blocked() || noKey,noKey ? 'aria-describedby="key-first"' : '')}${noKey ? keyFirst() : ''}</div></div>`;
+    return heading(t('pairTitle'),t('pairDesc'),0)+`<div class="card-body"><div class="empty-visual">${ps5Art('idle')}</div><div class="instruction"><strong>${esc(t('consoleSteps'))}</strong><span class="route">${crumbs(t('pairPath'))}</span></div><div class="note">${esc(t('pairNormal'))}</div><div class="actions">${button(t('pair'),'pair','primary',blocked() || noKey,noKey ? 'aria-describedby="key-first"' : '')}${noKey ? keyFirst() : ''}</div></div>`;
   }
   function downloadView() {
     const noKey = needKey();
@@ -2682,6 +2703,13 @@
     window.BodyPage.open(BODY_TAB[id]);
     return 'bodyed';
   }
+  // the Tattoo editor's data and picks, for the pages that show them their own way (the Body Editor, the Look builder)
+  function tatHost() {
+    return {tats:()=>aux.tattoos?.for === selected ? aux.tattoos : null, loadTats:()=>{ if (selected && selected !== LIB) void loadTattoos(); }, tatNotes:n=>ttNotes(n),
+      tatSnap:n=>({add:[...ttSel(n)], off:[...basket.tatOff[n]]}),
+      tatAll:(n, s)=>{ const want = new Set(s.add); for (const id of ttSel(n)) if (!want.has(id)) ttUnpick(n, id); const has = ttSel(n); for (const id of want) if (!has.has(id)) basket.tatAdd[n].add(id); basket.tatOff[n] = new Set(s.off); syncPicks(); },
+      tatUrl:id=>{ const o = aux.tattoos?.data?.offer?.find(y=>y.id === id); return o?.pic && o.credit && /^[a-z0-9_]{1,48}$/.test(o.pic) ? `pic/t/${o.pic}.webp?v=t1` : ''; }};
+  }
   function bodyHost() {
     return {esc, icon, face, who:WHO, lang:()=>lang, t, tv, blocked, render, trial:()=>t('trialTag'), trialTag:()=>t('reviewTrial'), ch:()=>CH, base:()=>{ try { return new URL('.', location.href); } catch { return null; } },
       picBox:(kind, o)=>picBox(kind, o), barber:()=>aux.barber?.for === selected ? aux.barber : null, loadBarber:()=>{ if (!aux.barber?.loading) void loadBarber().then(()=>{ if (edCat === 'bodyed') render(); }); },
@@ -2694,10 +2722,7 @@
       tatSet:()=>{ const f = FEATURES.find(x=>x.id === 'tattoos'); return f && featureItems(f).length ? featureCard(f) : ''; },
       parts:n=>window.LookParts && selected && selected !== LIB ? window.LookParts.html(n, lpHost(n)) : '', partsCount:n=>window.LookParts?.countOf?.(n) || 0,
       // 2026-12-16 its Tattoos tab (ui/body-tattoos.js): the Tattoo editor's data and picks (basket.tatAdd, tatOff), nothing copied
-      tats:()=>aux.tattoos?.for === selected ? aux.tattoos : null, loadTats:()=>{ if (selected && selected !== LIB) void loadTattoos(); }, tatNotes:n=>ttNotes(n),
-      tatSnap:n=>({add:[...ttSel(n)], off:[...basket.tatOff[n]]}),
-      tatAll:(n, s)=>{ const want = new Set(s.add); for (const id of ttSel(n)) if (!want.has(id)) ttUnpick(n, id); const has = ttSel(n); for (const id of want) if (!has.has(id)) basket.tatAdd[n].add(id); basket.tatOff[n] = new Set(s.off); syncPicks(); },
-      tatUrl:id=>{ const o = aux.tattoos?.data?.offer?.find(y=>y.id === id); return o?.pic && o.credit && /^[a-z0-9_]{1,48}$/.test(o.pic) ? `pic/t/${o.pic}.webp?v=t1` : ''; },
+      ...tatHost(),
       copy:shareCopy, toast, find:sel=>root.querySelector(sel),
       // a slider let go: its own part is drawn at once (a morph, the stage stays), the whole page a moment later, when the
       // figure has settled: a full draw takes about 35 ms, which a moving figure would show (the owner: "buttery smooth")
@@ -2713,6 +2738,7 @@
       barber:()=>aux.barber?.for === selected ? aux.barber : null, loadBarber:()=>{ if (!aux.barber?.loading) void loadBarber().then(()=>{ if (edCat === 'lookbuilder' && !lbPaint()) render(); }); },
       hairPic:(o, kind)=>bbPic(aux.barber?.data || {}, o, kind), hair:n=>basket.hair[n], hairSet:(n, kind, id)=>{ if (id) basket.hair[n].set(kind, id); else basket.hair[n].delete(kind); syncPicks(); },
       ch:()=>CH, chLooks:()=>chLooks(), oedit:basket.oedit, oeState:()=>aux.oedit, oeLoad:loadOedit,
+      ...tatHost(),   // the parlours' tattoos (ui/body-tattoos.js reads them)
       lp:()=>window.LookParts || null, lpHost:()=>lpHost(), synced:()=>syncPicks(),   // parts of other characters (ui/look-parts.js: ensure, set)
       freePlace:async n=>{ if (!hasOutfits()) return undefined; await loadCatalog('outfits', n); return window.OutfitsPage.freeSpot(outfitsHost(), n); },
       putOutfit:(n, s, next)=>{ if (hasOutfits()) return window.OutfitsPage.put(outfitsHost(), n, s, next); oeSet(n, s, next); return ''; },
@@ -3235,6 +3261,7 @@
   // outfit to wear, and "wear the main outfit again". Clothing keeps wardUi.sel (wardrobe_list indexes) as before.
   // 2026-12-04 trial (engine neon_properties): the garages picked to give (8-hex ids); the row's draft is owned + picks
   const propPick = new Set();
+  const homePick = r => (r.homes || []).filter(h=>propPick.has(h.id));   // 2026-12-17 trial: the story's homes, at most one picked
   const propRow = () => (currentSlot()?.items || []).find(i=>i.kind === 'properties') || null;
   function propSync() { const r = propRow(); if (!r) return; draft[itemKey(r)] = money(r.value + propPick.size); if (propPick.size) pack.on.add('properties'); else pack.on.delete('properties'); }
   // 2026-12-04 trial (engine neon_upgrades): picks per parked car {record key: Set of 'turbo' | 'transmission' | 'nitrous'}
@@ -5230,12 +5257,6 @@
   }
   const ozDemo = {share_picks:()=>window.SaveDemoShare.picks(), share_read:b=>window.SaveDemoShare.read(b.text), outfit_editor_check:b=>{ const [who, e] = Object.entries(b.edit || {})[0] || [], [slot, next] = Object.entries(e?.slots || {})[0] || []; return window.SaveDemoShare.check(OE_WHO.indexOf(who), slot, next); },
     share_outfit_code:b=>window.SaveDemoShare.outfitCode(b), share_car_code:b=>window.SaveDemoShare.carCode(b), share_look_code:b=>window.SaveDemoShare.lookCode(b), share_apply:b=>window.SaveDemoShare.apply(b)};
-  // 2.0.0 Free key · Save Garage by NotHGM (ui/sgkey.js, Trial): what it gets of this page
-  function sgHost() {
-    return {state, t, tv, esc, icon, button, heading, crumbs, slotLabel, restoreLine, uploadWho, savesLine, blocked, running, phone:PHONE,
-      off:pending || offline || exited || running(), perform:(action, body)=>void perform(action, body)};
-  }
-  const sgName = (s, yes = window.SGKey?.on(state)) => window.SGKey ? window.SGKey.name(s, yes) : s;   // the PS5's name for this PC
   // 2026-12-16 Testing: what the Testing page (ui/testing.js) gets of this page (shapes: ui/TESTING-README.md); its side card
   function testingHost() {
     const demo = (a, b) => Promise.resolve().then(()=>window.SaveDemo.testing(a, b));
@@ -5946,7 +5967,7 @@
       : i.kind === 'playtime' ? `<li><span>${esc(t('ptTime'))} · ${WHO[i.inv]} <small>${esc(t('trialTag'))}</small></span><span class="mono">${playLabel(i.value)} → <b>${playLabel(i.newValue)}</b></span></li>`
       : i.kind === 'profile' ? `<li><span>Criminal profile: Professional <small>· ${esc(WHO[i.inv] || 'Character ' + (i.inv + 1))} · trial</small></span><span class="mono">${esc(Number(i.profile).toFixed(1))} → <b>100</b></span></li>`
       : i.kind === 'rellock' ? `<li><span>Locked relationship: Hot Together <small>· trial</small></span><span class="mono">${money(i.rel)} → <b>100</b> Hot Together</span></li>`
-      : i.kind === 'properties' ? `<li><span>Garages & properties <small>· ${esc((i.garages || []).filter(g=>propPick.has(g.id)).map(g=>g.name).join(', '))} · trial</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> garages</span></li>`
+      : i.kind === 'properties' ? `<li><span>Garages & properties <small>· ${esc((i.garages || []).filter(g=>propPick.has(g.id)).concat(homePick(i)).map(g=>g.name).join(', '))} · trial</small></span><span class="mono">${i.newValue - homePick(i).length > i.value ? `${money(i.value)} → <b>${money(i.newValue - homePick(i).length)}</b> garages` : ''}${homePick(i).length ? ' <b>+1</b> home' : ''}</span></li>`
       : i.kind === 'upgrades' ? `<li><span>Car upgrades <small>· ${esc((i.cars || []).filter(c=>upPick.get(c.key)?.size).map(c=>`${c.name} (${UP_ORDER.filter(u=>upPick.get(c.key).has(u)).map(u=>UP_NAME[u]).join(', ')})`).join(', '))} · trial</small></span><span class="mono">${money(i.value)} → <b>${money(i.newValue)}</b> upgrades</span></li>`
       : i.kind === 'variants' ? `<li><span>Weapon variants + clothes shown in game <small>· trial${otherHidingSaves().length ? ` · + ${otherHidingSaves().length} other save${otherHidingSaves().length === 1 ? '' : 's'} of this account` : ''}</small></span><span class="mono">${money((i.hidden || 0) + (i.clothes || 0))} hidden → <b>0</b></span></li>`
       : i.kind === 'tracker' ? `<li><span>Remove car trackers <small>· ${i.fixable ? `${money(i.fixable)} car${i.fixable === 1 ? '' : 's'}` : 'unlock'} · trial</small></span><span class="mono">${i.fixable ? `${money(i.fixable)} → <b>0</b>` : 'off → <b>on</b>'}</span></li>`
@@ -6170,7 +6191,7 @@
     const M = menuHtml({cats, partsOf, picked:U.picked});
     const catsBox = `<section class="cats" id="ed-cats" tabindex="-1"><div class="cats-head"><div><h2>${icon('bolt')}Edit your save</h2><div id="cats-line">${catsLine(U.picked)}</div></div>${button(t('maxAll'),'maxEverything','max-all',blocked())}</div>${M.menu}</section>${M.rail}${pane}`;
     const lib = slot.file === LIB;
-    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && upOld() ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}${tzLine()}</div>${window.SGKey ? window.SGKey.waiting(sgHost()) : ''}${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(reviewSum(changeCount()))}</span></summary><ul class="review-list" id="review-list">${reviewItems() || `<li class="muted">${esc(t('barNothing'))}</li>`}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button(t('barUndoAll'),'resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib ? button(t('barSaveNew'),'patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? t('barSaveOver') : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
+    return (lib ? libHead(slot) : heading(t('editTitle'),t('editDesc'),2))+`<div class="card-body">${lib ? '' : preparedNote()}${!lib && upOld() ? ssNoSave('edit') : ''}${testOn() && pol()?.testMode?.available === true ? `<div class="banner info test-banner" role="status">${icon('flask')}<span><strong>${esc(t('testModeTitle'))}</strong>${esc(t('testModeOn'))}</span></div>` : ''}${lib ? '' : `<div class="pickers">${accountDd}${saveDd}${tzLine()}</div>${picksWarn()}${autoWarn(slot)}${saveTools(slot)}${swapCard(slot)}`}${catsBox}${lib ? '' : exportNote()}${advanced.length ? `<details class="advanced" id="advanced"><summary>${esc(t('advanced'))}</summary><p class="muted small">${esc(t('advancedNote'))}</p>${advanced.map(i=>moneyRow(i,n++)).join('')}</details>` : ''}<div class="action-bar"><p class="inline-error" id="amount-error" role="alert">${barWrong() ? esc(t('invalidAmount')) : ''}</p>${catBlock() ? `<p class="inline-error" id="cat-error" role="alert">${esc(catBlock())}</p>` : ''}<div class="bar-why" id="bar-why" role="status">${barWhy()}</div>${lib ? '' : picksWarnLine()}<details class="review" id="review"><summary><span id="review-sum">${esc(reviewSum(changeCount()))}</span></summary><ul class="review-list" id="review-list">${reviewItems() || `<li class="muted">${esc(t('barNothing'))}</li>`}</ul></details><span class="change-count" id="change-count">${esc(countText(changeCount()))}</span><span class="bar-actions">${button(t('barUndoAll'),'resetAll','ghost small-btn',blocked() || !(changeCount() || anyWrong()))}${lib ? button(t('barSaveNew'),'patchNew','ghost small-btn',blocked() || !canPatch()) : ''}${button(lib ? t('barSaveOver') : t('generate')+' →','patch','primary',blocked() || !canPatch())}</span></div></div>`;
   }
   function savesLine() {
     const l = limits();
@@ -6269,10 +6290,9 @@
   // 'restore'). A choice the user made meanwhile (Show older downloads, another source or tab) stays.
   function restoreEnd() { if (swap.older === 'restore') swap.older = false; restoreOn = false; }
   function uploadView() {
-    if (window.SGKey?.readyFirst(state)) return window.SGKey.readyView(sgHost());   // 2.0.0: Save Garage locks the edited saves first
     const head = uploadWho() + savesLine();
     const only = uploadOnlyOn(), goNames = (state.slots || []).filter(s=>s.modified).map(s=>slotLabel(s.file)).join(', ');
-    return heading(t('uploadTitle'),t('uploadDesc'),3)+`<div class="card-body">${restoreLine('up')}${window.SGKey ? window.SGKey.uploadNotes(sgHost()) : ''}${ipv6Box(false)}${frArrivedLine()}${ssKept()}${head ? `<div class="manifest">${head}</div>` : ''}${uploadOnlyBox()}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${only ? `I deleted only these saves on my PS5: ${esc(goNames)}` : esc(t('deleted'))}</strong><small>${only ? 'PS5: Settings → Saved data → GTA VI: tick only those saves and delete them. Keep all the others.' : esc(t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(sgName(t('transferPath'), window.SGKey?.session(state)))}</span></div></div><div class="actions">${button('← Back to edit','editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div></div>`;
+    return heading(t('uploadTitle'),t('uploadDesc'),3)+`<div class="card-body">${restoreLine('up')}${ipv6Box(false)}${frArrivedLine()}${ssKept()}${head ? `<div class="manifest">${head}</div>` : ''}${uploadOnlyBox()}<div class="mission-steps"><div class="instruction"><div class="instruction-number">01</div><label class="checklist"><input type="checkbox" id="deleted" ${deleted ? 'checked' : ''} ${blocked() ? 'disabled' : ''}><span><strong>${only ? `I deleted only these saves on my PS5: ${esc(goNames)}` : esc(t('deleted'))}</strong><small>${only ? 'PS5: Settings → Saved data → GTA VI: tick only those saves and delete them. Keep all the others.' : esc(t('deleteWhy'))}</small></span></label><span class="route">${crumbs(t('deletePath'))}</span></div><div class="instruction"><div class="instruction-number">02</div><strong>${esc(t('transferSecond'))}</strong><span class="route">${crumbs(t('transferPath'))}</span></div></div><div class="actions">${button('← Back to edit','editAgain','ghost back-btn',blocked())}<span class="muted small">${esc(t('checkFirst'))}</span>${button(t('upload')+' →','upload','primary',uploadBlocked(),subnetMismatch() ? 'aria-describedby="subnet-warning"' : '')}</div></div>`;
   }
   function progress() {
     const p = state.job.progress;
@@ -6316,7 +6336,7 @@
     return heading('Choose a console user','Your saves are ready. Choose whose GTA VI saves to download.',stepOf(state))+`<div class="card-body choose-page"><div class="choose-card"><div class="ok-line">${icon('check')}<span>Save list received from your PS5 · ${c.accounts.length} ${c.accounts.length === 1 ? 'account' : 'accounts'} with GTA VI saves${others.length ? ` · ${others.length} without` : ''}</span></div>${others.length ? `<p class="muted small">New user not in the list yet? Sign in as them on the PS5, play GTA VI and save once, go back to the home screen, then download again.</p>` : ''}${dropdown('owner','Console user',options,chosenOwner,'pickOwner',pending)}<div class="actions">${button(`Download ${pick ? pick.name + '’s' : ''} saves →`,'confirmOwner','primary',pending)}</div></div><p class="muted small countdown-note">The PS5 shows “Preparing to transfer” while it waits.${def ? ` If nobody chooses, it continues with ${esc(def.name)} in ${left} s.` : ''}</p>${logs()}</div>`;
   }
   function runningView() {
-    const j = state.job, stageText = window.SGKey?.stage(j.stage, sgHost()) || copy().stages[j.stage] || t('wait');
+    const j = state.job, stageText = copy().stages[j.stage] || t('wait');
     if (j.stage === 'choose_account' && j.choice) return chooseView(j);
     const pairing = j.kind === 'pair';
     const waiting = j.kind === 'upload' && ['preparing','waiting_console'].includes(j.stage);
@@ -6325,8 +6345,8 @@
     // (ipv6Box); ipv6_no_data (0.9.1): it got an address of this PC and never came, its next start gets another one by itself;
     // ipv6_router (0.9.2): every address failed once. The engine clears the hint when the PS5 connects again, and the banner goes too
     const hints = `${j.hint === 'console_has_save' ? `<div class="banner" role="alert"><div><strong>${esc(t('consoleHasSave'))}</strong>${esc(t('consoleHasSaveDesc'))}</div></div>` : ''}${ipv6Box(true,waiting)}${['ipv6_no_data','ipv6_router'].includes(j.hint) ? `<div class="banner warn" id="ipv6-no-data" role="alert"><div><strong>${esc(t(j.hint === 'ipv6_router' ? 'v6RouterT' : 'v6NoData'))}</strong>${esc(t(j.hint === 'ipv6_router' ? 'v6Router' : 'v6NoDataDesc'))}</div></div>` : ''}${j.hint === 'garlic_wait' ? `<div class="banner info" role="status"><div><strong>${esc(t('garlicWait'))}</strong>${esc(t('garlicWaitDesc'))} ${esc(t('garlicWaitLeft'))} <b id="garlic-wait" data-until="${Number(j.waitUntil) || 0}">${waitLeft(j.waitUntil)}</b></div></div>` : ''}`;
-    const todo = pairing || waiting ? `<div class="instruction"><strong>${esc(t('consoleSteps'))}</strong><span class="route">${crumbs(sgName(pairing ? t('pairPath') : t('transferPath'), window.SGKey?.runs(state)))}</span></div>${pairing ? `<div class="note">${esc(sgName(t('pairNormal')))}</div>` : `<div class="note">${uploadOnlyOn() ? 'Only the changed saves are sent. On the PS5 delete only those; keep all the others.' : esc(t('deleteWhy'))}<span class="route">${crumbs(t('deletePath'))}</span></div>`}` : '';
-    return heading(stageText,protectedTransfer() ? t('dontClose') : t('wait'),stepOf(state))+`<div class="card-body${protectedTransfer() ? ' run-protect' : ''}">${hints}${todo}<div class="run-grid"><div class="status-center">${STAGE_ART[j.stage] ? ps5Art(STAGE_ART[j.stage]) : ''}${prog || '<div class="status-orb running" aria-hidden="true"></div>'}${garlicLine()}${window.SGKey ? window.SGKey.runLine(sgHost()) : ''}<p>${esc(protectedTransfer() ? t('dontCloseDesc') : j.kind === 'download' ? t('restartInfo') : '')}</p></div>${timeline(j)}</div><div class="actions">${cancelButton()}</div>${logs()}</div>`;
+    const todo = pairing || waiting ? `<div class="instruction"><strong>${esc(t('consoleSteps'))}</strong><span class="route">${crumbs(pairing ? t('pairPath') : t('transferPath'))}</span></div>${pairing ? `<div class="note">${esc(t('pairNormal'))}</div>` : `<div class="note">${uploadOnlyOn() ? 'Only the changed saves are sent. On the PS5 delete only those; keep all the others.' : esc(t('deleteWhy'))}<span class="route">${crumbs(t('deletePath'))}</span></div>`}` : '';
+    return heading(stageText,protectedTransfer() ? t('dontClose') : t('wait'),stepOf(state))+`<div class="card-body${protectedTransfer() ? ' run-protect' : ''}">${hints}${todo}<div class="run-grid"><div class="status-center">${STAGE_ART[j.stage] ? ps5Art(STAGE_ART[j.stage]) : ''}${prog || '<div class="status-orb running" aria-hidden="true"></div>'}${garlicLine()}<p>${esc(protectedTransfer() ? t('dontCloseDesc') : j.kind === 'download' ? t('restartInfo') : '')}</p></div>${timeline(j)}</div><div class="actions">${cancelButton()}</div>${logs()}</div>`;
   }
   function completeView() {
     // A green tick that draws itself in a glowing ring, sparkles bursting out, then "Done!". It plays once per upload:
@@ -6370,7 +6390,6 @@
     if (['no_console','console_not_found'].includes(code)) return ['discover','searchAgain'];
     if (code === 'console_changed') return ['change_console','Change PS5'];   // PS5 system update: pair it again
     if (code === 'busy') return ['refresh','refresh'];
-    const sga = window.SGKey?.errorAction(code, state); if (sga) return sga;   // sg_not_ready / sg_check: Get the save ready again
     if (code === 'bad_account') return ['accounts','chooseAccount'];   // /api/account: that account is not in the list (any more)
     if (error.action) return [error.action,'retry'];
     if (['patch','swap_folder'].includes(state.job?.kind)) return ['dismiss','returnEdit'];
@@ -6567,6 +6586,7 @@
     else if (!keyUi.readyOn) keyUi.readyOn = screenKey;
     else if (keyUi.readyOn !== screenKey) keyUi.readyOn = 'gone';
     keyShown = false;
+    vtyAge = vtyFlip();   // 2.1.2: the Velocity switch changed just now: both switches play its short flash (vtyHero, vtyCard)
     let body;
     if (exited || offline) body = astraxoLocked && !exited && PHONE ? `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">Scan the QR code again</h1><p>This phone is not connected to the editor any more. On your PC: GTA VI Save Editor → Tools → Use on phone, then scan the code with this phone.</p></header>` : astraxoLocked && !exited ? `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">Sign in to Astra XO</h1><p>The GTA VI Save Editor works inside a signed-in Astra XO only. Open Astra XO, sign in, then choose PS5 Save Mods → GTA VI Save Editor.</p></header>` : `<header class="card-head"><h1 id="screen-title" tabindex="-1" role="status">${esc(t(exited ? 'quitDone' : 'offline'))}</h1></header>`;
     else if (!state) body = heading(t('loading'),t('wait'),0)+`<div class="card-body"><div class="status-orb running"></div></div>`;
@@ -6609,7 +6629,9 @@
     const shcDlg = !power && window.ShareCodes?.opened?.() ? window.ShareCodes.dialog(shareHost()) : '';
     const noNet = networkBanner && /class="(action-bar|mission-steps)/.test(body) ? ' no-net' : '';   // only Edit and Upload step back (styles.css)
     const keyBox = keyShown ? '' : keyCard(), needsKey = /^<section class="key-card (?!ready)/.test(keyBox) ? ' needs-key' : '';
-    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power || window.PopCard?.by() || shcDlg || window.CarEditor?.isOpen() ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}`}${membersCard()}${stepsNav(step)}${accountCard()}${sideNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}<div class="content${noNet}${needsKey}">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : acctBar()}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyBox}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) && !(view === 'testing' && window.TestingPage?.mine()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}${screenKey === 'testing' ? testingMenu() : ''}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-us">Astra XO by JazzBuzz · discord.gg/vmpcVMerAN</p><p class="foot-main">${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div><div id="win-root" ${power || shcDlg ? 'inert' : ''}>${studioView()}${rpView()}${scPickView()}${gpAddView()}</div><div id="pop-root" ${power || shcDlg ? 'inert' : ''}>${window.PopCard ? window.PopCard.html(outfitsHost()) : ''}</div><div id="shc-root">${shcDlg}</div>`);
+    // 2.1.2 the big Velocity card: on top of the pages a user starts on (Connect, Pair, Download), above the key card
+    const vtyBox = !power && ['connect','pair','download'].includes(screenKey) ? vtyHero() : '';
+    paint(`<div class="app-shell" style="--t:-${((Date.now() % 12000) / 1000).toFixed(2)}s"><div id="page-content" class="layout${PART === 'main' ? ' no-rail' : ''}" ${power || window.PopCard?.by() || shcDlg || window.CarEditor?.isOpen() ? 'inert' : ''}>${PART === 'main' ? '' : `<aside class="sidebar">${PART === 'side' ? '' : `<div class="brand">${brandMark('brand-logo')}<div><div class="brand-title"><span class="wordmark" aria-label="AstraXO"><span class="wm-a">Astra</span><span class="wm-xo">XO</span></span></div><div class="brand-sub">GTA VI Save Editor</div></div></div>${discordCard()}`}${membersCard()}${stepsNav(step)}${accountCard()}${sideNav()}${consoleCard()}${garlicCard()}<div class="side-foot">${power ? '' : topControls()}<span class="edition">${esc(t('version'))} <span class="mono">${esc(state?.version || '—')}</span></span></div></aside>`}${PHONE ? `<div class="phone-scrim" data-action="phoneMenu" aria-hidden="true"></div>` : ''}${PHONE ? fsSheet() : ''}<div class="content${noNet}${needsKey}">${PHONE && !power ? phoneBar(step) : ''}${power ? '' : mockPanel(false)}${power ? '' : newsBar()}${power ? '' : acctBar()}${vtyBox}${progressHead(step)}${quitError ? `<div class="banner" role="alert">${esc(t(quitError))}</div>` : ''}${networkBanner}${keyBox}${view && view !== 'accounts' && running() && !(view === 'friends' && frLive()) && !(view === 'testing' && window.TestingPage?.mine()) ? `<div class="banner info" role="status"><span>A task is still running.</span>${button('Back to task','closeView','small-btn')}</div>` : ''}${subnetWarning(step)}${screenKey === 'testing' ? testingMenu() : ''}<main class="main-card" ${enter}aria-labelledby="screen-title" aria-busy="${pending}">${body}</main><footer class="footer"><p class="foot-us">Astra XO by JazzBuzz · discord.gg/vmpcVMerAN</p><p class="foot-main">${esc(t('footer'))}</p></footer></div></div>${power ? powerView() + mockPanel(true) : ''}${power ? '' : whatsNewView() + discordWelcome() + membersView() + swapInfoView()}${power ? '' : membersPop()}<div class="toasts" id="toasts" aria-live="polite">${toastsHtml()}</div><div class="screen-reader" role="status" aria-live="polite">${esc(exited || offline ? t(exited ? 'quitDone' : 'offline') : state ? copy().stages[state.job?.stage] || t('steps')[step] : t('loading'))}</div></div><div id="win-root" ${power || shcDlg ? 'inert' : ''}>${studioView()}${rpView()}${scPickView()}${gpAddView()}</div><div id="pop-root" ${power || shcDlg ? 'inert' : ''}>${window.PopCard ? window.PopCard.html(outfitsHost()) : ''}</div><div id="shc-root">${shcDlg}</div>`);
     document.documentElement.lang = window.UI_LANGUAGES[lang].locale;
     document.documentElement.classList?.toggle('menu-open', PHONE && menuOpen && !power);
     const live = running() && pctTarget !== null ? `${Math.round(pctTarget)}% · ` : running() ? '… ' : state?.job?.stage === 'uploaded' && state.job.status === 'done' ? '✓ ' : '';
@@ -6868,10 +6890,10 @@
     if (action === 'accounts') { localError = null; dismissedError = errorKey(); view = 'accounts'; openDd = ''; pickConsole = false; render(); return; }   // Choose account: Switch account, nothing sent
     if (action === 'refresh') { localError = null; if (MOCK) { dismissedError = errorKey(); render(); } else await readState(); return; }
     if (pending || offline || exited || quitting) return;
-    if (running() && !['cancel','choose_account','ipv6_on','sg_bridge','sg_signin_open'].includes(action)) return;   // a free key setup can be stopped during a task
+    if (running() && !['cancel','choose_account','ipv6_on'].includes(action)) return;
     if (action === 'cancel' && protectedTransfer()) return;
     if (['swap','swap_many'].includes(action) && upOld()) { upLead(); return; }   // 2026-12-12: after an Upload, a new download first (Save Doctor: doctorFix)
-    if (!['network','discover','console','cancel','forget_account','ipv6_on','sg_bridge','sg_signin_open','velocity'].includes(action) && state?.network?.ok !== true) return;
+    if (!['network','discover','console','cancel','forget_account','ipv6_on','velocity'].includes(action) && state?.network?.ok !== true) return;
     if (action === 'upload' && (!deleted || subnetMismatch() || savesBlocked())) { localError = null; dismissedError = errorKey(); render(); return; }
     if (KEY_WAITS.includes(action) && needKey() && !keyFreeFor(action)) return;   // no GarlicSaves key yet: the key card comes first (the buttons say so)
     if (action === 'patch') {
@@ -6887,7 +6909,7 @@
       if (action === 'network' && state) state.network = result;
       if (action === 'account' && Number.isInteger(result.job)) accountRetry = {job:result.job,body};   // its Retry sends this account again
       if (action === 'open_export') toast('Folder opened in Explorer');
-      if (action === 'console' || action === 'sg_bridge' || action === 'velocity') { pickConsole = false; acceptState(result); }
+      if (action === 'console' || action === 'velocity') { pickConsole = false; acceptState(result); }
       else if (result.job && typeof result.job === 'object' && state) acceptState({...state,job:result.job});   // the engine answers {"job": <id>}: the re-read below brings the job
       await readState();
     } catch (error) {
@@ -7280,8 +7302,8 @@
     if (action === 'gunsClear' && !blocked()) { for (const i of gunItems()) draft[itemKey(i)] = money(i.value); basket.guns[0].clear(); basket.guns[1].clear(); syncPicks(); pack.on.delete('weapons'); render(); return; }
     if (action === 'upPick' && !blocked()) { const k = el.dataset.key, u = el.dataset.up, c = upCars().find(x=>x.key === k), x = upPick.get(k) || new Set(); if (!c) return; if (x.has(u)) x.delete(u); else if (upFree(c).includes(u)) x.add(u); upPick.set(k, x); upSync(); render(); return; }
     if (action === 'upAll' && !blocked()) { upFill(upCount() !== upLeft()); render(); return; }
-    if (action === 'propPick' && !blocked()) { const id = el.dataset.id; if (propPick.has(id)) propPick.delete(id); else propPick.add(id); propSync(); render(); return; }
-    if (action === 'propAll' && !blocked()) { const r = propRow(); const lack = r ? r.garages.filter(g=>!g.owned && !g.wait).map(g=>g.id) : []; const all = lack.length && lack.every(id=>propPick.has(id)); propPick.clear(); if (!all) lack.forEach(id=>propPick.add(id)); propSync(); render(); return; }
+    if (action === 'propPick' && !blocked()) { const id = el.dataset.id; const was = propPick.has(id), homes = homePick(propRow() || {}); if ((propRow()?.homes || []).some(h=>h.id === id)) homes.forEach(h=>propPick.delete(h.id)); if (was) propPick.delete(id); else propPick.add(id); propSync(); render(); return; }
+    if (action === 'propAll' && !blocked()) { const r = propRow(); const lack = r ? r.garages.filter(g=>!g.owned && !g.wait).map(g=>g.id) : []; const all = lack.length && lack.every(id=>propPick.has(id)); lack.forEach(id=>propPick.delete(id)); if (!all) lack.forEach(id=>propPick.add(id)); propSync(); render(); return; }
     if (action === 'trialZone') { trialOpen = !trialOpen; trialAt = Date.now(); render(); return; }   // 0.5.1: fold / unfold New features
     if (action === 'toggleFeature' && !blocked()) {
       const id = el.dataset.feature;
@@ -7312,7 +7334,6 @@
       else void perform(r,localError?.body || (r === 'account' && switchedHere() ? accountRetry.body : null) || {});   // Retry of a switch: the same account
       return;
     }
-    if (window.SGKey?.action(action, el, sgHost())) return;   // sg_bridge, sg_fix, sg_slot, sg_signin_open
     void perform(action);
   });
   // 0.4.0 boxes: the phone list, weapon kits and saved outfits. Every one checks the rules itself (room, owned, locked

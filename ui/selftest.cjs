@@ -2473,7 +2473,7 @@ function createHarness(mock = true, storage = new Map(), failStartup = false, qu
   const winListeners = {};
   sandbox.window = sandbox;
   const context = vm.createContext(sandbox);
-  for (const file of ['i18n.js','locales.js','outfit-studio.locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','npcwear.locales.js','npcwear.js','maskwheel.locales.js','maskwheel.js','codes.locales.js','codes.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','look-builder-data.js','look-builder.js','sgkey.locales.js','sgkey.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
+  for (const file of ['i18n.js','locales.js','outfit-studio.locales.js','ps5-paths.js','mock.js','completion.js','completion-127.locales.js','popcard.js','community.js','outfits.js','garage-page.locales.js','garage-page.js','money-page.locales.js','money-page.js','vehicles-127.locales.js','transfer-127.locales.js','world-127.locales.js','barber-127.locales.js','npcwear.locales.js','npcwear.js','maskwheel.locales.js','maskwheel.js','codes.locales.js','codes.js','characters.js',...more,'testing.locales.js','testing.js','body-page.locales.js','body-page.js','look-builder-data.js','look-builder.js','app.js'].filter(f=>!late.includes(f) && (f !== 'characters.js' || fs.existsSync(path.join(here,f))))) new vm.Script(fs.readFileSync(path.join(here,file),'utf8'),{filename:file}).runInContext(context);
   function dispatch(type,target,extra = {}) { assert.ok(target,`Missing ${type} target`); if (target.disabled && type === 'click') return; for (const fn of root.listeners[type] || []) fn({target,preventDefault(){},...extra}); }
   function scenario(id) { const select = doc.getElementById('scenario'); select.value = id; dispatch('change',select); }
   function language(id) { const select = doc.getElementById('language'); select.value = id; dispatch('change',select); }
@@ -2535,7 +2535,7 @@ async function catsChecks() {
   check(subs.length && subs.every(b=>b.attrs.role === 'tab' && /^SVG\.ico SPAN\.mn-sname( EM\.trial-chip)?( SMALL\.mn-n| SMALL\.mn-info| SPAN\.ts-badge)?$/.test(sbuild(b)) && word(b) && (b.attrs['data-action'] === 'openView' || h.doc.getElementById(b.attrs['aria-controls'])))
     && subs.filter(b=>b.attrs.tabindex === '0').map(b=>b.id).join() === 'cat-money,cat-styles,cat-outfits-make,veh-side-app,cat-weapons,cat-completion', 'Menu: every sub tab the same build (icon, name, Trial or a count) and tied to its page; one of each row can be reached by Tab');
   check(['player','looks','wardrobe','garage','weapons','progress'].map(g=>row(g).map(b=>b.id).join()).join('|') === 'cat-money,cat-character|cat-styles,cat-tattoos,cat-lookbuilder|cat-outfits-make,cat-clothing,cat-outfits|veh-side-app,veh-side-ups,veh-side-props,veh-side-comm|cat-weapons|cat-completion,cat-trophies,nav-testing'
-    && ['player','looks','wardrobe','garage','weapons','progress'].map(g=>row(g).map(word).join(',')).join('|') === [[EN.cat_money, EN.mnSkills], [EN.mnHair, EN.cat_tattoos, h.sandbox.LookBuilder.words().name], [EN.ozMake, EN.cat_clothing, EN.cat_outfits], [EN.mnAddCars, 'Upgrades', 'More garages', EN.ccName], [EN.cat_weapons], [EN.cxTab, EN.cat_trophies, EN.mnReplay]].map(x=>x.join(',')).join('|')
+    && ['player','looks','wardrobe','garage','weapons','progress'].map(g=>row(g).map(word).join(',')).join('|') === [[EN.cat_money, EN.mnSkills], [EN.mnHair, EN.cat_tattoos, h.sandbox.LookBuilder.words().name], [EN.ozMake, EN.cat_clothing, EN.cat_outfits], [EN.mnAddCars, 'Upgrades', 'Homes & more garages', EN.ccName], [EN.cat_weapons], [EN.cxTab, EN.cat_trophies, EN.mnReplay]].map(x=>x.join(',')).join('|')
     && row('garage').every(b=>b.attrs['data-cat'] === 'vehicles' && b.attrs['aria-controls'] === 'veh-pane-' + b.attrs['data-veh']) && Q('#cat-outfits').attrs['data-oz'] === 'looks' && Q('#cat-outfits-make').attrs['data-oz'] === 'make'
     && Q('#nav-testing').attrs['data-view'] === 'testing' && Q('#cat-money').attrs.title === EN.catHint_money,
     'Menu: each main tab’s sub tabs in the owner’s order and words (Garage: one for each side of Vehicles; Wardrobe: Create your outfit; Progress: Mission replay); a category’s line on the mouse');
@@ -3606,7 +3606,8 @@ async function main() {
   await outfitsPageChecks();
   await maskWheelChecks();   // 2026-12-16 Mask wheel (Trial)
   await closeBlockChecks();   // 2.0.2 X closes Astra XO again
-  await sgKeyChecks();   // 2.0.0 Free key · Save Garage by NotHGM (Trial): the switch in the GarlicSaves card
+  await freeKeyGoneChecks();   // 2.1.2 the Free key (Save Garage by NotHGM) is gone from every build
+  await velocityCardChecks();   // 2.1.2 the big Velocity card (Trial) on Connect, Pair and Download
   await undoLimitChecks();
   await communityCarsChecks();
   await garagePageChecks();
@@ -6702,9 +6703,9 @@ async function catalogChecks() {
   const hasClass = (el, k) => (el?.attrs.class || '').split(/\s+/).includes(k);
   const freeSpot = () => { const free = () => qa('[data-action="gpSpot"]').find(b=>hasClass(b, 'free')); if (!free()) h.click('.gx-stat[data-f="free"]'); return free(); };
   const putInGarage = key => { h.dispatch('click', freeSpot()); const b = q(`[data-action="gpAddPick"][data-key="${key}"]`); if (b) h.click(`[data-action="gpAddPick"][data-key="${key}"]`); else h.click('[data-action="gpAddClose"]'); return !!b; };
-  check(q('#veh-side-garage').attrs['aria-selected'] === 'true' && cls(q('#mn-garage')).includes('on') && label(q('#mn-garage').querySelector('.mn-name')) === 'Garage' && label(q('#veh-side-garage').querySelector('.mn-sname')) === 'My cars' && !('hidden' in q('#ecat-pane-vehicles').attrs),'Vehicles: open in Garage, on My cars (0.8.5: categories in place of the tabs; 2.0.0: the menu)');
+  check(q('#veh-side-garage').attrs['aria-selected'] === 'true' && cls(q('#mn-garage')).includes('on') && label(q('#mn-garage').querySelector('.mn-name')) === 'Homes & garages' && label(q('#veh-side-garage').querySelector('.mn-sname')) === 'My cars' && !('hidden' in q('#ecat-pane-vehicles').attrs),'Vehicles: open in Garage, on My cars (0.8.5: categories in place of the tabs; 2.0.0: the menu)');
   check(label(q('#cat-tattoos').querySelector('.mn-sname')) === 'Tattoos' && !qa('.mn-sname').some(s=>label(s) === 'Cars'),'Categories: My cars and Add cars (not Cars), and Tattoos');
-  check(qa('.mn-tab .mn-name').map(label).join('|') === 'Player|Looks|Wardrobe|Garage|Weapons|Progress' && qa('.mn-stab .mn-sname').map(label).join('|') === 'Money|Skills and health|Hair and beards|Tattoos|Look builder|Create your outfit|Clothes|Outfits|My cars|Add cars|Upgrades|More garages|Community cars|Weapons|Completion|Trophies & Map|Mission replay' && !qa('.ecat-subtab').length,'0.8.5 categories in order; 2026-12-11: Clothes and Outfits are two categories, each with one page and no sub tabs; 2026-12-14: Styles; 2.0.0: the menu, six main tabs and their sub tabs');
+  check(qa('.mn-tab .mn-name').map(label).join('|') === 'Player|Looks|Wardrobe|Homes & garages|Weapons|Progress' && qa('.mn-stab .mn-sname').map(label).join('|') === 'Money|Skills and health|Hair and beards|Tattoos|Look builder|Create your outfit|Clothes|Outfits|My cars|Add cars|Upgrades|Homes & more garages|Community cars|Weapons|Completion|Trophies & Map|Mission replay' && !qa('.ecat-subtab').length,'0.8.5 categories in order; 2026-12-11: Clothes and Outfits are two categories, each with one page and no sub tabs; 2026-12-14: Styles; 2.0.0: the menu, six main tabs and their sub tabs');
   check(!q('[data-action="vehWay"]') && !q('#veh-phone') && !q('#veh-garage') && !q('#veh-mine') && !q('#veh-grid') && !q('[data-action="seeMine"]') && !q('[data-nv]') && !q('[data-car]') && sc() && !('hidden' in sc().attrs) && sc().querySelector('.sc-phone'),
     '0.8.5 Vehicles: no All cars, Garage copies or By place tabs, no whole list on the page: your Scooter Bros app cars straight away');
   const newRows = () => sc().querySelectorAll('.sc-car').filter(li=>hasClass(li, 'new'));
@@ -9164,7 +9165,46 @@ async function lookBuilderChecks() {
   // Jason: a Beards slot, no Lashes, his own draft
   g.click('#lkb-who-1'); await settle();
   check(el(g, 'lkb-who-1').attrs['aria-pressed'] === 'true' && slotKeys().includes('beard') && !slotKeys().includes('lashes') && !rows(g).length, 'Look builder: Jason: his own draft, a Beards slot, no Lashes');
-  console.log('PASS: Look builder (Trial): four panels, the bar, slots, costume pieces only on request, cards, hair colour, styles and colours, search, favourites, lock, Clear, Undo / Redo, Surprise me, My looks, Wild ideas, Look #, Put in my save (hair, outfit place, face), Jason');
+  // the parlours' tattoos (the Tattoo editor's list and picks): a slot per body part, the picture's source named and linked, worn ones
+  // marked and taken off with a click; put in, they are the Tattoo editor's picks (basket.tatAdd, tatOff); a face leaves them on
+  { const k = createHarness(true, new Map(), false, '&ch=1', false, [], [...STUDIO_JS,'body-tattoos.js']), EN2 = k.sandbox.UI_COPY.en; k.scenario('edit'); await settle(); k.click('[data-action="edCat"][data-cat="lookbuilder"]'); await settle();
+    const ink = () => k.sandbox.LookBuilder._state.look[0].ink, keys = () => k.root.querySelectorAll('#lkb-rail .lkb-slot').map(b=>b.attrs['data-slot']).filter(x=>/^tt:/.test(x || ''));
+    check(keys().join() === 'tt:torso,tt:back,tt:larm,tt:rarm,tt:rleg,tt:none' && deep(el(k, 'lkb-s-tt-back')).includes(EN2.ttZback), 'Look builder: Lucia’s parlour tattoos: a slot for each body part that has some', keys().join());
+    k.click('#lkb-s-tt-back'); await settle();
+    check(deep(el(k, 'lkb-c-tt-57581772')).includes('Amphiptere') && deep(el(k, 'lkb-grid')).includes('via Game8.co') && el(k, 'lkb-shelf').querySelector('[data-action="openCredit"][data-kind="t"]'), 'Look builder: a tattoo’s card has its picture with "via Game8.co", and the shelf links Game8’s list');
+    k.click('#lkb-c-tt-57581772'); await settle();
+    check(ink().add.join() === '57581772' && el(k, 'lkb-c-tt-57581772').attrs['aria-pressed'] === 'true' && deep(rows(k)[0]).includes('Amphiptere') && !rl(k).includes('Amphiptere'), 'Look builder: a tattoo picked is in Your look only, nothing in the changes yet');
+    k.click('#lkb-s-tt-rarm'); await settle();
+    check(el(k, 'lkb-c-tt-573121bc').attrs['aria-pressed'] === 'true', 'Look builder: a tattoo she wears is marked as on');
+    k.click('#lkb-c-tt-573121bc'); await settle();
+    check(ink().off.join() === '573121bc' && el(k, 'lkb-c-tt-573121bc').attrs['aria-pressed'] === 'false' && rows(k).some(r=>deep(r).includes('Barbed Rose') && deep(r).includes(EN2.ttGone)), 'Look builder: a click takes a worn tattoo off, and Your look says so');
+    k.click('#lkb-make'); await settle(); k.click('#lkb-put'); await settle(); await settle();
+    check(/\+ Amphiptere, − Barbed Rose/.test(rl(k)) && deep(el(k, 'lkb-msg')).includes('In your changes now'), 'Look builder: put in: the tattoos are the Tattoo editor’s picks in the Review', deep(el(k, 'lkb-msg')));
+    k.click('#lkb-close'); await settle(); k.click('#lkb-undo'); await settle();
+    k.click('#lkb-make'); await settle(); k.click('#lkb-put'); await settle(); await settle();
+    check(rl(k).includes('+ Amphiptere') && !rl(k).includes('Barbed Rose'), 'Look builder: undone and put in again: the tattoo stays on, the other pick is kept');
+    k.click('#lkb-close'); await settle(); k.click('#lkb-save'); await settle(); k.click('#lkb-clear'); await settle();
+    check(!ink().add.length && !rows(k).length, 'Look builder: Clear takes the tattoos out of the draft');
+    k.click('#lkb-mine'); await settle(); k.click('#lkb-pop [data-action="lkbUse"]'); await settle(); check(ink().add.join() === '57581772', 'Look builder: My looks keeps the tattoos of a look');
+    const num = el(k, 'lkb-lookno'); num.value = '614'; k.dispatch('input', num); k.click('#lkb-lookgo'); await settle();
+    check(k.sandbox.LookBuilder._state.look[0].face && ink().add.length === 1 && !el(k, 'lkb-s-tt-back').attrs.class.includes('locked'), 'Look builder: a face leaves the tattoos on: they go on the look she wears after this, as in the Tattoo editor');
+    k.click('#lkb-who-1'); await settle(); k.click('#lkb-s-tt-back'); await settle(); check(el(k, 'lkb-c-tt-cc7416b3') && !el(k, 'lkb-c-tt-57581772'), 'Look builder: Jason has his own tattoos');
+    // on the figure (a stand-in for the 3D stage): what they wear after this, again only when it changes; no room for one: said
+    const on = {}, inks = [], worn = [], st = {on(e, fn) { on[e] = fn; return this; }, mount() {}, setLook:async(who, list)=>{ worn.push(list.length); return {}; }, setInk:(who, list)=>{ inks.push([who, ...list.map(x=>x.id + ':' + x.zone)].join(' ')); }, view() {}, dispose() {}};
+    k.sandbox.Stage3D = {create:o=>{ st.o = o; return st; }, choice:()=>true, setEnabled() {}, words:()=>({})};
+    k.click('#lkb-who-0'); await settle(); k.click('#lkb-s-tt-rarm'); await settle();
+    check(inks.length === 1 && inks[0] === 'lucia 573121bc:rarm 35e91cde:rleg 95ba96a9:torso 57581772:back' && typeof st.o.ink?.load === 'function' && st.o.ink.url('57581772') === 'pic/t/57581772.webp?v=t1', 'Look builder: the figure gets the tattoos worn after this, with their body part, once', inks.join('|'));
+    k.click('#lkb-c-tt-573121bc'); await settle();
+    check(inks.length === 2 && !inks[1].includes('573121bc'), 'Look builder: a tattoo taken off leaves the figure', inks.join('|'));
+    on.ink({who:'lucia', drawn:[], more:['57581772']}); await settle();
+    check(deep(el(k, 'lkb-miss')).includes('Amphiptere'), 'Look builder: a tattoo the figure has no room for is named under it');
+    // clothes come off the figure, not out of the look, while a tattoo shelf is open (as at the parlour in the game)
+    k.click('#lkb-fromnow'); await settle();
+    const on3 = () => Number((deep(el(k, 'lkb-app')).match(/(\d+) pieces? on/) || [])[1] || 0), had = on3(), bare = worn.at(-1), say = () => deep(el(k, 'lkb-miss'));
+    check(had > 0 && say().includes('They stay in your look'), 'Look builder: at the tattoos the figure is without clothes, and says the look keeps them', [had, worn, say()].join('|'));
+    k.click('#lkb-s-hair'); await settle();
+    check(worn.at(-1) === bare + had && on3() === had && say().includes('Tattoos under clothes'), 'Look builder: away from the tattoos the clothes are back on, with a line that they hide tattoos', [had, on3(), worn, say()].join('|')); }
+  console.log('PASS: Look builder (Trial): four panels, the bar, slots, costume pieces only on request, cards, hair colour, styles and colours, search, favourites, lock, Clear, Undo / Redo, Surprise me, My looks, Wild ideas, Look #, Put in my save (hair, outfit place, face), Jason, the parlours’ tattoos (put on, taken off, on the figure)');
 }
 // 2026-12-16 Body Editor (Trial, 1.2.7; ui/body-page.js): a category of its own after Characters, with a live 3D figure (ui/body3d/stage.js,
 // loaded as a module: this harness has none, so the page must say so in one line and work without it), Lucia | Jason, the tabs Body,
@@ -10617,64 +10657,124 @@ async function shareCodesChecks() {
 // 2026-12-11 the stand-in engine for the two new pages (Outfits, Community cars): the demo's answers for one scene, changed by
 // cat(catalog answer, body) and state(the save list); answer {route: fn(body)} says something else, an {error, detail} of it
 // is a refusal (409). sent: every request, {route, body}. live: the page as in a browser (text nodes and <template>)
-// 2.0.0 Free key · by NotHGM (Trial): ui/sgkey.js hooked into the page (review: "the switch is not in the page
-// yet"). The switch sits in the left menu's GarlicSaves card: off with the three steps and the credit, each setup step
-// (download with its bar, sign-in code, error), ready; no own key asked while it is on; the PS5's names; Get the save ready
-// before the delete step; more saves; who works on it; every error of its tasks; a failed install's copy; About; German.
-async function sgKeyChecks() {
-  const read = f => fs.readFileSync(path.join(here,f),'utf8'), SG = {installed:true, version:'1.63.1', min:'1.59.4', ok:true, on:true, session:true, ready:false, broken:false, waiting:[], setup:null};
-  const open = (scene, sg, more = ()=>{}) => { let S = null;
-    return ozServer(scene, {live:false, state:st=>{ S = st; if (sg) st.sg = {...SG, ...sg}; more(st); },
-      answer:{sg_bridge:b=>{ S.sg = {...S.sg, on:b.on === true, setup:b.on === true ? {step:'check'} : null}; return JSON.parse(JSON.stringify(S)); }}}); };
+// 2.1.2 (the owner, 2026-12-18: "remove the save garage made by NotHGM ... Remove it. We don't need it"): the Free key of 2.0.0
+// (Save Garage by NotHGM, ui/sgkey.js) is gone from every build. Its four files are gone and no page file loads or names them;
+// app.js has none of its hooks, actions or buttons; no window.SGKey; none of its words in any of the 10 languages, also where
+// an engine still sends an old state.sg (on, with a download of its own, while one of its tasks runs); a user who had it on and
+// has no key of his own sees the key card and GarlicTransfer's names, as on Mac and Linux, and Velocity; the engine has no
+// switch (engine/test_velocity.py checks the rest); About & credits keeps the Save Garage line, without the Free key's section.
+async function freeKeyGoneChecks() {
+  const read = f => fs.readFileSync(path.join(here,f),'utf8'), LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'];
   const raw = e => e ? e.textContent + ' ' + e.children.map(raw).join(' ') : '', say = e => raw(e).replace(/\s+/g,' ').replace(/ ([.,])/g,'$1').trim();
-  const has = (t, q) => !!t.r.root.querySelector(q), all = t => say(t.r.root), Q = (t, q) => t.r.root.querySelector(q);
-  const group = t => { const g = Q(t, '#sgk')?.closest('.side-group'); return g && say(g.querySelector('.side-title')) === 'GarlicSaves' && !!g.closest('.sidebar'); };
-  { const html = read('index.html'), at = f => html.indexOf(`<script defer src="${f}"></script>`);
-    check(at('locales.js') < at('sgkey.locales.js') && at('sgkey.locales.js') < at('sgkey.js') && at('sgkey.js') < at('app.js') && html.includes('<link rel="stylesheet" href="sgkey.css">'),
-      'Free key: index.html loads its words, its file and its look before app.js'); }
-  { const t = await open('pair', null); check(!has(t, '#sgk') && !all(t).includes('Free key') && !all(t).includes('Save Garage Pairing'), 'Free key: nothing of it where the engine has no switch (not Windows)'); }
-  { const t = await open('pair', {on:false, session:false}, st=>{ st.garlic = {hasKey:false, login:{status:'idle'}}; }), card = say(Q(t, '#sgk'));
-    check(group(t) && Q(t, '#sgk-switch')?.attrs['aria-pressed'] === 'false' && card.includes('Free key') && card.includes('Trial') && card.includes('Turn it on.') && card.includes('Pair and Download as usual')
-      && card.includes('by NotHGM') && !card.includes('Save Garage by') && !card.includes('github.com') && card.includes('Off. Your own GarlicSaves key is used.'), 'Free key: off, in the left menu\'s GarlicSaves card: the switch, Trial, the steps, his name: ' + card.slice(0, 160));
-    check(has(t, '.key-card') && Q(t, '[data-action="pair"]').disabled && all(t).includes('GarlicTransfer Pairing'), 'Free key off: the own key card is there as before');
-    t.r.click('#sgk-switch'); await t.settle(); check(JSON.stringify(t.last('sg_bridge')) === '{"on":true}' && Q(t, '#sgk-switch')?.attrs['aria-pressed'] === 'true' && say(Q(t, '#sgk')).includes('Looking for the newest Save Garage'), 'Free key: one click turns it on, the setup shows at once');
-    t.r.click('#sgk-by'); await t.settle(); check(t.last('sg_github') === null && !Q(t, '#sgk-by')?.attrs['data-action'], 'Free key: his name is plain text and opens nothing (the owner, 2026-12-17: no link in the tool)'); }
-  { const t = await open('pair', {on:false, session:false, setup:{step:'download', got:3145728, total:6291456, percent:50}}), card = say(Q(t, '#sgk'));
-    check(card.includes('Downloading free key · by NotHGM') && Q(t, '#sgk [role="progressbar"]')?.attrs['aria-valuenow'] === '50' && card.includes('3.0 / 6.0 MB') && Q(t, '#sgk-switch')?.attrs['aria-pressed'] === 'true',
-      'Free key: "Downloading free key · by NotHGM" with its bar: ' + card.slice(0, 120)); }
-  { const t = await open('pair', {on:false, session:false, setup:{step:'signin', code:'WXYZ-1234', left:540}});
-    check(say(Q(t, '#sgk-code')) === 'WXYZ-1234' && say(Q(t, '#sgk')).includes('Sign in to GarlicSaves once') && say(Q(t, '#sgk')).includes('9 min left'), 'Free key: the sign-in code to enter on GarlicSaves');
-    t.r.click('#sgk-open'); await t.settle(); check(t.last('sg_signin_open') !== null, 'Free key: Open GarlicSaves page asks the engine (it opens only garlicsaves.com)'); }
-  { const t = await open('pair', {on:false, session:false, setup:{step:'error', error:{code:'sg_install', detail:'it ended with code 2'}}});
-    check(say(Q(t, '#sgk-err')).includes('Save Garage did not install, so it is not used') && Q(t, '#sgk-switch')?.attrs['aria-pressed'] === 'false', 'Free key: a setup that stopped says why, the switch is off'); }
-  { const t = await open('pair', {session:false}, st=>{ st.garlic = {hasKey:false, login:{status:'idle'}}; });
-    check(group(t) && say(Q(t, '#sgk-ready')).includes('Free key ready') && !has(t, '.key-card') && !Q(t, '[data-action="pair"]').disabled && all(t).includes('Save Garage Pairing') && !all(t).includes('GarlicTransfer Pairing')
-      && !all(t).includes(t.r.sandbox.UI_COPY.en.keyMissing), 'Free key on: "Free key ready", no own key asked, the name the PS5 lists');
-    t.r.click('#sgk-switch'); await t.settle(); check(JSON.stringify(t.last('sg_bridge')) === '{"on":false}', 'Free key: one click turns it off again (the own key, e.g. a priority key)'); }
-  { const t = await open('pair', {broken:true}); check(say(Q(t, '#sgk-fix')).includes('did not install') && !has(t, '#sgk-ready'), 'Free key: a failed install\'s copy is never "ready"');
-    t.r.click('#sgk [data-action="sg_fix"]'); await t.settle(); check(JSON.stringify(t.last('sg_bridge')) === '{"on":true}', 'Free key: Get it again sets it up again'); }
-  { const t = await open('upload', {});
-    check(has(t, '#sg-ready') && !has(t, '#deleted') && !has(t, '[data-action="upload"]'), 'Free key: before "ready" no delete step and no Upload');
-    t.r.click('[data-action="sg_ready"]'); await t.settle(); check(t.last('sg_ready') !== null && t.last('upload') === null, 'Free key: Get the save ready asks the engine'); }
-  { const t = await open('upload', {ready:true}), u = await open('upload', {session:false});
-    check(!has(t, '#sg-ready') && has(t, '#deleted') && has(t, '[data-action="upload"]') && all(t).includes('Save Garage') && !has(u, '#sg-ready') && has(u, '#deleted'), 'Free key: ready: the delete step and Upload; a download made without it uploads as before'); }
-  { const t = await open('upload', {on:false}); check(has(t, '#sg-own'), 'Free key off with its download: the way on without it');
-    t.r.click('[data-action="sg_own"]'); await t.settle(); check(t.last('sg_own') !== null, 'Free key: Send without Save Garage asks the engine'); }
-  { const f = 'sdimg_SAVEDATASARC0007', t = await open('edit', {waiting:[{file:f}]}); check(say(Q(t, '#sg-waiting')).includes('1 more save'), 'Free key: the save not unlocked yet is named on the edit page');
-    t.r.click('#sg-waiting [data-action="sg_slot"]'); await t.settle(); check(t.last('sg_slot')?.file === f, 'Free key: Get this save: ' + JSON.stringify(t.last('sg_slot'))); }
-  { const t = await open('edit', {}, st=>Object.assign(st.job, {id:8, kind:'sg_ready', status:'running', stage:'encrypting', error:null, sg:{who:'sg', position:3, waits:false}}));
-    check(say(Q(t, '#sg-line')) === 'Free key · by NotHGM. Save Garage’s free service is working on it. Place in the queue: 3. Do not open Save Garage now.', 'Free key: who works on it: ' + say(Q(t, '#sg-line'))); }
-  const codes = [...read('../engine/app.py').matchAll(/Fail\('(sg_\w+)'/g), ...read('../engine/sgbridge.py').matchAll(/SGError\('(sg_\w+)'/g)].map(m=>m[1]), bad = [];
-  for (const code of new Set(codes)) { const t = await open('edit', {}, st=>Object.assign(st.job, {id:9, kind:'download', status:'error', stage:'sg_start', error:{code, detail:''}})), head = say(Q(t, '.card-head p'));
-    if (!head || head === t.r.sandbox.UI_COPY.en.errors.internal) bad.push(code); }
-  check(new Set(codes).size >= 12 && new Set(codes).has('sg_broken') && !bad.length, `Free key: each of its ${new Set(codes).size} task errors has its own words: ` + bad);
-  { const t = await open('pair', {}); t.r.click('[data-action="openView"][data-view="about"]'); await t.settle();
-    const sec = t.r.root.querySelectorAll('.about-sec').find(s=>say(s.querySelector('h2')) === t.r.sandbox.UI_COPY.en.sgkAboutT);
-    check(sec && say(sec).includes('Free key · by NotHGM') && say(sec).includes('used with his permission') && !/http|github\.com/i.test(say(sec)),
-      'Free key: About & credits has its own section, "Free key · by NotHGM", no web address and no GitHub page (the owner, 2026-12-17)');
-    t.r.language('de'); await t.settle();   // the left menu, with the card, is on every page
-    check(say(Q(t, '#sgk')).includes('Gratis-Schlüssel') && say(Q(t, '#sgk')).includes('by NotHGM') && !say(Q(t, '#sgk')).includes('Save Garage by'), 'Free key: in German too, his name as it is ("by NotHGM", the owner 2026-12-17)'); }
-  console.log('PASS: 2.0.0 Free key · by NotHGM (Trial): in the left menu\'s GarlicSaves card, every setup step, no own key while on, Get the save ready first, its errors, About.');
+  // its own words as the page showed them in the 10 languages (ui/sgkey.locales.js of 2.0.0: the line of the switch when off,
+  // "Free key ready"), its credit line, the name the PS5 listed for this PC and its upload step
+  const WORDS = ['Off. Your own GarlicSaves key is used.','已关闭。使用你自己的 GarlicSaves 密钥。','已關閉。使用你自己的 GarlicSaves 金鑰。','オフ。自分の GarlicSaves キーを使います。','꺼짐. 내 GarlicSaves 키를 사용해요.',
+    'Apagada. Se usa tu propia clave de GarlicSaves.','Desligada. Sua própria chave do GarlicSaves é usada.','Aus. Dein eigener GarlicSaves-Schlüssel wird benutzt.','Désactivée. Votre propre clé GarlicSaves est utilisée.','Выключено. Используется ваш ключ GarlicSaves.',
+    'Free key ready','免费密钥已就绪','免費金鑰已就緒','無料キーの準備完了','무료 키 준비 완료','Clave gratis lista','Chave grátis pronta','Gratis-Schlüssel bereit','Clé gratuite prête','Бесплатный ключ готов'];
+  const PAGE = [...WORDS, 'Free key','Free key · by NotHGM','Save Garage Pairing','Get the save ready'];
+  const OLD = {installed:true, version:'1.63.1', min:'1.59.4', ok:true, on:true, session:false, ready:false, broken:false, waiting:[], setup:null};
+  const open = (scene, more = ()=>{}) => ozServer(scene, {live:false, state:more});
+  const Q = (t, q) => t.r.root.querySelector(q);
+  const none = t => !Q(t, '#sgk') && !Q(t, '#sgk-switch') && !Q(t, '.sgk') && !Q(t, '[data-action="sg_bridge"]') && !Q(t, '#sg-line') && !Q(t, '#sg-ready') && !Q(t, '#sg-own') && !Q(t, '#sg-waiting') && t.r.sandbox.SGKey === undefined;
+  { const html = read('index.html'), app = read('app.js'), files = fs.readdirSync(here).filter(f=>/\.(js|cjs|mjs|css|html)$/.test(f) && f !== 'selftest.cjs');
+    check(['sgkey.js','sgkey.css','sgkey.locales.js','sgkey.test.cjs'].every(f=>!fs.existsSync(path.join(here,f))) && !/sgkey/i.test(html) && files.every(f=>!/sgkey|SGKey/.test(read(f))),
+      'Free key gone (2.1.2): ui/sgkey.js, sgkey.css, sgkey.locales.js and sgkey.test.cjs are gone, and no page file loads or names them');
+    check(!/\bsgHost\b|\bsgName\b|'sg_(bridge|signin_open|again|fix|slot|ready|own)'|data-action="sg_|class="sgk/.test(app) && !/\.sgk/.test(read('styles.css')), 'Free key gone: app.js has none of its hooks, actions or buttons, styles.css none of its looks');
+    check(/^BRIDGE_OK = False$/m.test(read('../engine/app.py')), 'Free key gone: the engine has its switch in no build (BRIDGE_OK = False; engine/test_velocity.py checks state.sg and the rest)'); }
+  { const UI = createHarness().sandbox.UI_COPY, J = JSON.stringify;
+    check(LANGS.every(l=>!Object.keys(UI[l]).some(k=>/^sgk/.test(k)) && !Object.keys(UI[l].errors || {}).some(k=>/^sg_/.test(k)) && !Object.keys(UI[l].stages || {}).some(k=>/^sg_/.test(k)) && !WORDS.some(w=>J(UI[l]).includes(w))),
+      'Free key gone: none of its words in any of the 10 languages (no sgk* word, no errors.sg_*, no stages.sg_*)'); }
+  // a user who had it on and has no GarlicSaves key of his own, after the update (an engine that still sends its old state.sg)
+  { const t = await open('pair', st=>{ st.garlic = {hasKey:false, login:{status:null}}; st.sg = {...OLD}; }), bad = [];
+    const card = Q(t, '.key-card'), side = Q(t, '.sidebar');
+    check(none(t) && card && say(card).includes(t.r.sandbox.UI_COPY.en.keyTitle) && Q(t, '[data-action="garlicLogin"]') && Q(t, '[data-action="pair"]').disabled && say(t.r.root).includes('GarlicTransfer Pairing')
+      && say(side).includes(t.r.sandbox.UI_COPY.en.keyMissing) && Q(t, '#vty-hero') && Q(t, '#vty-switch'),
+      'Free key gone: a user who had it on and has no key of his own sees the key card ("Get your free GarlicSaves key"), as on Mac and Linux, GarlicTransfer\'s names, and Velocity');
+    for (const l of LANGS) { t.r.language(l); await t.settle(); const x = say(t.r.root); if (!none(t) || PAGE.some(w=>x.includes(w))) bad.push(l); }
+    t.r.language('en'); await t.settle();
+    check(!bad.length, 'Free key gone: no card, switch or word of it on the page in any of the 10 languages: ' + bad);
+    t.r.click('[data-action="openView"][data-view="about"]'); await t.settle();
+    const about = say(Q(t, '.main-card'));
+    check(about.includes(SG_LINE) && !about.includes('Free key') && !t.r.root.querySelectorAll('.about-sec h2').some(h=>/Free key/.test(say(h))),
+      'Free key gone: About & credits keeps the Save Garage line (its other code is used), without the Free key\'s section'); }
+  // its tasks and its download, as an old engine would send them: the page shows this editor's own steps
+  { const t = await open('pair', st=>{ st.sg = {...OLD}; Object.assign(st.job, {id:7, kind:'pair', status:'running', stage:'pair_waiting_console', error:null, sg:{who:'sg', position:2, waits:false}}); }), x = say(t.r.root);
+    check(none(t) && x.includes('GarlicTransfer Pairing') && !PAGE.some(w=>x.includes(w)), 'Free key gone: a pairing that runs shows this editor\'s own steps and names'); }
+  { const t = await open('upload', st=>{ st.sg = {...OLD, session:true}; }), u = await open('edit', st=>{ st.sg = {...OLD, session:true, waiting:[{file:'sdimg_SAVEDATASARC0007'}]}; });
+    check(none(t) && none(u) && Q(t, '#deleted') && Q(t, '[data-action="upload"]') && !PAGE.some(w=>say(t.r.root).includes(w) || say(u.r.root).includes(w)),
+      'Free key gone: the Upload page has the delete step and Upload as before; no "Get the save ready", no "more saves" on the edit page'); }
+  console.log('PASS: 2.1.2 the Free key (Save Garage by NotHGM) is gone: its files, hooks, words in 10 languages and engine switch; an old state.sg draws nothing; the key card, GarlicTransfer and About as on Mac and Linux.');
+}
+// 2.1.2 (the owner, 2026-12-18: "we have a velocity ... it's hidden down ... I want ... visible for the people with on the
+// main page, and like people can toggle it on or off ... more like popped out, animated ... People can really know exactly
+// what is it"): the big Velocity card (app.js vtyHero) on top of Connect, Pair and Download on the PC, above the step strip
+// and the key card; not on the other pages, not on the phone. What it is, what it does when on, what GarlicSaves still does,
+// On or Off, the Trial mark, its words in the 10 languages. One switch with the small one in the left menu: one click on
+// either sends /api/velocity {on}, and both show the new state; both are off while a request waits and while a task runs.
+// The looks: a slow neon frame and an inviting pulse phase-locked with var(--t), one flash on a change, a calm glow when on,
+// nothing moving for who wants less movement; a real button with aria-pressed, never role="switch".
+async function velocityCardChecks() {
+  const read = f => fs.readFileSync(path.join(here,f),'utf8'), LANGS = ['en','zh','zh-TW','ja','ko','es','pt-BR','de','fr','ru'];
+  const raw = e => e ? e.textContent + ' ' + e.children.map(raw).join(' ') : '', say = e => raw(e).replace(/\s+/g,' ').replace(/ ([.,])/g,'$1').trim();
+  const cls = e => (e?.attrs.class || '').split(/\s+/), KEYS = ['vtyHeroLead','vtyHeroDoes','vtyHeroStays','vtyHeroOn','vtyHeroOff'];
+  { const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g,''), app = read('app.js');
+    check(/@property --vty-a\{/.test(css) && /\.vty-ring\{[^}]*animation:vtySpin 6s linear var\(--t\) infinite\}/.test(css) && /\.vty-big\[aria-pressed="false"\]:not\(:disabled\) \.vty-track\{animation:vtyCall 2s ease-in-out var\(--t\) infinite\}/.test(css)
+      && /\.vty-flip \[aria-pressed="true"\]>\.vty-track>\.vty-knob\{animation:vtyKnobOn /.test(css) && /\.vty-hero\.vty-flip::after\{animation:vtyFlash /.test(css) && /\.vty-hero\.on \.vty-ring\{[^}]*animation-duration:12s\}/.test(css)
+      && /@media \(prefers-reduced-motion:reduce\)\{\.vty-ring,[^{}]*\{animation:none!important\}/.test(css) && /@container content \(max-width:759px\)\{\s*\.vty-hero\{/.test(css),
+      'Velocity card looks: a slow neon frame and an inviting pulse (phase-locked with var(--t)), the knob slides and the card flashes once on a change, calm when on, one row on a narrow page, nothing moves for who wants less movement');
+    check(app.includes("const vtyBox = !power && ['connect','pair','download'].includes(screenKey) ? vtyHero() : '';") && app.includes('${power ? \'\' : acctBar()}${vtyBox}${progressHead(step)}') && !/role=\\?"switch/.test(app),
+      'Velocity card: drawn on Connect, Pair and Download only, above the step strip; a button, never role="switch"'); }
+  { const UI = createHarness().sandbox.UI_COPY, EN = UI.en;
+    const bad = LANGS.flatMap(l=>KEYS.concat(['vtyTitle','vtyTrial','vtyOn','vtyOff']).filter(k=>typeof UI[l][k] !== 'string' || !UI[l][k].trim() || /\{\w+\}|undefined/.test(UI[l][k]) || (l !== 'en' && KEYS.includes(k) && UI[l][k] === EN[k])).map(k=>l + ':' + k));
+    check(!bad.length && EN.vtyHeroDoes.includes('GarlicSaves key') && EN.vtyHeroStays.includes('GarlicSaves') && LANGS.every(l=>UI[l].vtyHeroDoes.includes('GarlicSaves') && UI[l].vtyHeroDoes.includes('Velocity') && UI[l].vtyHeroStays.includes('GarlicSaves')),
+      'Velocity card: its words in all 10 languages (what it does when on, what GarlicSaves still does, On and Off), each its own: ' + bad); }
+  const h = createHarness(), Q = s => h.root.querySelector(s), EN = h.sandbox.UI_COPY.en;
+  const hero = () => Q('#vty-hero'), big = () => Q('#vty-hero-switch'), side = () => Q('#vty-switch');
+  const same = () => big() && side() && big().attrs['aria-pressed'] === side().attrs['aria-pressed'] && big().disabled === side().disabled;
+  const order = () => { const kids = hero().parent.children, at = e => kids.indexOf(e); return at(hero()) >= 0 && at(hero()) < at(Q('.stepper')) && (!Q('.key-card') || at(hero()) < at(Q('.key-card'))) && !hero().closest('.main-card'); };
+  { const shown = [], gone = [];
+    for (const id of ['connect','empty','pair','download','key_connect','login','subnet_connect','subnet_download']) { h.scenario(id); if (!(hero() && order() && same() && !big().disabled && side().closest('.side-group') && say(side().closest('.side-group').querySelector('.side-title')) === 'GarlicSaves' && side().closest('.sidebar'))) shown.push(id); }
+    for (const id of ['edit','network','upload','history','pair_waiting_console','downloading','uploaded','offline']) { h.scenario(id); if (hero()) gone.push(id); }
+    check(!shown.length && !gone.length, `Velocity card: on top of Connect, Pair and Download (above the step strip and the key card, outside the step's card), with the small switch in the left menu's GarlicSaves card, both the same; not on Edit, Upload, a tool page, a running task, Upload complete or offline: ${shown} | ${gone}`); }
+  h.scenario('key_connect');
+  { const x = say(hero());
+    check(hero().tagName === 'SECTION' && hero().attrs['aria-labelledby'] === 'vty-hero-title' && say(Q('#vty-hero-title')).startsWith('Velocity') && hero().querySelector('.trial-chip') && say(hero().querySelector('.trial-chip')) === EN.vtyTrial && hero().querySelector('.vty-badge .ico')
+      && [EN.vtyHeroLead, EN.vtyHeroDoes, EN.vtyHeroStays, EN.vtyTitle, EN.vtyHeroOff, 'vty.dev'].every(w=>x.includes(w)) && !cls(hero()).includes('on'),
+      'Velocity card: "Velocity" with its lightning mark and Trial, what it is, what it does when on, what GarlicSaves still does, Off: ' + x.slice(0, 200));
+    check(big().tagName === 'BUTTON' && big().attrs.type === 'button' && big().attrs['aria-pressed'] === 'false' && big().attrs['aria-describedby'] === 'vty-hero-state' && say(Q('#vty-hero-state')) === EN.vtyHeroOff && !big().attrs.tabindex && !hero().querySelector('[role="switch"]'),
+      'Velocity card: its switch is a real button (aria-pressed, the keyboard works), its state line says Off'); }
+  h.click('#vty-hero-switch');
+  check(big().attrs['aria-pressed'] === 'true' && side().attrs['aria-pressed'] === 'true' && cls(hero()).includes('on') && cls(hero()).includes('vty-flip') && cls(Q('#vty')).includes('vty-flip') && say(Q('#vty-hero-state')) === EN.vtyHeroOn && say(Q('#vty')).includes(EN.vtyOn) && h.fetches.length === 0,
+    'Velocity card (demo): one click turns Velocity on: the card turns green and flashes once, its state line says On, the left menu\'s switch is on too');
+  h.click('#vty-switch');
+  check(big().attrs['aria-pressed'] === 'false' && side().attrs['aria-pressed'] === 'false' && !cls(hero()).includes('on') && say(Q('#vty-hero-state')) === EN.vtyHeroOff && say(Q('#vty')).includes(EN.vtyOff),
+    'Velocity card (demo): the small switch turns it off again, and the card says Off');
+  { const bad = [];
+    for (const l of LANGS) { h.language(l); h.scenario('download'); const C = h.sandbox.UI_COPY[l], off = say(hero());
+      h.click('#vty-hero-switch'); const on = say(hero());
+      if (!['vtyHeroLead','vtyHeroDoes','vtyHeroStays','vtyHeroOff','vtyTitle','vtyTrial'].every(k=>off.includes(C[k])) || !on.includes(C.vtyHeroOn) || /undefined|\{\w+\}/.test(off + on) || big().attrs['aria-pressed'] !== 'true' || !same()) bad.push(l);
+      h.click('#vty-hero-switch'); }
+    h.language('en');
+    check(!bad.length, 'Velocity card: in all 10 languages its words, Off and On, and the switch works: ' + bad); }
+  h.scenario('pair_waiting_console');
+  check(!hero() && side() && side().disabled, 'Velocity: while a task runs the card steps aside and the small switch is off (the engine says busy then)');
+  { const ph = createHarness(true, new Map(), false, '&phone=1'), bad = [];
+    for (const id of ['connect','pair','download']) { ph.scenario(id); if (ph.root.querySelector('#vty-hero') || ph.root.querySelector('#vty-switch') || !ph.root.querySelector('#screen-title')) bad.push(id); }
+    check(!bad.length, 'Velocity: not on the phone (the PC\'s switch): no card, no switch, the pages as before: ' + bad); }
+  // with the engine: one click sends /api/velocity {on}; while it waits both switches are off; then both show what came back
+  { let S = null, release = null;
+    const t = await ozServer('pair', {live:false, state:st=>{ S = st; st.garlic = {hasKey:false, login:{status:null}}; }, answer:{velocity:b=>new Promise(res=>{ release = () => { S.velocity = {on:b.on === true}; res(JSON.parse(JSON.stringify(S))); }; })}});
+    const q = s => t.r.root.querySelector(s);
+    check(q('#vty-hero') && q('#vty-hero-switch').attrs['aria-pressed'] === 'false' && !q('#vty-hero-switch').disabled && !q('#vty-switch').disabled && q('[data-action="pair"]').disabled, 'Velocity card (engine): on the Pair page of a PC with no key, Off, both switches on hand, Start pairing waits for the key');
+    t.r.click('#vty-hero-switch'); await t.settle();
+    check(JSON.stringify(t.last('velocity')) === '{"on":true}' && q('#vty-hero-switch').disabled && q('#vty-switch').disabled, 'Velocity card (engine): one click sends /api/velocity {"on":true}; while it waits both switches are off');
+    release(); await t.settle();
+    check(q('#vty-hero-switch').attrs['aria-pressed'] === 'true' && q('#vty-switch').attrs['aria-pressed'] === 'true' && !q('#vty-hero-switch').disabled && !q('#vty-switch').disabled && cls(q('#vty-hero')).includes('on')
+      && !q('[data-action="pair"]').disabled, 'Velocity card (engine): the answer turns both switches on, the card green; Start pairing needs no GarlicSaves key now');
+    t.r.click('#vty-switch'); await t.settle(); release(); await t.settle();
+    check(JSON.stringify(t.last('velocity')) === '{"on":false}' && q('#vty-hero-switch').attrs['aria-pressed'] === 'false' && q('#vty-switch').attrs['aria-pressed'] === 'false' && !cls(q('#vty-hero')).includes('on'),
+      'Velocity card (engine): the small switch sends {"on":false}, and the card says Off again'); }
+  console.log('PASS: 2.1.2 the Velocity card (Trial): on top of Connect, Pair and Download on the PC, above the key card; what it is and does; one switch with the left menu\'s; /api/velocity; off while pending or a task runs; 10 languages; not on the phone.');
 }
 async function ozServer(scene, {live = true, cat = ()=>{}, state = ()=>{}, answer = {}, more = []} = {}) {
   const flush = () => new Promise(resolve=>setImmediate(resolve)), settle = async (n = 8) => { for (let i = 0; i < n; i++) await flush(); }, copy = x => JSON.parse(JSON.stringify(x));
@@ -11310,7 +11410,7 @@ async function communityCarsChecks() {
   // 2.0.0 the sides of Vehicles are sub tabs of Garage in the menu (their own row of tabs is gone)
   const vehTabs = () => QA('.mn-stab').filter(b=>b.attrs['data-veh']);
   const tabShows = id => !('hidden' in Q('#veh-pane-' + id).attrs) && oz.has(Q('#veh-side-' + id),'on') && QA('.veh-pane').filter(x=>!('hidden' in x.attrs)).length === 1 && QA('.mn-stab.on').length === 1;
-  check(vehTabs().map(b=>b.attrs.id.slice(9)).join() === 'app,ups,props,comm' && vehTabs().map(b=>oz.text(b.querySelector('.mn-sname'))).join('|') === 'Add cars|Upgrades|More garages|Community cars' && vehTabs().every(b=>b.closest('#mn-sub-garage') && b.attrs['data-action'] === 'edCat' && b.attrs['data-cat'] === 'vehicles')
+  check(vehTabs().map(b=>b.attrs.id.slice(9)).join() === 'app,ups,props,comm' && vehTabs().map(b=>oz.text(b.querySelector('.mn-sname'))).join('|') === 'Add cars|Upgrades|Homes & more garages|Community cars' && vehTabs().every(b=>b.closest('#mn-sub-garage') && b.attrs['data-action'] === 'edCat' && b.attrs['data-cat'] === 'vehicles')
     && !QA('.gx-tabs').length && tabShows('app') && Q('#veh-pane-app .sc-phone') && !Q('#cc-page') && Q('#shc-zone'),'Vehicles: one thing on each of its sub tabs in Garage; a save without garages to plan opens with the phone list, with the Share codes card as before');
   await toCars(h); check(Q('#cc-page') && tabShows('comm') && !Q('#shc-zone') && cards(oz) === `${SAN},${COM}` && QA('.cc-card image').map(i=>i.attrs.href.replace(/\?v=[0-9a-f]{8}$/,'')).join() === `pic/share/${SAN}.webp,pic/share/${COM}.webp` && oz.text(Q('#veh-side-comm')) === 'Community cars 2','Community cars: the builds of the list as cards with their own photos, and the tab counts them');
   { const chips = QA('[data-action="ccClass"]'); h.dispatch('click', chips[1]); const one = cards(oz), on = chips.length; h.click('[data-action="ccClass"][data-c=""]');
@@ -11454,6 +11554,11 @@ async function garagePageChecks() {
   h.click('#veh-side-ups'); check(!('hidden' in Q('#veh-pane-ups').attrs) && 'hidden' in Q('#veh-pane-garage').attrs && !Q('#shc-zone') && QA('.up-row').length === 13 && QA('#up-panel .gx-hall').length === 2,'Upgrades: the cars that can take one first, then the ones with nothing left to add');
   h.click('[data-action="upPick"]'); const onePick = QA('.up-chip.on').length === 1 && stat('up') === '18' && changes() === 1 && review().includes('Baller'); h.click('#up-panel [data-action="upAll"]'); const allPicked = QA('.up-chip.on').length === 19 && stat('up') === '0' && txt('#up-panel [data-action="upAll"]').includes(say('upClear')); h.click('#up-panel [data-action="upAll"]'); check(onePick && allPicked && !QA('.up-chip.on').length && changes() === 0,'One upgrade, all of them, and none again');
   h.click('#veh-side-props'); h.click('[data-action="propPick"]'); const oneProp = QA('.prop-pick.on').length === 1; h.click('[data-action="propAll"]'); const allProps = QA('.prop-pick.on').length === 5, waits = QA('.prop-pick').filter(b=>'disabled' in b.attrs); h.click('[data-action="propAll"]'); check(waits.length === 1 && oz.text(waits[0]).includes('Southside Storage') && oz.text(waits[0]).includes('1010 mission first'),'More garages: the 1010 garage waits for its mission: it cannot be pressed'); check(oneProp && allProps && !QA('.prop-pick.on').length && QA('.prop-own').length === 12 && review() === before,'More garages: one, all 5 and none again; the 12 of the save are named');
+  // Homes (trial): one at a time, kept by Add all, on top of the garages, locked until the story is over
+  { const homes = () => QA('.home-pick'), on = () => homes().filter(b=>b.attrs['aria-pressed'] === 'true').map(b=>b.attrs['data-id']).join();
+    h.dispatch('click', homes()[0]); const one = on(), said = review(); h.dispatch('click', homes()[2]); const other = on(); h.click('[data-action="propAll"]'); const withAll = on() === '01c675fb' && QA('.prop-pick.on').length === 5, both = review(); h.click('[data-action="propAll"]'); const left = on(); h.dispatch('click', homes()[2]);
+    check(homes().length === 3 && one === '2bfc1c7d' && other === '01c675fb' && withAll && left === '01c675fb' && !on() && review() === before,'Homes: one at a time; Add all and Clear leave the picked home: ' + [homes().length, one, other, withAll, left]);
+    check(said.includes('Port Gellhorn motel') && said.includes('+1') && !/→/.test(said.slice(said.indexOf('Port Gellhorn motel')).slice(0, 60)) && both.includes('Pegassi Towers penthouse') && both.includes('17'),'Homes: Review names the home and counts it apart from the garages', said + ' | ' + both); }
   // 10 languages: nothing left over, every tab and the card
   { const wrong = []; for (const l of LANGS) { h.language(l); await settle(2); h.click('#veh-side-garage'); card(AK); const t = oz.text(Q('#ecat-pane-vehicles')) + oz.pop(); if (/undefined|NaN|\[object|\{\w+\}/.test(t) || !t.includes(W[l].lead.replace(/\s+/g,' ')) || !oz.pop().includes(W[l].move) || !t.includes(W[l].upsLead.replace(/\s+/g,' '))) wrong.push(l); oz.shut(); } h.language('en'); check(!wrong.length && !h.fetches.length,'The Garage page in 10 languages: no "undefined", no {placeholder} left; the demo asked for nothing: ' + wrong); }
 

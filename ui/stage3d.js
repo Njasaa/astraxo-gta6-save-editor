@@ -41,6 +41,9 @@
 //     .set({room, light, quality, shape}) / .settings()   kept in this browser. room true | false; light 'studio' | 'soft' |
 //                                    'neon'; quality 'normal' (the tier above) | 'sharp' (hd); shape '' (the story's own) |
 //                                    'thin' | 'regular' | 'toned' | 'muscle' (Save Garage's body shapes)
+//     .setInk(who, [{id, zone}])     2026-12-17 (the Look builder): tattoos on that character's skin, kept for the next bodies too;
+//                                    only with mount's opts.ink {load: () => import of stage3d-ink.js, url: id => its picture}.
+//                                    'stage3d-ink' {who, drawn, more} when they are on (more: no room or no picture)
 //     .dispose()
 // The stage draws its own buttons (2026-12-11): the camera row with the two turn buttons, View settings and the room switch;
 // 2026-12-12 the big view (the whole window).
@@ -1081,7 +1084,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
   const cubicOut = k => 1 - Math.pow(1 - k, 3);
 
   class Stage {
-    constructor(el, {lang, tier, credit = false, pose = 'relaxed', notes = true} = {}) {
+    constructor(el, {lang, tier, credit = false, pose = 'relaxed', notes = true, ink = null} = {}) {
+      this.inkOpt = ink;
       style();
       this.el = el;
       this.notes = notes !== false;             // false: the page names pieces without a model itself (Outfit Studio 2)
@@ -2028,6 +2032,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         });
         if (this.lit || v.lit != null) this.shine();
         v.render();
+        if (newBody) void this.inkNow();
         if (unveil) { unveil(); unveil = null; }
         if (!this.shown) { this.shown = true; this.root.classList.add('is-shown'); setTimeout(() => this.$('.s3d-hint').classList.add('is-gone'), 5000); }
         this.busy(total, total);
@@ -2062,6 +2067,23 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         if (unveil) unveil();                     // never a still left over the live stage
         if (this.bodyFor === seq) this.bodyFor = 0;
       }
+    }
+    // tattoos (2026-12-17, ui/stage3d-ink.js): what is wanted is kept; a body that comes later gets them when it is on show
+    setInk(who, list) { this.inkWant = {who, list: Array.isArray(list) ? list : []}; return this.inkNow(); }
+    async inkNow() {
+      const want = this.inkWant, run = this.inkRun = (this.inkRun || 0) + 1, root = this.v && this.v.base && this.v.base.root;
+      const on = () => run === this.inkRun && !this.disposed && this.v && this.v.base && this.v.base.root === root && this.who === want.who;
+      if (!want || !this.inkOpt || !root || !on() || (!this.ink && !want.list.length)) return;
+      try {
+        const {GameInk} = await this.inkOpt.load();
+        if (!on()) return;
+        this.ink ||= new GameInk(this.THREE, this.inkOpt.url);
+        this.ink.wear(root, want.who, [...this.v.slots.values()].map(s => s.root));
+        const r = await this.ink.set(want.who, want.list);
+        if (!r || !on()) return;
+        this.ink.step(1); this.draw();
+        this.emit('stage3d-ink', Object.assign({who: want.who}, r));
+      } catch (e) { if (on()) { try { console.warn('3D tattoos:', e); } catch { /* no console */ } this.emit('stage3d-ink', {who: want.who, drawn: [], more: want.list.map(x => x.id)}); } }
     }
     // a picture of what is shown (2026-12-16, Outfit Studio 2: "a picture of the look"): a PNG Blob of w x h pixels (the
     // stage's own size when not given), from the same camera, with the room when it is on; caption: one small line at the
@@ -2112,7 +2134,8 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       this.ro?.disconnect();
       try { for (const m of [this.halo, this.contact]) if (m) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } } catch { /* gone */ }
       try { if (this.room) this.room.dispose(); } catch { /* gone */ }
-      this.room = null;
+      try { this.ink?.dispose(); } catch { /* gone */ }
+      this.room = this.ink = null;
       try { this.v && this.v.dispose(); } catch { /* gone */ }
       this.v = null;
       this.root.remove();
@@ -2136,7 +2159,7 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
       return s;
     },
     // the page's way in (ui/outfit-studio.js): create() now, mount(el) when its element exists; on(name, fn) for
-    // 'failed', 'ready', 'loading' and 'miss' (fn gets the event's detail). Nothing loads while the switch is off.
+    // 'failed', 'ready', 'loading', 'miss' and 'ink' (fn gets the event's detail). Nothing loads while the switch is off.
     create(opts = {}) {
       let st = null, heard = [];                // heard: the stage's events this page listens to, until dispose
       const subs = {}, held = {};               // held: what the page asked before the stage was mounted
@@ -2145,13 +2168,14 @@ html:has(dialog.s3d-full[open]){overflow:hidden;scrollbar-gutter:auto}
         on(name, fn) { (subs[name] ||= []).push(fn); return this; },
         mount(el) {
           if (st) return this;
-          heard = ['failed', 'ready', 'loading', 'miss'].map(n => { const fn = relay(n); el.addEventListener('stage3d-' + n, fn); return () => el.removeEventListener('stage3d-' + n, fn); });
+          heard = ['failed', 'ready', 'loading', 'miss', 'ink'].map(n => { const fn = relay(n); el.addEventListener('stage3d-' + n, fn); return () => el.removeEventListener('stage3d-' + n, fn); });
           st = window.Stage3D.mount(el, opts);
           if (held.hide) st.hide(held.hide);
           if (held.glow != null) st.glow(held.glow);
           return this;
         },
         setLook(who, pieces, o) { return st ? st.setLook(who, pieces, o) : Promise.resolve({ok: false, reason: 'off'}); },
+        setInk(who, list) { return st ? st.setInk(who, list) : Promise.resolve(); },
         view(name) { if (st) st.view(name); },
         big(on) { if (st) st.big(on); },
         turn(dir) { if (st) st.turn(dir); },

@@ -10,7 +10,8 @@
   H  Velocity busy (429), unreachable, reachable; save files refused as the real one did on 2026-12-17 (VelocityClosed)
   I  app.py: the switch (velocity.json), need_key, svc(), the relay's key source, the unlock cache apart, copies without
      .velocity; unlock_files and lock_save: Velocity where it takes save files, GarlicSaves where it does not (or the save
-     came from GarlicSaves); the Free key and Velocity never on together"""
+     came from GarlicSaves); the Free key and Velocity never on together; 2.1.2: no build has the Free key any more (no switch,
+     state.sg None, an old switch file changes nothing, a download it made is not opened again)"""
 import hashlib
 import io
 import json
@@ -383,6 +384,8 @@ def app_checks(api, tmp):
     app.V.key_log = app.V.unlock_log = lambda m: None      # nothing written in the project's data folder (test_no_key Z)
     was = None
     key0, cfg0 = app.G.key, dict(app.CFG)
+    server0, bridge0 = app.G.server, (app.BRIDGE_OK, app.BRIDGE_FILE)
+    app.G.server = 'http://127.0.0.1:9'         # velocity_set's network check of GarlicSaves (a thread): loopback, nobody listens
     try:
         app.VELOCITY_FILE.unlink(missing_ok=True)
         check(app.velocity_on() is False and app.svc() is app.G, 'I: no switch file: off, GarlicSaves works')
@@ -492,7 +495,38 @@ def app_checks(api, tmp):
             e = x.code
         app.JOB['status'] = 'done'
         check(e == 'busy' and app.velocity_on() is False, 'I: not while a task runs (busy)')
-        if app.BRIDGE_OK:
+        # 2.1.2 (the owner, 2026-12-18: "remove the save garage made by NotHGM ... Remove it"): no build has the Free key any
+        # more. An old switch file that says on changes nothing; the switch is refused; Velocity's switch is there
+        app.BRIDGE_FILE = tmp / 'sg_bridge.json'
+        app.BRIDGE_FILE.write_text(json.dumps({'on': True}), 'utf-8')
+        st = app.public_state()
+        e = None
+        try:
+            app.sg_switch(True)
+        except app.Fail as x:
+            e = x.code
+        check(app.BRIDGE_OK is False and st.get('sg') is None and app.bridge_on() is False and e == 'bad_request' and st.get('velocity') == {'on': False},
+              'I: this build has no Free key: no switch (state.sg None), off even with an old sg_bridge.json that says on, refused; the Velocity switch is there',
+              (app.BRIDGE_OK, st.get('sg'), e, st.get('velocity')))
+        # ... and the last download, when the Free key made it, is not opened again (it could go back only through Save Garage)
+        sess = tmp / 'console' / 'sessions' / time.strftime('%Y%m%d-%H%M%S')
+        sess.mkdir(parents=True)
+        (sess / 'account.json').write_text('{}', 'utf-8')
+        (sess / 'bridge.json').write_text(json.dumps({'key': 'abc/20260102-030405', 'hostId': '0A1B2C3D4E5F'}), 'utf-8')
+        real_cd, sess0 = app.console_dir, app.STATE.get('session')
+        app.console_dir = lambda: tmp / 'console'
+        app.STATE['session'] = e = None
+        try:
+            app.restore_session()
+        except Exception as x:                  # noqa: BLE001 (it went on to read the download: a failure the check names)
+            e = repr(x)
+        finally:
+            app.console_dir = real_cd
+        check(e is None and app.STATE.get('session') is None, 'I: ... a download the Free key made is not opened again after the update: the user downloads again',
+              (e, app.STATE.get('session')))
+        app.STATE['session'] = sess0
+        app.BRIDGE_OK = True                    # its code is kept (test_sgbridge, test_sginstall): turned on here for this one check
+        try:
             app.VELOCITY_FILE.write_text(json.dumps({'on': True}), 'utf-8')
             started = []
             real = app.threading.Thread
@@ -504,8 +538,12 @@ def app_checks(api, tmp):
             check(app.velocity_on() is False and started, 'I: the Free key on turns Velocity off (never both)')
             with app.LOCK:
                 app.SG_SETUP.update(step=None)
+        finally:
+            app.BRIDGE_OK = bridge0[0]
     finally:
         app.G.key = key0
+        app.G.server = server0
+        app.BRIDGE_OK, app.BRIDGE_FILE = bridge0
         app.CFG.clear(); app.CFG.update(cfg0)
         app.VELOCITY_FILE = real_file
         app.V.key_log, app.V.unlock_log = real_logs

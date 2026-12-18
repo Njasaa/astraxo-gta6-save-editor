@@ -89,7 +89,7 @@ if community is not None and not MAC:
     community.REMEMBER_FILE = DATA / 'community_login.bin'     # 0.7.7b: the free edition remembers its sign-in (DPAPI)
 # GarlicTransfer（Electron）的用户数据目录
 GT_DIR = Path.home() / 'Library' / 'Application Support' / 'garlic-transfer' if MAC else Path(os.environ.get('APPDATA', '')) / 'garlic-transfer'
-VERSION = '2.1.1'
+VERSION = '2.1.2'
 PORT = int(os.environ.get('GSE_PORT', '46606'))
 if LINUX:      # 2026-12-10: where GarlicTransfer (Electron) keeps its data on Linux; the GT_DIR line above is Windows and macOS
     _xdg = os.environ.get('XDG_CONFIG_HOME') or ''     # 2026-12-12: a relative one counts as unset (XDG: it is not valid)
@@ -1763,6 +1763,9 @@ def restore_session():
         return
     if not (sess / 'account.json').exists():    # made before the account picker: may hold another customer's save
         return
+    if not BRIDGE_OK and bridge_note(sess):     # 2.1.2: a download the Free key made goes back only through Save Garage,
+        log('the last download was made with the Free key, which this version no longer has: download your saves again')
+        return                                  # which this editor no longer runs: the user downloads again
     lib = sess / 'lib'
     db = sqlite3.connect((lib / 'Transfer-Metadata' / 'metadata.db').as_uri() + '?mode=ro', uri=True)
     try:
@@ -6793,7 +6796,11 @@ def set_upload_only(on):
 # there, restore: the originals are to go back}. Such a session always goes back through Save Garage, also with the bridge off.
 # Turning it on (sg_switch) first sets Save Garage up when needed: the official installer from NotHGM's GitHub releases
 # (engine/sginstall.py) and Save Garage's own GarlicSaves sign-in, both shown on this page only.
-BRIDGE_OK = os.name == 'nt'      # Save Garage's desktop app is for Windows (the Mac and Linux builds have no switch)
+# 2.1.2 (the owner, 2026-12-18: "remove the save garage made by NotHGM ... Remove it. We don't need it"): the Free key is gone
+# from every build; Velocity makes the PS5 transfer keys. No switch, as on Mac and Linux before: state.sg is None, bridge_on()
+# is False even where an old sg_bridge.json says on, and a download it made is not opened again (restore_session). The code
+# stays for its tests (engine/test_sgbridge.py and test_sginstall.py turn it on for themselves).
+BRIDGE_OK = False
 # again (2.0.2): 'ask' = GarlicSaves turned down the sign-in Save Garage holds (HTTP 401): the card asks for "Sign in again";
 # 'done' = a new sign-in was made in this run of the editor (a 401 after it is GarlicSaves turning the account down: no loop of
 # sign-ins); None = nothing known or it works. told: this task said it once already (_sg_signin)
@@ -9569,6 +9576,12 @@ def news_seen():
 # What's new: a popup after each update, once. Owner's rule: every update gets notes here; keep them short and organised,
 # only what users notice (no technical details). Newest version first; the popup shows the versions since the last one seen.
 WHATS_NEW = {
+    '2.1.2': [   # 2026-12-18 (the owner): Velocity up front, the Free key removed; pull requests #22 and #23 by lm3dptfy ("Do them")
+        ('Improved', 'Velocity (Trial): a big switch on the first pages now, with what it does. Free PS5 transfer keys, no account.'),
+        ('New', 'Homes (Trial): add a story safehouse once the story is done, one at a time, in Homes & more garages. Credit: lm3dptfy.'),
+        ('New', "Look builder (Trial): the tattoo shops' tattoos by body part, shown on the 3D figure. Credit: lm3dptfy."),
+        ('Improved', 'The Free key is removed: Velocity makes the transfer keys, and your own GarlicSaves key unlocks the saves.'),
+    ],
     '2.1.1': [   # 2026-12-17 (the owner: "push it"): Velocity, a free service with no account, makes the PS5 transfer keys (Trial)
         ('New', 'Velocity (Trial): a new switch in the GarlicSaves card. It makes the PS5 transfer keys for pairing, downloads and uploads in seconds.'),
     ],

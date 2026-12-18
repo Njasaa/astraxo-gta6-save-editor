@@ -418,6 +418,7 @@ def part_o():
 # ---------------------------------------------------------------- the switch (app.py)
 def part_a(tmp):
     import app
+    app.BRIDGE_OK = True                        # 2.1.2: no build has the Free key any more; its code is still checked here (as test_sgbridge does)
     app.AXO_TOKEN = ''
     stub = tmp / 'stub-data'
     sgbridge.PYTHON, sgbridge.EXTRA_ENV = sys.executable, {'SAVEGARAGE_DATA': str(stub)}

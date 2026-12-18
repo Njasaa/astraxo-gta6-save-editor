@@ -10,7 +10,7 @@
 
 ### Edit your GTA VI story-mode save on PS5. No jailbreak. Free.
 
-[![Editor](https://img.shields.io/badge/editor-2.1.1-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
+[![Editor](https://img.shields.io/badge/editor-2.1.2-ff4f9a?style=for-the-badge)](#-everything-in-the-tool)
 [![App](https://img.shields.io/github/v/release/jazzbuzz/astraxo-gta6-save-editor?style=for-the-badge&label=app&color=7b5cff)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/jazzbuzz/astraxo-gta6-save-editor/total?style=for-the-badge&label=downloads&color=2dd4bf)](https://github.com/jazzbuzz/astraxo-gta6-save-editor/releases)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/vmpcVMerAN)
@@ -31,6 +31,16 @@ Or use the green **Code** button: in that download, double-click **start.bat**. 
 </div>
 
 ---
+
+## 🆕 New in 2.1.2
+
+- ⚡ **Velocity** *(Trial)*: now a big switch on the first pages (Connect, Pair and Download), with what it does in plain words.
+  [Velocity](https://vty.dev), a free service with no account, makes the PS5 transfer keys; GarlicSaves still unlocks and locks your saves.
+- 🏠 **Homes** *(Trial)*, by [lm3dptfy](https://github.com/lm3dptfy): add a story safehouse once the story is over, one at a time, in
+  **Homes & more garages**. Not tested on a PS5 yet: keep the backup and check it in the game.
+- 🖋️ **Tattoos in the Look builder** *(Trial)*, by [lm3dptfy](https://github.com/lm3dptfy): the tattoo shops' tattoos by body part,
+  shown on the 3D figure, then put in your save with the Tattoo editor.
+- 🔑 The **Free key** is removed: Velocity makes the transfer keys, and your own GarlicSaves key unlocks the saves.
 
 ## 🆕 New in 2.1.1
 
@@ -341,9 +351,9 @@ NOTICE is kept unchanged in [NOTICE-SaveGarage](NOTICE-SaveGarage), and each fil
 not make, check or support it.** Official Save Garage releases: https://github.com/NotHGM/save-garage/releases.
 Support the original: https://savegarage.dev/support
 
-**Free key · by NotHGM** *(Trial)*: with the switch on, this editor uses NotHGM's official Windows app
+**Free key · by NotHGM** (2.0.0 to 2.1.1, removed in 2.1.2): with the switch on, this editor used NotHGM's official Windows app
 [Save Garage](https://github.com/NotHGM/save-garage), with his permission. It gets it only from his GitHub releases (checked with
-his release signature) and runs it in the background. It is not changed and not shipped with this editor. Thank you, NotHGM!
+his release signature) and ran it in the background. It was not changed and not shipped with this editor. Thank you, NotHGM!
 
 **Characters, Clothes of characters, Mask wheel and code search** *(Trial)*: which pieces the alien, the monsters and the story
 people have, and how a piece of another character goes on, are from [VIce Studio](https://github.com/Loomirr/VIceStudio) by
